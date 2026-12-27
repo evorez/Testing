@@ -96,6 +96,25 @@ function fingerprint(node: Json): string {
 }
 
 /**
+ * Create a tree and register it for cleanup.
+ *
+ * Tests that need their own settling logic use this and drive the tree
+ * themselves; everything else uses `render`.
+ */
+export async function mount(
+  element: React.ReactElement,
+): Promise<ReactTestRenderer.ReactTestRenderer> {
+  let tree!: ReactTestRenderer.ReactTestRenderer;
+
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(element);
+  });
+  mounted.add(tree);
+
+  return tree;
+}
+
+/**
  * Render `element` and let the effects settle.
  *
  * Waiting is not a fixed sleep: the tree is polled until React has
@@ -109,12 +128,7 @@ function fingerprint(node: Json): string {
 export async function render(
   element: React.ReactElement,
 ): Promise<{ tree: ReactTestRenderer.ReactTestRenderer; json: Json }> {
-  let tree!: ReactTestRenderer.ReactTestRenderer;
-
-  await ReactTestRenderer.act(async () => {
-    tree = ReactTestRenderer.create(element);
-  });
-  mounted.add(tree);
+  const tree = await mount(element);
 
   // Effects run after the first commit and schedule more work, so the
   // tree is polled until it stops changing.

@@ -70,11 +70,16 @@ jobs:
             echo "::error title=Test failure::The test output was not written"
             exit 0
           fi
-          {
-            grep -E "^(FAIL|Tests:|Test Suites:)" test-output.txt | head -20
-            echo "---"
-            grep -A 15 "^  ● " test-output.txt | grep -v "^      at " | head -40
-          } | while IFS= read -r line; do
+          grep -E "^(FAIL|Tests:|Test Suites:)" test-output.txt | head -20 \
+            | while IFS= read -r line; do
+                echo "::error title=Test failure::${line}"
+              done
+          # The failing test blocks. "● Console" is a captured console
+          # section, not a failure, so it is skipped.
+          awk '
+            /^  ● / && $0 !~ /Console/ { show = 1; count = 0 }
+            show { print; count++; if (count > 24) { show = 0 } }
+          ' test-output.txt | head -60 | while IFS= read -r line; do
             echo "::error title=Test failure::${line}"
           done
 
