@@ -293,6 +293,10 @@ jobs:
             Models are downloaded from HuggingFace on first run; none are
             bundled in the APK.
 
+            GitHub stores spaces in asset names as dots, so the file appears
+            here as `Evorez.Ai.apk`. The APK itself is named `Evorez Ai.apk`,
+            and the app on the home screen is called **Evorez Ai**.
+
       # Check the APK that is about to be published: the native libraries it
       # carries and the patch that was supposed to end up in it. The report
       # is attached to the release and posted as a comment, so it can be read
@@ -308,6 +312,7 @@ jobs:
           REPORT="$RUNNER_TEMP/apk-verification.md"
 
           LIBRARIES=$(unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sort)
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
 
           # The SoC pattern of our patch lives in RNLlama.java, so it ends up
           # in classes.dex. The unpatched pattern ends the model list with
@@ -342,6 +347,7 @@ jobs:
             echo "### APK verification"
             echo
             echo "- APK: \`$(basename "$APK")\` ($(stat -c %s "$APK") bytes)"
+            echo "- SHA-256: \`$SHA\`"
             echo "- llama.rn patch in the APK: ${PATCHED}"
             if [ -n "$MISSING" ]; then
               echo "- Missing native libraries:${MISSING}"
@@ -362,12 +368,14 @@ jobs:
             --clobber \
             || echo "::warning::Could not attach the verification report"
 
-          # A comment on the release is readable without downloading either
-          # the APK or the report.
-          gh api -X POST \
-            "repos/${GITHUB_REPOSITORY}/releases/${GITHUB_REF_NAME}/comments" \
-            -f body="$(cat "$REPORT")" > /dev/null \
-            || echo "::warning::Could not comment on the release"
+          # The release notes are the one place the report can be read
+          # without downloading the APK or the report itself.
+          gh release view "${GITHUB_REF_NAME}" --json body --jq .body \
+            > "$RUNNER_TEMP/release-body.md" || echo "" > "$RUNNER_TEMP/release-body.md"
+          printf '\n\n' >> "$RUNNER_TEMP/release-body.md"
+          cat "$REPORT" >> "$RUNNER_TEMP/release-body.md"
+          gh release edit "${GITHUB_REF_NAME}" --notes-file "$RUNNER_TEMP/release-body.md" \
+            || echo "::warning::Could not add the report to the release notes"
 
           if [ -n "$MISSING" ]; then
             echo "::error::The APK is missing native libraries:${MISSING}"
