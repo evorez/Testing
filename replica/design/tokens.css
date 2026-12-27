@@ -1,0 +1,20 @@
+/* Generated from tokens.json (replica-design skill) - mirrors index.html :root vars. */
+:root{
+  --bg:#040714;
+  --surface:#0d1226;
+  --border:#2a3352;
+  --border-input:#22d3ee;
+  --text:#eef2ff;
+  --text-muted:#aebadd;
+  --faint:#93a7d4;
+  --accent:#22d3ee;
+  --on-accent:#06121f;
+  --violet:#a78bfa;
+  --danger:#f472b6;
+  --success:#34d399;
+  --font-sans:ui-sans-system,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --radius-sm:6px; --radius-md:10px; --radius-lg:16px; --radius-pill:999px;
+  --space-1:4px; --space-2:8px; --space-3:12px; --space-4:16px;
+  --space-6:24px; --space-8:32px; --space-12:48px; --space-16:64px;
+}

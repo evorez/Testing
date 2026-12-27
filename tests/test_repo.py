@@ -8,6 +8,9 @@ from _load import ROOT, WORKSPACE_ROOT
 SKILLS = ["replica-recon", "replica-architect", "replica-design", "replica-build",
           "replica-backend", "replica-test", "replica-diff", "replica-entrepreneur",
           "replica-brand", "replica-launch", "replica-deploy"]
+# Workspace-local skill (not upstream): the standing think -> research ->
+# skill -> edits -> score -> delivery workflow. See AGENTS.md.
+LOCAL_SKILLS = SKILLS + ["score-improve-deliver"]
 ABOUT = ("Eleven free Claude skills that clone any app: reverse-engineer it, rebuild it, "
          "test it for bugs, then fix what its users hate. Free, MIT.")
 
@@ -25,10 +28,11 @@ class Repo(unittest.TestCase):
     def test_eleven_skill_folders_in_skills_dir(self):
         found = sorted(d for d in os.listdir(ROOT)
                        if os.path.isfile(os.path.join(ROOT, d, "SKILL.md")))
-        self.assertEqual(found, sorted(SKILLS))
+        self.assertEqual(found, sorted(LOCAL_SKILLS))
+        self.assertTrue(set(SKILLS) <= set(found))
 
     def test_frontmatter_name_and_description(self):
-        for s in SKILLS:
+        for s in LOCAL_SKILLS:
             fm, text = frontmatter(os.path.join(ROOT, s, "SKILL.md"))
             self.assertIn("name: %s\n" % s, fm + "\n", s)
             self.assertRegex(fm, r"description: ", s)

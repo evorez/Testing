@@ -5,13 +5,23 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="description" content="Replica Skill: eleven Claude skills that clone any app, clean-room style. Installed in this workspace under .claude/skills/.">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#040714">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Replica Skill - Clone any app, clean-room">
+<meta property="og:description" content="Eleven Claude skills that reverse-engineer an app, rebuild it, test it, and fix what its users hate. Installed in this workspace under .claude/skills/.">
+<meta property="og:url" content="https://github.com/Jakeschincariol/replica-skill">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Replica Skill - Clone any app, clean-room">
+<meta name="twitter:description" content="Eleven free Claude skills: recon, architect, design, build, backend, test, diff, entrepreneur, brand, launch, deploy. MIT.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23040714'/%3E%3Ccircle cx='22' cy='24' r='7' fill='%2322d3ee'/%3E%3Ccircle cx='44' cy='32' r='9' fill='%23a78bfa'/%3E%3Ccircle cx='28' cy='46' r='6' fill='%23f472b6'/%3E%3C/svg%3E">
 <title>Replica Skill - Clone any app, clean-room | Installed in this workspace</title>
+<noscript><style>.reveal{opacity:1!important;transform:none!important}</style></noscript>
 <style>
   :root{
     --bg:#040714;
     --ink:#eef2ff;
     --muted:#aebadd;
-    --faint:#7c8ab3;
+    --faint:#93a7d4;
     --cyan:#22d3ee;
     --violet:#a78bfa;
     --pink:#f472b6;
@@ -30,6 +40,9 @@
     line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden;
   }
   ::selection{background:rgba(167,139,250,.45)}
+  .skip{position:absolute;left:-9999px;top:0;z-index:50;background:var(--cyan);color:#06121f;font-weight:800;border-radius:0 0 12px 0;padding:10px 18px;text-decoration:none}
+  .skip:focus{left:0}
+  .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   a{color:var(--cyan)}
   :focus-visible{outline:3px solid var(--cyan);outline-offset:3px;border-radius:8px}
 
@@ -58,7 +71,12 @@
   nav.main{display:flex;gap:4px;flex-wrap:wrap}
   nav.main a{color:var(--muted);text-decoration:none;font-size:.92rem;font-weight:600;padding:8px 13px;border-radius:999px}
   nav.main a:hover{color:var(--ink);background:rgba(255,255,255,.08)}
-  @media (max-width:760px){ nav.main{display:none} }
+  @media (max-width:760px){
+    header{flex-wrap:wrap;border-radius:24px}
+    nav.main{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+    nav.main::-webkit-scrollbar{display:none}
+    nav.main a{white-space:nowrap}
+  }
   .btn{
     display:inline-flex;align-items:center;gap:8px;border:0;cursor:pointer;text-decoration:none;
     font:inherit;font-weight:700;font-size:.95rem;border-radius:999px;padding:12px 22px;
@@ -82,7 +100,10 @@
   @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
   @media (prefers-reduced-motion: reduce){ .badge .dot{animation:none} }
   h1{font-size:clamp(2.7rem,7.5vw,5.2rem);line-height:1.04;letter-spacing:-.035em;margin:26px 0 18px;font-weight:900}
-  h1 .grad{background:linear-gradient(92deg,var(--cyan),var(--violet) 52%,var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+  h1 .grad{color:var(--violet)}
+  @supports ((-webkit-background-clip:text) or (background-clip:text)){
+    h1 .grad{background:linear-gradient(92deg,var(--cyan),var(--violet) 52%,var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+  }
   .lede{max-width:720px;margin:0 auto;color:var(--muted);font-size:clamp(1.05rem,2.2vw,1.3rem)}
   .lede strong{color:var(--ink)}
   .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:36px}
@@ -92,8 +113,10 @@
   .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:64px 0 0;text-align:center}
   @media (max-width:760px){ .stats{grid-template-columns:repeat(2,1fr)} }
   .stat{background:var(--card);border:1px solid var(--card-border);border-radius:var(--radius);padding:22px 14px;backdrop-filter:blur(14px)}
-  .stat b{display:block;font-size:clamp(1.6rem,3.4vw,2.3rem);letter-spacing:-.03em;line-height:1.1;
-    background:linear-gradient(92deg,#fff,#bcd8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .stat b{display:block;font-size:clamp(1.6rem,3.4vw,2.3rem);letter-spacing:-.03em;line-height:1.1;color:#fff}
+  @supports ((-webkit-background-clip:text) or (background-clip:text)){
+    .stat b{background:linear-gradient(92deg,#fff,#bcd8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  }
   .stat span{color:var(--muted);font-size:.9rem;font-weight:600}
 
   /* ---------- sections ---------- */
@@ -157,7 +180,8 @@
   .levels{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
   @media (max-width:760px){ .levels{grid-template-columns:1fr} }
   .level b.lvl{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--cyan)}
-  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--card-border);border-radius:16px;overflow:hidden;font-size:.95rem}
+  .table-wrap{overflow-x:auto;border:1px solid var(--card-border);border-radius:16px;background:var(--card)}
+  table{width:100%;min-width:560px;border-collapse:collapse;font-size:.95rem}
   th,td{padding:13px 16px;text-align:left;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:top}
   th{color:var(--ink);background:rgba(255,255,255,.05)}
   td{color:var(--muted)}
@@ -177,9 +201,19 @@
   .reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s ease}
   .reveal.in{opacity:1;transform:none}
   @media (prefers-reduced-motion: reduce){ .reveal{opacity:1;transform:none;transition:none} }
+  @media print{
+    #particles,.glow,header .btn,.codeblock .bar{display:none!important}
+    body{background:#fff;color:#111}
+    .card,.stat,.checks li,.table-wrap{background:#fff;border-color:#bbb;backdrop-filter:none}
+    .card p,.sub,.lede,td,.checks li div{color:#333}
+    .reveal{opacity:1!important;transform:none!important}
+    a{color:#065f46}
+  }
 </style>
 </head>
 <body>
+<a class="skip" href="#main">Skip to content</a>
+<span class="vh" id="copyStatus" role="status" aria-live="polite"></span>
 <canvas id="particles" aria-hidden="true"></canvas>
 <div class="glow glow-a" aria-hidden="true"></div>
 <div class="glow glow-b" aria-hidden="true"></div>
@@ -187,7 +221,7 @@
 
 <div class="wrap">
   <header>
-    <a class="brand" href="#top"><span class="orb" aria-hidden="true"></span>Replica&nbsp;Skill</a>
+    <a class="brand" href="#main"><span class="orb" aria-hidden="true"></span>Replica&nbsp;Skill</a>
     <nav class="main" aria-label="Sections">
       <a href="#pipeline">Pipeline</a><a href="#skills">11 skills</a><a href="#tools">Tools</a>
       <a href="#install">Install</a><a href="#how">How skills work</a><a href="#safety">Safety</a>
@@ -195,7 +229,7 @@
     <button class="btn btn-small" id="pauseBtn" type="button" aria-pressed="false">Pause particles</button>
   </header>
 
-  <main id="top">
+  <main id="main" tabindex="-1">
     <!-- HERO -->
     <div class="hero reveal">
       <span class="badge"><span class="dot" aria-hidden="true"></span>Installed in this workspace &middot; <code class="inline">.claude/skills/</code></span>
@@ -394,6 +428,7 @@ python3 -m unittest discover -s tests -v   # 57 tests</pre></div>
         <div class="card"><b class="lvl">LEVEL 3 - Resources</b><p style="margin-top:10px">Scripts, templates and references load only when needed - here, the six Python tools and files like <code class="inline">features.csv</code> and <code class="inline">tokens.json</code>.</p></div>
       </div>
       <div style="height:16px"></div>
+      <div class="table-wrap">
       <table aria-label="Where Claude Code loads skills from">
         <thead><tr><th>Scope</th><th>Path</th><th>Loads in</th></tr></thead>
         <tbody>
@@ -402,6 +437,7 @@ python3 -m unittest discover -s tests -v   # 57 tests</pre></div>
           <tr><td>Plugin</td><td><code>&lt;plugin&gt;/skills/&lt;name&gt;/SKILL.md</code></td><td>Wherever the plugin is enabled, as <code>/plugin-name:skill-name</code></td></tr>
         </tbody>
       </table>
+      </div>
       <p class="sub" style="margin-top:20px;margin-bottom:0">Spec rules that hold for all eleven here: name is 1-64 lowercase letters, numbers and hyphens and must match its folder; description is 1-1,024 characters and says what + when. Claude Code also accepts a symlinked skill folder - it reads <code class="inline">SKILL.md</code> from the target and loads the skill once.</p>
     </section>
 
@@ -446,7 +482,22 @@ python3 -m unittest discover -s tests -v   # 57 tests</pre></div>
   var mouse = { x: -9999, y: -9999 };
   var running = true, raf = null;
   var COLORS = [[34,211,238],[167,139,250],[244,114,182],[96,165,250],[52,211,153]];
-
+  /* Hoisted constants + prerendered glow sprites: no per-particle blur
+     pass and no per-frame style-string building in the hot loop. */
+  var LINK2 = 130*130, MOUSE2 = 120*120, MLINK2 = 180*180, sprites = [];
+  var lastT = 0, frameMs = 16, frameCount = 0, initialTarget = 0;
+  function makeSprites(){
+    if (sprites.length) return;
+    COLORS.forEach(function(c){
+      var s = document.createElement("canvas"); s.width = s.height = 64;
+      var g = s.getContext("2d").createRadialGradient(32,32,0,32,32,32);
+      g.addColorStop(0, "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",1)");
+      g.addColorStop(.35, "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",.5)");
+      g.addColorStop(1, "rgba(" + c[0] + "," + c[1] + "," + c[2] + ",0)");
+      var sc = s.getContext("2d"); sc.fillStyle = g; sc.fillRect(0,0,64,64);
+      sprites.push(s);
+    });
+  }
   function resize(){
     W = window.innerWidth; H = window.innerHeight;
     canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
@@ -454,66 +505,81 @@ python3 -m unittest discover -s tests -v   # 57 tests</pre></div>
     ctx.setTransform(dpr,0,0,dpr,0,0);
     seed();
   }
-  function seed(){
-    var count = Math.max(45, Math.min(150, Math.round(W * H / 16000)));
-    particles = [];
-    for (var i = 0; i < count; i++){
-      particles.push({
-        x: Math.random() * W, y: Math.random() * H,
-        vx: (Math.random() - .5) * .45, vy: (Math.random() - .5) * .45,
-        r: Math.random() * 1.9 + .6,
-        c: COLORS[(Math.random() * COLORS.length) | 0],
-        tw: Math.random() * Math.PI * 2
-      });
-    }
+  function makeParticle(){
+    return {
+      x: Math.random() * W, y: Math.random() * H,
+      vx: (Math.random() - .5) * .45, vy: (Math.random() - .5) * .45,
+      r: Math.random() * 1.9 + .6,
+      si: (Math.random() * COLORS.length) | 0,
+      c: COLORS[(Math.random() * COLORS.length) | 0],
+      tw: Math.random() * Math.PI * 2
+    };
   }
-  function frame(){
+  function seed(){
+    makeSprites();
+    initialTarget = Math.max(45, Math.min(150, Math.round(W * H / 16000)));
+    particles = [];
+    for (var i = 0; i < initialTarget; i++) particles.push(makeParticle());
+  }
+  function frame(now){
+    var dtScale = 1;
+    if (typeof now === "number"){
+      var dt = now - (lastT || now); lastT = now;
+      if (dt > 0 && dt < 250){
+        frameMs = frameMs * .95 + dt * .05; frameCount++;
+        dtScale = Math.max(.2, Math.min(3, dt / 16.67));
+        /* adaptive density: shed particles on slow frames, regrow when fast */
+        if (frameCount % 90 === 0){
+          if (frameMs > 22 && particles.length > 40) particles.splice(0, Math.max(1, (particles.length * .12) | 0));
+          else if (frameMs < 14 && particles.length < initialTarget) for (var n = 0; n < 6; n++) particles.push(makeParticle());
+        }
+      }
+    }
     ctx.clearRect(0, 0, W, H);
-    var i, j, p, q, dx, dy, d2, LINK = 130 * 130;
+    var i, j, p, q, dx, dy, d2;
     for (i = 0; i < particles.length; i++){
       p = particles[i];
-      p.tw += .015;
-      p.x += p.vx; p.y += p.vy;
+      p.tw += .015 * dtScale;
+      p.x += p.vx * dtScale; p.y += p.vy * dtScale;
       if (p.x < -20) p.x = W + 20; if (p.x > W + 20) p.x = -20;
       if (p.y < -20) p.y = H + 20; if (p.y > H + 20) p.y = -20;
       dx = p.x - mouse.x; dy = p.y - mouse.y; d2 = dx*dx + dy*dy;
-      if (d2 < 120*120 && d2 > .01){
-        var dist = Math.sqrt(d2), f = (120 - dist) / 120 * .55;
+      if (d2 < MOUSE2 && d2 > .01){
+        var dist = Math.sqrt(d2), f = (120 - dist) / 120 * .55 * dtScale;
         p.x += (dx / dist) * f; p.y += (dy / dist) * f;
       }
     }
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1; ctx.strokeStyle = "rgb(140,170,255)";
     for (i = 0; i < particles.length; i++){
       p = particles[i];
       for (j = i + 1; j < particles.length; j++){
         q = particles[j];
         dx = p.x - q.x; dy = p.y - q.y; d2 = dx*dx + dy*dy;
-        if (d2 < LINK){
-          var a = (1 - d2 / LINK) * .28;
-          ctx.strokeStyle = "rgba(140,170,255," + a.toFixed(3) + ")";
+        if (d2 < LINK2){
+          ctx.globalAlpha = (1 - d2 / LINK2) * .28;
           ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
         }
       }
-      var alpha = .45 + Math.sin(p.tw) * .3;
-      ctx.fillStyle = "rgba(" + p.c[0] + "," + p.c[1] + "," + p.c[2] + "," + alpha.toFixed(3) + ")";
-      ctx.shadowColor = "rgba(" + p.c[0] + "," + p.c[1] + "," + p.c[2] + ",.9)";
-      ctx.shadowBlur = 8;
-      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-      ctx.shadowBlur = 0;
+      var tw = Math.sin(p.tw), size = p.r * 9 * (.9 + tw * .15);
+      ctx.globalAlpha = Math.max(.15, .55 + tw * .35);
+      ctx.drawImage(sprites[p.si], p.x - size/2, p.y - size/2, size, size);
     }
+    ctx.globalAlpha = 1;
     /* mouse links */
     if (mouse.x > -9000){
+      ctx.strokeStyle = "rgb(103,232,249)";
       for (i = 0; i < particles.length; i++){
         p = particles[i]; dx = p.x - mouse.x; dy = p.y - mouse.y; d2 = dx*dx + dy*dy;
-        if (d2 < 180*180){
-          ctx.strokeStyle = "rgba(103,232,249," + ((1 - d2/(180*180)) * .5).toFixed(3) + ")";
+        if (d2 < MLINK2){
+          ctx.globalAlpha = (1 - d2 / MLINK2) * .5;
           ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y); ctx.stroke();
         }
       }
+      ctx.globalAlpha = 1;
     }
     /* click bursts */
     for (i = bursts.length - 1; i >= 0; i--){
-      var b = bursts[i]; b.r += 3.2; b.a -= .016;
+      var b = bursts[i]; b.r += 3.2 * dtScale; b.a -= .016 * dtScale;
       if (b.a <= 0){ bursts.splice(i, 1); continue; }
       ctx.strokeStyle = "rgba(" + b.c[0] + "," + b.c[1] + "," + b.c[2] + "," + b.a.toFixed(3) + ")";
       ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
@@ -523,7 +589,11 @@ python3 -m unittest discover -s tests -v   # 57 tests</pre></div>
     else raf = null;
   }
   function start(){ if (!raf && !reduced && running) raf = requestAnimationFrame(frame); }
-  window.addEventListener("resize", function(){ resize(); if (reduced) frame(); });
+  var resizeTimer = null;
+  window.addEventListener("resize", function(){
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function(){ resize(); if (reduced) frame(); }, 150);
+  });
   window.addEventListener("pointermove", function(e){ mouse.x = e.clientX; mouse.y = e.clientY; }, {passive:true});
   window.addEventListener("pointerleave", function(){ mouse.x = -9999; mouse.y = -9999; });
   document.addEventListener("pointerdown", function(e){
@@ -560,7 +630,12 @@ python3 -m unittest discover -s tests -v   # 57 tests</pre></div>
   document.querySelectorAll("[data-copy]").forEach(function(btn){
     btn.addEventListener("click", function(){
       var text = btn.getAttribute("data-copy");
-      function done(){ var old = btn.textContent; btn.textContent = "Copied!"; setTimeout(function(){ btn.textContent = old; }, 1600); }
+      function done(){
+        var old = btn.textContent; btn.textContent = "Copied!";
+        var status = document.getElementById("copyStatus");
+        if (status) status.textContent = "Copied to clipboard";
+        setTimeout(function(){ btn.textContent = old; }, 1600);
+      }
       if (navigator.clipboard && navigator.clipboard.writeText){
         navigator.clipboard.writeText(text).then(done, function(){ fallback(); });
       } else { fallback(); }
