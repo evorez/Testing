@@ -61,6 +61,10 @@ jobs:
       # set). We add only the pieces this project needs rather than pulling
       # in a setup action — the action is the flakiest step in the whole
       # workflow and the runner image already has what we want.
+      #
+      # These versions come from app/android/build.gradle: compileSdk 37,
+      # build-tools 37.0.0, NDK 27.1.12297006 and CMake 3.22.1. The NDK and
+      # CMake are NOT part of the runner image, so they have to be installed.
       - name: Install Android SDK packages
         run: |
           set -e
@@ -68,10 +72,10 @@ jobs:
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
           sdkmanager --install \
             "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0" \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
             "ndk;27.1.12297006" \
-            "cmake;3.22.1" || true
+            "cmake;3.22.1"
 
       - name: Install dependencies
         working-directory: app
@@ -83,7 +87,28 @@ jobs:
 
       - name: Build APK
         working-directory: app/android
-        run: ./gradlew assembleDebug --no-daemon
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../gradle-build.log || {
+            echo "::error title=Gradle build failed::see app/gradle-build.log"
+            # Surface the actual reason in the check annotations so a failure is
+            # diagnosable without downloading the full log.
+            {
+              grep -A 12 "What went wrong" ../gradle-build.log || true
+              grep -nE "^e: |error: |FAILURE:|Execution failed for task|Could not (find|resolve|download)|A problem occurred" ../gradle-build.log | head -20 || true
+            } | head -40 | while read -r line; do
+              echo "::error file=app/gradle-build.log::${line}"
+            done
+            exit 1
+          }
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: app/gradle-build.log
+          if-no-files-found: ignore
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
