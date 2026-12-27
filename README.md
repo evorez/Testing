@@ -167,7 +167,7 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │                             SoC regex fix + thinking-tag fix
 │   ├── scripts/verify-native-artifacts.js
 │   │                             checks the published llama.rn prebuilts
-│   └── __tests__/                94 tests
+│   └── __tests__/                98 tests
 │
 ├── skills/                       reusable agent skills (see below)
 ├── design/executing-premium/     design assets pulled from Google Drive
@@ -209,7 +209,7 @@ Reference implementations cloned into `tools/` (gitignored):
 cd app
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm test            # 94 tests
+npm test            # 98 tests
 ```
 
 All green. The test suite covers the parts that actually matter:
@@ -230,6 +230,7 @@ back unnoticed:
 | `__tests__/downloader.test.ts` | The download died with `ENOENT … models/….gguf.part` because the native downloader opens the target file and the models directory was not there. The download now stages in the documents directory and moves the finished file. |
 | `__tests__/model-picker.test.tsx` | The model sheet used to list every model in the catalog, including the ones that were not on the device. |
 | `__tests__/model-sort.test.ts` | *Low RAM first* / *High RAM first* ordering, including models whose size could not be looked up. |
+| `__tests__/models-screen.test.tsx` | The Models tab really offers those orders and really switches between them. |
 
 ### What runs in CI
 
