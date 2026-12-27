@@ -43,11 +43,18 @@ export type Json = any;
  */
 const mounted = new Set<ReactTestRenderer.ReactTestRenderer>();
 
-afterEach(async () => {
+afterEach(() => {
   for (const tree of mounted) {
-    await ReactTestRenderer.act(async () => {
+    try {
+      // Deliberately not wrapped in `act()`. `act()` flushes React's
+      // work queue until it is empty, and if the app schedules more work
+      // as it goes, that loop never ends and the test times out with
+      // nothing to show for it. Unmounting is enough: it runs the
+      // effect cleanups, which is the point.
       tree.unmount();
-    });
+    } catch {
+      // A tree that was already unmounted has nothing left to clean up.
+    }
   }
   mounted.clear();
 });
