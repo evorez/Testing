@@ -336,8 +336,18 @@ export function ModelsScreen() {
           setProgress(prev => ({ ...prev, [model.id]: p }));
         });
         handles.current[model.id] = handle;
-        await handle.promise;
+        const savedTo = await handle.promise;
         handles.current[model.id] = undefined;
+
+        // Look at what actually arrived. A repository can ship a LoRA
+        // adapter under a name that looks like a model, and an adapter
+        // cannot be loaded — so the card says so instead of offering a
+        // Load button that can only fail.
+        let kind = model.kind;
+        const meta = await readGgufMetadata(savedTo);
+        if (meta) {
+          kind = meta.isAdapter ? 'adapter' : 'model';
+        }
 
         // A model fetched from the Hub is remembered, so the model picker
         // in the chat can offer it on the next launch. The curated builds
@@ -347,6 +357,12 @@ export function ModelsScreen() {
           await registerCustomModel({
             ...model,
             sizeBytes: model.sizeBytes,
+            kind,
+            notes:
+              kind === 'adapter'
+                ? 'This is a LoRA adapter, not a model — it needs a base ' +
+                  'model to work with.'
+                : model.notes,
           });
         }
         setDownloaded(prev => ({ ...prev, [model.id]: true }));
@@ -460,15 +476,31 @@ export function ModelsScreen() {
         uncensored: meta.looksUncensored,
         sizeBytes: Number(stat.size),
         localPath,
-        notes: meta.hasChatTemplate
-          ? 'Imported. Chat template detected.'
-          : 'Imported. No chat template found — this may be a base model, ' +
-            'which will not follow instructions well.',
+        kind: meta.isAdapter ? 'adapter' : 'model',
+        notes: meta.isAdapter
+          ? 'Imported. This is a LoRA adapter, not a model — it needs a ' +
+            'base model to work with, and cannot be loaded on its own.'
+          : meta.hasChatTemplate
+            ? 'Imported. Chat template detected.'
+            : 'Imported. No chat template found — this is probably a base ' +
+              'model, which will not follow instructions well.',
       };
 
       await registerCustomModel(entry);
       await selectModel(entry);
-      await ensureModelLoaded(entry);
+
+      if (meta.isAdapter) {
+        // There is no point trying: llama.cpp will not load an adapter,
+        // and the failure it reports says nothing about why.
+        Alert.alert(
+          'That is a LoRA adapter',
+          `"${entry.name}" is an adapter, not a model. It is a small file ` +
+            'that has to be applied to a base model, so there is nothing to ' +
+            'load on its own. Import the base model as well.',
+        );
+      } else {
+        await ensureModelLoaded(entry);
+      }
       await refreshLocal();
     } catch (err) {
       if ((err as any)?.code === 'OPERATION_CANCELED') return;
@@ -630,7 +662,6 @@ export function ModelsScreen() {
                 downloaded
                 progress={progress[model.id]}
                 active={selectedModel?.id === model.id && selectedModelReady}
-                isActive={selectedModel?.id === model.id}
                 onLoad={() => handleLoad(model)}
                 onDownload={() => handleDownload(model)}
                 onCancel={() => cancelDownload(model)}
@@ -653,7 +684,6 @@ export function ModelsScreen() {
                 downloaded={!!downloaded[model.id]}
                 progress={progress[model.id]}
                 active={selectedModel?.id === model.id && selectedModelReady}
-                isActive={selectedModel?.id === model.id}
                 onLoad={() => handleLoad(model)}
                 onDownload={() => handleDownload(model)}
                 onCancel={() => cancelDownload(model)}
@@ -720,7 +750,6 @@ function ModelCard({
   downloaded,
   progress,
   active,
-  isActive,
   onLoad,
   onDownload,
   onCancel,
@@ -732,7 +761,6 @@ function ModelCard({
   downloaded: boolean;
   progress?: DownloadProgress;
   active: boolean;
-  isActive: boolean;
   onLoad: () => void;
   onDownload: () => void;
   onCancel: () => void;
@@ -837,6 +865,13 @@ function ModelCard({
               </Text>
             </Pressable>
           </>
+        ) : downloaded && model.kind === 'adapter' ? (
+          // A LoRA cannot be loaded on its own, so there is no button
+          // that could work. Saying so is better than a button that
+          // fails.
+          <Text style={[styles.missingText, { color: theme.inkFaint }]}>
+            Needs a base model
+          </Text>
         ) : downloaded ? (
           <Pressable
             onPress={onLoad}
@@ -845,7 +880,7 @@ function ModelCard({
             accessibilityLabel={`Load ${model.name}`}
           >
             <Text style={[styles.buttonText, { color: theme.onAccent }]}>
-              {isActive ? 'Loaded' : 'Load'}
+              {active ? 'Loaded' : 'Load'}
             </Text>
           </Pressable>
         ) : imported ? (

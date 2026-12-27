@@ -33,16 +33,36 @@ const RNFS = require('@dr.pogodin/react-native-fs');
 
 /** A tiny in-memory filesystem so the mocks behave like the real module. */
 let directories = new Set<string>();
+/** Files that exist, and how big they are. */
+let files = new Map<string, number>();
 
 function useFakeFilesystem() {
   directories = new Set<string>();
-  RNFS.exists.mockImplementation(async (p: string) => directories.has(p));
+  files = new Map();
+  RNFS.exists.mockImplementation(
+    async (p: string) => directories.has(p) || files.has(p),
+  );
   RNFS.stat.mockImplementation(async (p: string) => {
+    if (files.has(p)) {
+      const size = files.get(p) as number;
+      return { size, isDirectory: () => false, isFile: () => true };
+    }
     if (!directories.has(p)) throw new Error('ENOENT');
     return { size: 0, isDirectory: () => true, isFile: () => false };
   });
   RNFS.mkdir.mockImplementation(async (p: string) => {
     directories.add(p);
+  });
+  RNFS.moveFile.mockImplementation(async (from: string, to: string) => {
+    files.set(to, files.get(from) ?? 0);
+    files.delete(from);
+  });
+  RNFS.copyFile.mockImplementation(async (from: string, to: string) => {
+    files.set(to, files.get(from) ?? 0);
+  });
+  RNFS.unlink.mockImplementation(async (p: string) => {
+    files.delete(p);
+    directories.delete(p);
   });
 }
 
@@ -114,14 +134,36 @@ describe('a download the server refuses', () => {
   });
 
   it('still succeeds for a 2xx response', async () => {
-    RNFS.downloadFile.mockReturnValue({
+    // A 2xx means the native downloader wrote the file. The mock has to
+    // do the same, or the app is right to complain that nothing arrived.
+    RNFS.downloadFile.mockImplementation(({ toFile }: { toFile: string }) => ({
       jobId: 1,
-      promise: Promise.resolve({ statusCode: 200, bytesWritten: 1234 }),
-    });
+      promise: Promise.resolve({ statusCode: 200, bytesWritten: 1234 }).then(
+        result => {
+          files.set(toFile, 1234);
+          return result;
+        },
+      ),
+    }));
 
     const path = await downloadModel('owner/repo', 'model.gguf').promise;
     expect(path).toBe(localPathFor('owner/repo', 'model.gguf'));
     expect(RNFS.moveFile).toHaveBeenCalled();
+  });
+
+  it('says the download produced nothing instead of failing on a move', async () => {
+    // The native module resolves, writes no file, and reports 200. The
+    // old code went straight to the move and reported a raw ENOENT about
+    // a file the person had never heard of.
+    RNFS.downloadFile.mockReturnValue({
+      jobId: 1,
+      promise: Promise.resolve({ statusCode: 200, bytesWritten: 0 }),
+    });
+
+    await expect(
+      downloadModel('owner/repo', 'model.gguf').promise,
+    ).rejects.toThrow(/without saving a file/i);
+    expect(RNFS.moveFile).not.toHaveBeenCalled();
   });
 });
 
@@ -204,7 +246,12 @@ describe('download progress', () => {
       started?.();
       return {
         jobId: 1,
-        promise: Promise.resolve({ statusCode: 200, bytesWritten: 300 }),
+        promise: Promise.resolve({ statusCode: 200, bytesWritten: 300 }).then(
+          result => {
+            files.set(options.toFile, 300);
+            return result;
+          },
+        ),
       };
     });
 
@@ -246,7 +293,12 @@ describe('download progress', () => {
       options.progress({ bytesWritten: 1024, contentLength: -1 });
       return {
         jobId: 1,
-        promise: Promise.resolve({ statusCode: 200, bytesWritten: 1024 }),
+        promise: Promise.resolve({ statusCode: 200, bytesWritten: 1024 }).then(
+          result => {
+            files.set(options.toFile, 1024);
+            return result;
+          },
+        ),
       };
     });
 

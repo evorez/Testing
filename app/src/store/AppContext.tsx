@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import type { ChatMessage, DeviceProfile, ModelEntry } from '../types';
+import { formatBytes } from '../theme';
 import { findModel } from '../llama/catalog';
 import {
   getDeviceProfile,
@@ -15,7 +16,7 @@ import {
   stopGeneration,
   unloadModel,
 } from '../llama/engine';
-import { modelLocalPath } from '../llama/downloader';
+import { cleanupStagingFiles, modelLocalPath } from '../llama/downloader';
 import * as fs from '../llama/fs';
 import {
   loadConversations,
@@ -70,6 +71,35 @@ type AppContextValue = {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
+/**
+ * Say why a model did not load, in words.
+ *
+ * llama.cpp reports "Failed to load model" for everything: a file that
+ * is not a model, a file that is damaged, a file that is too big for
+ * the memory the device has. That string on its own is a dead end, so
+ * it is turned into something a person can act on.
+ */
+function describeLoadFailure(err: unknown, model: ModelEntry): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+
+  if (/failed to load model/i.test(raw)) {
+    return (
+      `"${model.name}" could not be loaded. The file may be a LoRA ` +
+      'adapter rather than a model, or it may be damaged.'
+    );
+  }
+  if (/out of memory|cannot allocate|bad_alloc/i.test(raw)) {
+    return (
+      `"${model.name}" needs more memory than this device has. ` +
+      'Try a smaller model, or a smaller context size in Settings.'
+    );
+  }
+  if (/no such file|ENOENT/i.test(raw)) {
+    return `"${model.name}" is no longer on this device. Import it again.`;
+  }
+  return `"${model.name}" could not be loaded: ${raw || 'unknown error'}.`;
+}
+
 export function useApp(): AppContextValue {
   const ctx = useContext(AppContext);
   if (!ctx) throw new Error('useApp must be used inside <AppProvider>');
@@ -92,10 +122,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const deviceRef = useRef(device);
+  deviceRef.current = device;
 
   // ── bootstrap ────────────────────────────────────────────────────────────
   useEffect(() => {
     (async () => {
+      // An interrupted download leaves a model-sized file in the
+      // documents directory. Nothing is downloading when the app starts,
+      // so they are cleared out before anything else happens.
+      cleanupStagingFiles();
+
       const [loaded, stored, profile] = await Promise.all([
         loadSettings(),
         loadConversations(),
@@ -276,6 +313,49 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
+      // A LoRA adapter is not a model. llama.cpp refuses it with a bare
+      // "Failed to load model", which tells the person nothing — so it
+      // is recognised here and explained.
+      if (model.kind === 'adapter') {
+        setSelectedModelReady(false);
+        setEngineStatus({
+          state: 'error',
+          message:
+            `"${model.name}" is a LoRA adapter, not a model. It cannot be ` +
+            'loaded on its own — it needs a base model to be applied to.',
+        });
+        return false;
+      }
+
+      // A model that cannot fit in the memory this device has will fail
+      // inside llama.cpp with an error about the file. It is much kinder
+      // to say what the real problem is.
+      //
+      // The profile is asked for when it is not known yet: somebody who
+      // opens the app and taps Load straight away would otherwise skip
+      // the check, because the device probe has not finished.
+      let profile = deviceRef.current;
+      if (!profile) {
+        try {
+          profile = await getDeviceProfile();
+        } catch {
+          profile = null;
+        }
+      }
+      const size = model.sizeBytes ?? 0;
+      const usable = profile ? profile.usableRamMb * 1024 * 1024 : 0;
+      if (profile && size > 0 && usable > 0 && size > usable) {
+        setSelectedModelReady(false);
+        setEngineStatus({
+          state: 'error',
+          message:
+            `"${model.name}" needs about ${formatBytes(size)} of memory, ` +
+            `and this device has ${formatBytes(usable)} free for a model. ` +
+            'It will not load — pick a smaller one.',
+        });
+        return false;
+      }
+
       try {
         const ctx = await loadModel(path, settingsRef.current);
         setSelectedModelReady(true);
@@ -289,7 +369,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return true;
       } catch (err) {
         setSelectedModelReady(false);
-        setEngineStatus({ state: 'error', message: (err as Error).message });
+        setEngineStatus({
+          state: 'error',
+          message: describeLoadFailure(err, model),
+        });
         return false;
       }
     },

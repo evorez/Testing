@@ -323,7 +323,7 @@ export function SettingsScreen() {
           header="About"
           footer="Evorez Ai runs every token on this device via llama.cpp (llama.rn). No account, no API key, no usage meter. Models are downloaded from HuggingFace under their own licences — check them before you redistribute anything."
         >
-          <ListRow title="Version" value="0.4.0" last />
+          <ListRow title="Version" value="0.4.1" last />
         </ListSection>
       </ScrollView>
     </SafeAreaView>

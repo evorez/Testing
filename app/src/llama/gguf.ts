@@ -113,6 +113,16 @@ export type GgufMetadata = {
   finetune?: string;
   /** True when the file carries a chat template (i.e. it's an instruct model). */
   hasChatTemplate: boolean;
+  /**
+   * True when the file is a LoRA adapter rather than a model.
+   *
+   * A GGUF adapter says so in `general.type`. It looks like a model on
+   * disk and it is a perfectly good GGUF, but llama.cpp cannot load one
+   * on its own — an adapter needs a base model to be applied to. Trying
+   * anyway fails with a bare "Failed to load model", which says nothing
+   * about why, so the app has to recognise the file and say it plainly.
+   */
+  isAdapter: boolean;
   /** GGUF container version. */
   version: number;
   /** True when the metadata suggests refusals were removed. */
@@ -249,6 +259,7 @@ const WANTED_STRING_KEYS = [
   'general.size_label',
   'general.base_model',
   'general.finetune',
+  'general.type',
 ];
 
 const WANTED_NUMBER_KEYS = ['general.file_type', 'general.parameter_count'];
@@ -412,6 +423,8 @@ function tryParse(bytes: Uint8Array): ParseOutcome {
     .join(' ')
     .toLowerCase();
 
+  const type = strings['general.type'];
+
   return {
     name,
     architecture: strings['general.architecture'],
@@ -421,6 +434,12 @@ function tryParse(bytes: Uint8Array): ParseOutcome {
     baseModel,
     finetune,
     hasChatTemplate,
+    // `general.type` is "model" for an ordinary model and "adapter" for a
+    // LoRA. Some adapters leave it out, so the name is checked too —
+    // every LoRA file says so somewhere in it.
+    isAdapter:
+      type?.toLowerCase() === 'adapter' ||
+      (!type && /lora|adapter/i.test(haystack)),
     version,
     looksUncensored:
       /abliterat|uncensor|heretic|decensor|unfiltered|nsfw|ardhen|eva|limerisk/i.test(

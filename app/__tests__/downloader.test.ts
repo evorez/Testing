@@ -13,6 +13,7 @@
 import * as fs from '../src/llama/fs';
 import {
   MODELS_DIR,
+  cleanupStagingFiles,
   downloadModel,
   ensureModelsDir,
   localPathFor,
@@ -22,16 +23,55 @@ const RNFS = require('@dr.pogodin/react-native-fs');
 
 /** A tiny in-memory filesystem so the mocks behave like the real module. */
 let directories = new Set<string>();
+/** Files that exist, and how big they are. */
+let files = new Map<string, number>();
 
 function useFakeFilesystem() {
   directories = new Set<string>();
-  RNFS.exists.mockImplementation(async (p: string) => directories.has(p));
+  files = new Map();
+  RNFS.exists.mockImplementation(
+    async (p: string) => directories.has(p) || files.has(p),
+  );
   RNFS.stat.mockImplementation(async (p: string) => {
+    if (files.has(p)) {
+      const size = files.get(p) as number;
+      return { size, isDirectory: () => false, isFile: () => true };
+    }
     if (!directories.has(p)) throw new Error('ENOENT');
     return { size: 0, isDirectory: () => true, isFile: () => false };
   });
   RNFS.mkdir.mockImplementation(async (p: string) => {
     directories.add(p);
+  });
+  RNFS.moveFile.mockImplementation(async (from: string, to: string) => {
+    files.set(to, files.get(from) ?? 0);
+    files.delete(from);
+  });
+  RNFS.copyFile.mockImplementation(async (from: string, to: string) => {
+    files.set(to, files.get(from) ?? 0);
+  });
+  RNFS.unlink.mockImplementation(async (p: string) => {
+    files.delete(p);
+    directories.delete(p);
+  });
+  RNFS.readDir.mockImplementation(async (p: string) => {
+    const entries = [
+      ...[...files.keys()].map(path => ({
+        name: path.slice(path.lastIndexOf('/') + 1),
+        path,
+        size: files.get(path) ?? 0,
+        isFile: () => true,
+        isDirectory: () => false,
+      })),
+      ...[...directories].map(path => ({
+        name: path.slice(path.lastIndexOf('/') + 1),
+        path,
+        size: 0,
+        isFile: () => false,
+        isDirectory: () => true,
+      })),
+    ];
+    return entries.filter(e => e.path.startsWith(`${p}/`) || e.path === p);
   });
 }
 
@@ -69,16 +109,51 @@ describe('models directory', () => {
   });
 });
 
+describe('the staging files', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useFakeFilesystem();
+  });
+
+  it('removes the leftovers of an interrupted download', async () => {
+    // A half-finished model is a model-sized file in the documents
+    // directory. If the app is killed mid-download it stays there for
+    // good, and a 20 GB model that was never going to finish quietly
+    // eats the phone's storage.
+    files.set(`${fs.DocumentDirectoryPath}/.owner__repo__model.gguf.1.part`, 1024);
+    files.set(`${fs.DocumentDirectoryPath}/.owner__repo__model.gguf.2.part`, 2048);
+
+    await cleanupStagingFiles();
+
+    expect(files.size).toBe(0);
+  });
+
+  it('leaves the finished models alone', async () => {
+    const model = `${MODELS_DIR}/owner__repo__model.gguf`;
+    files.set(model, 1024);
+
+    await cleanupStagingFiles();
+
+    expect(files.has(model)).toBe(true);
+  });
+});
+
 describe('download target', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     useFakeFilesystem();
-    RNFS.downloadFile.mockReturnValue({
-      jobId: 1,
-      promise: Promise.resolve({ statusCode: 200, bytesWritten: 10 }),
-    });
-    RNFS.moveFile.mockResolvedValue(undefined);
-    RNFS.unlink.mockResolvedValue(undefined);
+    RNFS.downloadFile.mockImplementation(
+      ({ toFile }: { toFile: string }) => ({
+        jobId: 1,
+        promise: Promise.resolve({ statusCode: 200, bytesWritten: 10 }).then(
+          result => {
+            // The native downloader writes the file as it goes.
+            files.set(toFile, 10);
+            return result;
+          },
+        ),
+      }),
+    );
   });
 
   it('names the file after the repo and the file, so two repos cannot collide', () => {
@@ -108,6 +183,31 @@ describe('download target', () => {
     const path = await downloadModel('owner/repo', 'model.gguf').promise;
     expect(path).toBe(localPathFor('owner/repo', 'model.gguf'));
     expect(RNFS.downloadFile).not.toHaveBeenCalled();
+  });
+
+  it('does not start a second download of the same file', async () => {
+    // Two entries can point at one file — the curated catalogue and the
+    // Hub's own list both describe it. Two downloads of one file fight
+    // over the same staging path, and the loser fails with an ENOENT
+    // that looks like the disk's fault.
+    const first = downloadModel('owner/repo', 'model.gguf');
+    const second = downloadModel('owner/repo', 'model.gguf');
+
+    await first.promise;
+    await second.promise;
+
+    // One native download, not two.
+    expect(RNFS.downloadFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives each attempt its own staging file', async () => {
+    await downloadModel('owner/repo', 'model.gguf').promise;
+    await downloadModel('owner/repo', 'model.gguf').promise;
+
+    const targets = RNFS.downloadFile.mock.calls.map(
+      (c: any[]) => c[0].toFile as string,
+    );
+    expect(targets[0]).not.toBe(targets[1]);
   });
 
   it('cleans up the partial file when the download fails', async () => {

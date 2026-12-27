@@ -49,6 +49,7 @@ The bundled catalog is a **starting point, not a limit**. Three ways in:
 | Path | What happens |
 |---|---|
 | **Models section** | One place. It syncs the Hub's most-liked GGUF repositories the moment it opens — no search required — folds the curated builds in, and sorts the whole list by likes or by size, either way. Every card downloads and loads in place |
+| **Honest failures** | A download that produced no file, a LoRA that cannot be loaded, a model bigger than the phone's memory — each says what is wrong in a sentence, instead of passing on `ENOENT … open failed` or "Failed to load model" |
 | **Import** | Hand it a `.gguf` file. The app parses the GGUF header and shows the real name, family, quant and parameter count |
 
 The catalog ships builds from **Llama, Qwen3, Gemma 3, Gemma 4, SmolLM2, LFM2.5 and Granite 4.1** — six uncensored and five standard. Every repo/file pair was verified against the live HuggingFace API.
@@ -275,6 +276,9 @@ back unnoticed:
 | `__tests__/model-picker.test.tsx` | The model sheet used to list every model in the catalog, including the ones that were not on the device. |
 | `__tests__/model-sort.test.ts` | *Low RAM first* / *High RAM first* ordering, including models whose size could not be looked up. |
 | `__tests__/models-screen.test.tsx` | The Models tab really offers those orders and really switches between them. |
+| `__tests__/load-failures.test.tsx` | A model that will not load has to say *why*. llama.cpp reports "Failed to load model" for a LoRA adapter, a damaged file and a model that is too big for the phone alike; the app now names the model, refuses an adapter, and refuses a model that cannot fit in the memory the device has. |
+| `__tests__/gguf.test.ts` | A GGUF that says `general.type: adapter` is recognised as a LoRA rather than offered as a model to load. |
+| `__tests__/download-failures.test.ts` | A download that produced no file is reported as such, instead of failing later on a move with a raw `ENOENT` about a file nobody had heard of. |
 
 ### What runs in CI
 

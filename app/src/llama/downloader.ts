@@ -79,11 +79,62 @@ export function isImportedModel(model: ModelEntry): boolean {
  * The app's own documents directory always exists, so the file is opened
  * there and only moved into the models directory once it is complete. That
  * keeps a missing models directory from killing the download itself.
+ *
+ * The name carries a counter so that two attempts at the same model never
+ * share a file. They used to: the second attempt truncated the first
+ * one's file, and whichever finished first moved the staging file away —
+ * so the other one woke up to find it gone and failed with a bare
+ * "ENOENT" for a file the person had never heard of.
  */
+let stagingCounter = 0;
+
 function stagingPathFor(repo: string, file: string): string {
   const safe = `${repo.replace(/\//g, '__')}__${file.replace(/\//g, '__')}`;
-  return `${fs.DocumentDirectoryPath}/.${safe}.part`;
+  stagingCounter += 1;
+  return `${fs.DocumentDirectoryPath}/.${safe}.${stagingCounter}.part`;
 }
+
+/**
+ * Delete the staging files left behind by an interrupted download.
+ *
+ * A partial download is a model-sized file sitting in the documents
+ * directory. If the app is killed mid-download it stays there forever,
+ * and a 20 GB model that was never going to finish quietly eats the
+ * phone's storage. Nothing is downloading when this runs — it is called
+ * once, at startup — so every staging file is safe to remove.
+ */
+export async function cleanupStagingFiles(): Promise<void> {
+  let entries: fs.DirEntry[];
+  try {
+    entries = await fs.readDir(fs.DocumentDirectoryPath);
+  } catch {
+    return;
+  }
+
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    if (!/^\..+\.\d+\.part$/.test(entry.name)) continue;
+    try {
+      await fs.unlink(entry.path);
+    } catch {
+      // If it cannot be removed now, it will be removed next launch.
+    }
+  }
+}
+
+/**
+ * Downloads that are running right now, keyed by repo and file.
+ *
+ * The key is the *file*, not the model entry, because two entries can
+ * point at the same file — the curated catalogue and the Hub's own list
+ * both describe it. Two downloads of one file fight over the same
+ * staging path, and the loser fails with a file error that looks like
+ * the disk's fault.
+ */
+const running = new Map<
+  string,
+  { handle: DownloadHandle; listeners: Set<(p: DownloadProgress) => void> }
+>();
 
 export type DownloadProgress = {
   received: number;
@@ -162,12 +213,26 @@ export function downloadModel(
   file: string,
   onProgress?: (p: DownloadProgress) => void,
 ): DownloadHandle {
+  const key = `${repo}::${file}`;
+
+  // Somebody is already fetching this file. Join them rather than
+  // starting a second download that would fight over the same path.
+  const already = running.get(key);
+  if (already) {
+    if (onProgress) already.listeners.add(onProgress);
+    return already.handle;
+  }
+
   const url = hfResolveUrl(repo, file);
   const destination = localPathFor(repo, file);
   const partial = stagingPathFor(repo, file);
 
   let jobId = 0;
   let cancelled = false;
+
+  const listeners = new Set<(p: DownloadProgress) => void>();
+  if (onProgress) listeners.add(onProgress);
+  const emit = (p: DownloadProgress) => listeners.forEach(l => l(p));
 
   const removePartial = async () => {
     if (await fs.exists(partial)) {
@@ -190,7 +255,7 @@ export function downloadModel(
     }
 
     if (await fs.exists(destination)) {
-      onProgress?.({ received: 0, total: 0, fraction: 1, speed: 0 });
+      emit({ received: 0, total: 0, fraction: 1, speed: 0 });
       return destination;
     }
 
@@ -216,7 +281,7 @@ export function downloadModel(
         const speed = seconds > 0 ? (received - lastBytes) / seconds : 0;
         lastBytes = received;
         lastAt = now;
-        onProgress?.({
+        emit({
           received,
           total: total > 0 ? total : 0,
           fraction: total > 0 ? received / total : 0,
@@ -239,12 +304,29 @@ export function downloadModel(
       if (err instanceof fs.DownloadStatusError) {
         throw new Error(describeDownloadFailure(err, repo));
       }
-      throw err;
+      throw new Error(fs.describeFsError(err));
     }
 
     if (cancelled) {
       await removePartial();
       throw new Error('Download cancelled');
+    }
+
+    // The file has to actually be on the disk before it is moved into
+    // place. Without this check the failure appears later, as a move
+    // error about a file nobody has heard of — "ENOENT: … .gguf.part:
+    // open failed: ENOENT", which says nothing about what went wrong.
+    const written = await fs.fileSize(partial);
+    if (written === undefined) {
+      await removePartial();
+      throw new Error(
+        'The download finished without saving a file. The connection ' +
+          'probably dropped — try again.',
+      );
+    }
+    if (written === 0) {
+      await removePartial();
+      throw new Error('The server sent an empty file.');
     }
 
     // The directory may not exist after all — now it has to.
@@ -257,11 +339,28 @@ export function downloadModel(
         // ignore
       }
     }
-    await fs.moveFile(partial, destination);
+
+    try {
+      await fs.moveFile(partial, destination);
+    } catch (err) {
+      // A rename cannot cross filesystems, and it fails when the
+      // destination's folder is missing. Copying by hand says so much
+      // more clearly than the native error does.
+      try {
+        await fs.copyFile(partial, destination);
+        await removePartial();
+      } catch {
+        await removePartial();
+        throw new Error(
+          `The model downloaded but could not be saved to this device. ` +
+            fs.describeFsError(err),
+        );
+      }
+    }
     return destination;
   })();
 
-  return {
+  const handle: DownloadHandle = {
     cancel: () => {
       cancelled = true;
       if (jobId) {
@@ -270,6 +369,18 @@ export function downloadModel(
     },
     promise,
   };
+
+  running.set(key, { handle, listeners });
+
+  // The entry has to go when the download ends, whatever happened to it,
+  // or the next attempt at the same file would be told it is already
+  // running.
+  const release = () => {
+    if (running.get(key)?.handle === handle) running.delete(key);
+  };
+  promise.then(release, release);
+
+  return handle;
 }
 
 export async function modelExists(repo: string, file: string): Promise<boolean> {

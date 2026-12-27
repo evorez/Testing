@@ -89,7 +89,9 @@ function cardTexts(node: Json, name: string): string[] {
     const texts = collectText(current);
     if (
       texts.includes(name) &&
-      (texts.includes('Load') || texts.includes('Download'))
+      (texts.includes('Load') ||
+        texts.includes('Download') ||
+        texts.includes('Needs a base model'))
     ) {
       found.push(texts);
     }
@@ -134,6 +136,32 @@ describe('an imported model', () => {
   it('offers a way to remove it', async () => {
     const { json } = await render(screen());
     expect(collectText(json)).toContain('Delete');
+  });
+
+  it('says an adapter needs a base model instead of offering Load', async () => {
+    // A LoRA cannot be loaded on its own: llama.cpp refuses it with a
+    // bare "Failed to load model". The card says what the file is, so
+    // the person is not left guessing.
+    const adapter = { ...IMPORTED, kind: 'adapter' as const };
+    (AsyncStorage.getItem as jest.Mock).mockImplementation(
+      async (key: string) => {
+        if (key === 'phoneai.settings.v1') {
+          return JSON.stringify({
+            customModels: [adapter],
+            selectedModelId: null,
+            allowNetworkTools: false,
+            theme: 'light',
+          });
+        }
+        return null;
+      },
+    );
+
+    const { json } = await render(screen());
+    const card = cardTexts(json, adapter.name);
+
+    expect(card).toContain('Needs a base model');
+    expect(card).not.toContain('Load');
   });
 
   it('leaves the catalog models with their Download button', async () => {

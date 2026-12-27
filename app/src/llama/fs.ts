@@ -72,6 +72,49 @@ export function stat(path: string): Promise<{ size: number }> {
   return RNFSModule.stat(path);
 }
 
+/** The size of a file in bytes, or undefined when it cannot be read. */
+export async function fileSize(path: string): Promise<number | undefined> {
+  try {
+    const info = await RNFSModule.stat(path);
+    const size = Number(info?.size);
+    return Number.isFinite(size) ? size : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Turn a native failure into something a person can act on.
+ *
+ * The native module reports raw errno messages: "ENOENT: /data/user/0/
+ * com.example/files/.model.gguf.part: open failed: ENOENT (No such file
+ * or directory), open '…'". That is a bug report, not an explanation,
+ * and it was being shown to people as the reason a download failed.
+ */
+export function describeFsError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err ?? '');
+
+  if (/ENOSPC|No space left/i.test(raw)) {
+    return 'There is not enough free storage to finish this.';
+  }
+  if (/EACCES|Permission denied/i.test(raw)) {
+    return 'The app is not allowed to write to its own storage.';
+  }
+  if (/ETIMEDOUT|timed out|timeout/i.test(raw)) {
+    return 'The connection timed out.';
+  }
+  if (/ECONNRESET|Connection reset|ECONNABORTED/i.test(raw)) {
+    return 'The connection dropped before the file had finished.';
+  }
+  if (/EISDIR/i.test(raw)) {
+    return 'That path is a folder, not a file.';
+  }
+  if (/ENOENT|no such file/i.test(raw)) {
+    return 'The file was not where it was expected to be.';
+  }
+  return raw;
+}
+
 /**
  * Is this path a directory?
  *

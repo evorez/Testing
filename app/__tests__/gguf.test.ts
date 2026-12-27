@@ -181,6 +181,42 @@ describe('GGUF metadata parsing', () => {
     expect(meta!.version).toBe(3);
   });
 
+  it('recognises a LoRA adapter, which cannot be loaded on its own', async () => {
+    // A GGUF adapter says so in general.type. It is a real GGUF file,
+    // and llama.cpp refuses to load it — so the app has to know what it
+    // is looking at before it offers a Load button.
+    const header = buildGguf([
+      { key: 'general.architecture', type: T_STRING, value: 'llama' },
+      { key: 'general.name', type: T_STRING, value: 'Muse Glimmer 1.5 30B' },
+      { key: 'general.type', type: T_STRING, value: 'adapter' },
+      { key: 'general.finetune', type: T_STRING, value: 'LoRA' },
+    ]);
+
+    const rnfs = require('@dr.pogodin/react-native-fs');
+    rnfs.read.mockResolvedValue(toBase64(header));
+    rnfs.stat.mockResolvedValue({ size: header.length });
+
+    const meta = await readGgufMetadata('/tmp/adapter.gguf');
+
+    expect(meta!.isAdapter).toBe(true);
+  });
+
+  it('treats an ordinary model as a model', async () => {
+    const header = buildGguf([
+      { key: 'general.architecture', type: T_STRING, value: 'qwen3' },
+      { key: 'general.name', type: T_STRING, value: 'Qwen3 8B' },
+      { key: 'general.type', type: T_STRING, value: 'model' },
+    ]);
+
+    const rnfs = require('@dr.pogodin/react-native-fs');
+    rnfs.read.mockResolvedValue(toBase64(header));
+    rnfs.stat.mockResolvedValue({ size: header.length });
+
+    const meta = await readGgufMetadata('/tmp/model.gguf');
+
+    expect(meta!.isAdapter).toBe(false);
+  });
+
   it('detects a chat template', async () => {
     const header = buildGguf([
       { key: 'general.architecture', type: T_STRING, value: 'llama' },

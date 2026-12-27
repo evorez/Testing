@@ -100,6 +100,38 @@ export async function waitFor(
 }
 
 /**
+ * Wait until the tree shows some text.
+ *
+ * React only commits work that happened inside `act()`, so a state
+ * update that arrives from a promise — a model loading, a download
+ * finishing — is not on the tree until the test flushes it. The flush
+ * and the check are therefore in the same loop: check, act, check.
+ */
+export async function waitForText(
+  tree: ReactTestRenderer.ReactTestRenderer,
+  text: string,
+  { timeout = 4000 }: { timeout?: number } = {},
+): Promise<void> {
+  const deadline = Date.now() + timeout;
+
+  while (Date.now() < deadline) {
+    if (collectText(tree.toJSON()).join(' ').includes(text)) return;
+
+    // eslint-disable-next-line no-await-in-loop
+    await ReactTestRenderer.act(async () => {
+      await flush(1);
+    });
+  }
+
+  if (!collectText(tree.toJSON()).join(' ').includes(text)) {
+    throw new Error(
+      `waitForText: "${text}" never appeared. The tree showed: ` +
+        collectText(tree.toJSON()).join(' | '),
+    );
+  }
+}
+
+/**
  * A cheap fingerprint of the committed tree.
  *
  * The JSON tree carries React context objects, which are circular, so

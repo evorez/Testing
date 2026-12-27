@@ -64,6 +64,14 @@ export type ModelEntry = {
   downloads?: number;
   /** Local file path once downloaded. */
   localPath?: string;
+  /**
+   * What the file actually is.
+   *
+   * `adapter` is a LoRA — a small file that only makes sense applied to
+   * some base model. It cannot be loaded on its own, and saying so is
+   * far more useful than llama.cpp's bare "Failed to load model".
+   */
+  kind?: 'model' | 'adapter';
 };
 
 export type DeviceProfile = {
