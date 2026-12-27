@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     paddingTop: spacing.sm,
   },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 4, gap: 3 },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 4, gap: 3, minHeight: 48 },
   tabLabel: { fontSize: 10.5 },
 });
 

@@ -26,6 +26,9 @@ import * as fs from '../llama/fs';
 import { localPathFor } from '../llama/downloader';
 import { getContext } from '../llama/engine';
 
+/** Grows a small icon's touch target to 48dp without changing its size. */
+const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
 export function ChatScreen({
   onOpenDiscover,
 }: {
@@ -301,7 +304,7 @@ export function ChatScreen({
           {!wide ? (
             <Pressable
               onPress={() => setDrawerOpen(true)}
-              hitSlop={12}
+              hitSlop={TOUCH_SLOP}
               style={styles.menuButton}
               accessibilityRole="button"
               accessibilityLabel="Open menu"
@@ -315,6 +318,7 @@ export function ChatScreen({
             style={styles.headerCenter}
             accessibilityRole="button"
             accessibilityLabel={`Model: ${selectedModel?.name ?? 'none'}. Change model`}
+            hitSlop={TOUCH_SLOP}
           >
             <Text style={[styles.headerTitle, { color: theme.ink }]} numberOfLines={1}>
               {headerTitle}
@@ -325,7 +329,7 @@ export function ChatScreen({
           {onOpenDiscover ? (
             <Pressable
               onPress={onOpenDiscover}
-              hitSlop={12}
+              hitSlop={TOUCH_SLOP}
               style={styles.menuButton}
               accessibilityRole="button"
               accessibilityLabel="Search models"
@@ -439,7 +443,15 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   headerTitle: { fontSize: 15, fontWeight: '600', maxWidth: '80%' },
-  menuButton: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+  menuButton: {
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
+    // 44dp so the icon is an easy target on a phone.
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   statusRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
   status: { fontSize: 12 },

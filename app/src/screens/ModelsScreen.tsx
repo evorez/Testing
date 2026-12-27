@@ -34,6 +34,9 @@ import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
 import type { ModelEntry } from '../types';
 
+/** Grows a small chip's touch target to 48dp without changing its size. */
+const TOUCH_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
+
 /**
  * Models screen.
  *
@@ -353,6 +356,7 @@ export function ModelsScreen({
                 ]}
                 accessibilityRole="button"
                 accessibilityState={{ selected: active }}
+                hitSlop={TOUCH_SLOP}
               >
                 <Text
                   style={[
@@ -608,7 +612,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
-    paddingVertical: 6,
+    // 44dp tall so the chip is an easy target.
+    paddingVertical: 12,
+    justifyContent: 'center',
   },
   sortChipText: { fontSize: 12.5, fontWeight: '600' },
 

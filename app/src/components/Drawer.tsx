@@ -13,6 +13,9 @@ import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 
+/** Grows a small control's touch target to 48dp without changing its size. */
+const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
 export type Conversation = {
   id: string;
   title: string;
@@ -84,6 +87,7 @@ export function Drawer({
         style={styles.newChat}
         accessibilityRole="button"
         accessibilityLabel="New chat"
+        hitSlop={TOUCH_SLOP}
       >
         <Icon name="plus" size={16} color={theme.ink} />
         <Text style={[styles.newChatText, { color: theme.ink }]}>New chat</Text>
@@ -113,6 +117,7 @@ export function Drawer({
                   styles.item,
                   active && { backgroundColor: theme.surfaceSunken },
                 ]}
+                hitSlop={TOUCH_SLOP}
               >
                 <Icon name="chat" size={15} color={theme.inkFaint} />
                 <Text
@@ -208,6 +213,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 1,
     paddingHorizontal: spacing.sm,
     marginBottom: 2,
+    minHeight: 44,
   },
   itemText: { flex: 1 },
 });

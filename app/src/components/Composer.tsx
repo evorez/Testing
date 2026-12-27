@@ -11,6 +11,13 @@ import { radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 
 /**
+ * The buttons in the composer are drawn small — a 32dp circle inside a
+ * 52dp field is the ChatGPT proportion — but the *target* has to be 48dp
+ * on Android. hitSlop grows the target without changing how it looks.
+ */
+const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
+/**
  * The composer.
  *
  * A single rounded field with the send button inside it on the right, the way
@@ -55,6 +62,7 @@ export function Composer({
             style={styles.metaButton}
             accessibilityRole="button"
             accessibilityLabel="New chat"
+            hitSlop={TOUCH_SLOP}
           >
             <Icon name="pencil" size={16} color={theme.inkSoft} />
             <Text style={[styles.metaText, { color: theme.inkSoft }]}>
@@ -69,6 +77,7 @@ export function Composer({
             style={styles.metaButton}
             accessibilityRole="button"
             accessibilityLabel={`Model: ${modelLabel ?? 'choose'}. Change model`}
+            hitSlop={TOUCH_SLOP}
           >
             <Text
               style={[styles.metaText, { color: theme.inkSoft }]}
@@ -108,6 +117,7 @@ export function Composer({
             style={[styles.sendButton, { backgroundColor: theme.ink }]}
             accessibilityRole="button"
             accessibilityLabel="Stop generating"
+            hitSlop={TOUCH_SLOP}
           >
             <Icon name="stop" size={14} color={theme.canvas} />
           </Pressable>
@@ -123,6 +133,7 @@ export function Composer({
             ]}
             accessibilityRole="button"
             accessibilityLabel="Send message"
+            hitSlop={TOUCH_SLOP}
           >
             <Icon
               name="send"
@@ -159,7 +170,8 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     paddingVertical: 6,
     paddingHorizontal: spacing.xs,
-    minHeight: 32,
+    // 44dp so the row is easy to hit even on a small phone.
+    minHeight: 44,
   },
   metaText: { fontSize: 13, fontWeight: '500' },
 
