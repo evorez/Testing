@@ -57,6 +57,27 @@ jobs:
           path: app/test-output.txt
           if-no-files-found: ignore
 
+      # The artifact is not readable from everywhere either, so the
+      # failure is also reported as check annotations. Those come back
+      # through the plain API, which is the one channel that is always
+      # reachable.
+      - name: Report the test failure
+        if: failure()
+        working-directory: app
+        run: |
+          set -uo pipefail
+          if [ ! -f test-output.txt ]; then
+            echo "::error title=Test failure::The test output was not written"
+            exit 0
+          fi
+          {
+            grep -E "^(FAIL|Tests:|Test Suites:)" test-output.txt | head -20
+            echo "---"
+            grep -A 15 "^  ● " test-output.txt | grep -v "^      at " | head -40
+          } | while IFS= read -r line; do
+            echo "::error title=Test failure::${line}"
+          done
+
   build-apk:
     name: Build release APK
     runs-on: ubuntu-latest
