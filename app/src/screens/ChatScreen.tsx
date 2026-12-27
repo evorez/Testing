@@ -21,7 +21,7 @@ import { radius, spacing, typography } from '../theme';
 import { runTurn } from '../agent/runner';
 import type { ChatMessage } from '../types';
 import { CATALOG } from '../llama/catalog';
-import RNFS from 'react-native-fs';
+import * as fs from '../llama/fs';
 import { localPathFor } from '../llama/downloader';
 import { getContext } from '../llama/engine';
 
@@ -75,7 +75,7 @@ export function ChatScreen({
     (async () => {
       const present: string[] = [];
       for (const model of allModels) {
-        if (await RNFS.exists(localPathFor(model.repo, model.file))) {
+        if (await fs.exists(localPathFor(model.repo, model.file))) {
           present.push(model.id);
         }
       }
@@ -146,7 +146,7 @@ export function ChatScreen({
         userInput: text,
         settings,
         toolCtx: {
-          sandboxRoot: RNFS.DocumentDirectoryPath,
+          sandboxRoot: fs.DocumentDirectoryPath,
           allowNetwork: settings.allowNetworkTools,
         },
         events: {

@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { pick, keepLocalCopy } from '@react-native-documents/picker';
-import RNFS from 'react-native-fs';
+import * as fs from '../llama/fs';
 import { CATALOG } from '../llama/catalog';
 import { listRepoFiles } from '../llama/hf';
 import {
@@ -71,7 +71,7 @@ export function ModelsScreen({
   const refreshLocal = useCallback(async () => {
     const next: Record<string, boolean> = {};
     for (const m of [...customModels, ...CATALOG]) {
-      next[m.id] = await RNFS.exists(localPathFor(m.repo, m.file));
+      next[m.id] = await fs.exists(localPathFor(m.repo, m.file));
     }
     setDownloaded(next);
     setDiskUsage(await modelsDiskUsage());
@@ -184,7 +184,7 @@ export function ModelsScreen({
         return;
       }
 
-      const stat = await RNFS.stat(localPath);
+      const stat = await fs.stat(localPath);
       const entry: ModelEntry = {
         id: `local:${file.name ?? localPath}`,
         name: meta.name ?? file.name ?? 'Imported model',

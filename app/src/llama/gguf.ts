@@ -1,4 +1,4 @@
-import RNFS from 'react-native-fs';
+import * as fs from './fs';
 
 /**
  * GGUF metadata reader.
@@ -237,7 +237,7 @@ class ByteReader {
 
 /** Read the first `length` bytes of a file as a Uint8Array. */
 async function readHead(path: string, length: number): Promise<Uint8Array> {
-  const base64 = await RNFS.read(path, length, 0, 'base64');
+  const base64 = await fs.read(path, length, 0, 'base64');
   return decodeBase64(base64);
 }
 
@@ -262,7 +262,7 @@ export async function readGgufMetadata(
   path: string,
 ): Promise<GgufMetadata | null> {
   try {
-    const fileSize = Number((await RNFS.stat(path)).size);
+    const fileSize = Number((await fs.stat(path)).size);
     if (!fileSize || fileSize < 24) return null;
 
     // Metadata is at the front of the file. 4 MB covers every model we've

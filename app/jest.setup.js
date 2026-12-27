@@ -1,9 +1,9 @@
 /**
  * Jest mocks for the native modules PhoneAI depends on.
  *
- * llama.rn, react-native-fs and the document picker are native modules —
- * they don't exist in the Node test environment, so we stub the minimum
- * surface the app touches.
+ * llama.rn, the filesystem module and the document picker are native
+ * modules — they don't exist in the Node test environment, so we stub the
+ * minimum surface the app touches.
  */
 
 jest.mock('llama.rn', () => ({
@@ -22,7 +22,7 @@ jest.mock('llama.rn', () => ({
   releaseAllLlama: jest.fn(async () => {}),
 }));
 
-jest.mock('react-native-fs', () => ({
+jest.mock('@dr.pogodin/react-native-fs', () => ({
   DocumentDirectoryPath: '/tmp/documents',
   CachesDirectoryPath: '/tmp/caches',
   exists: jest.fn(async () => false),
@@ -33,7 +33,11 @@ jest.mock('react-native-fs', () => ({
   readFile: jest.fn(async () => ''),
   read: jest.fn(async () => ''),
   readDir: jest.fn(async () => []),
-  stat: jest.fn(async () => ({ size: 0, freeSpace: 10 * 1024 * 1024 * 1024 })),
+  stat: jest.fn(async () => ({ size: 0 })),
+  getFSInfo: jest.fn(async () => ({
+    totalSpace: 64 * 1024 * 1024 * 1024,
+    freeSpace: 10 * 1024 * 1024 * 1024,
+  })),
   downloadFile: jest.fn(() => ({
     jobId: 1,
     promise: Promise.resolve({ statusCode: 200, bytesWritten: 1 }),

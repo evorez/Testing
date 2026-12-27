@@ -223,14 +223,13 @@ const readTextFile: ToolSpec = {
     }
 
     // Imported lazily so the module stays usable in a test environment.
-    const rnfsModule = require('react-native-fs');
-    const RNFS = rnfsModule.default ?? rnfsModule;
+    const fs = require('../llama/fs');
 
-    if (!(await RNFS.exists(full))) {
+    if (!(await fs.exists(full))) {
       return `Error: file not found: ${relative}`;
     }
     try {
-      const content = await RNFS.readFile(full, 'utf8');
+      const content = await fs.readFile(full, 'utf8');
       const limit = 8000;
       const clipped =
         content.length > limit

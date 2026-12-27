@@ -1,4 +1,4 @@
-import RNFS from 'react-native-fs';
+import * as fs from './fs';
 import { Platform } from 'react-native';
 import { hfResolveUrl } from './hf';
 
@@ -11,11 +11,11 @@ import { hfResolveUrl } from './hf';
  * ship identically-named files.
  */
 
-export const MODELS_DIR = `${RNFS.DocumentDirectoryPath}/models`;
+export const MODELS_DIR = `${fs.DocumentDirectoryPath}/models`;
 
 export async function ensureModelsDir(): Promise<void> {
-  if (!(await RNFS.exists(MODELS_DIR))) {
-    await RNFS.mkdir(MODELS_DIR);
+  if (!(await fs.exists(MODELS_DIR))) {
+    await fs.mkdir(MODELS_DIR);
   }
 }
 
@@ -59,7 +59,7 @@ export function downloadModel(
   const promise = (async () => {
     await ensureModelsDir();
 
-    if (await RNFS.exists(destination)) {
+    if (await fs.exists(destination)) {
       onProgress?.({ received: 0, total: 0, fraction: 1, speed: 0 });
       return destination;
     }
@@ -67,17 +67,9 @@ export function downloadModel(
     const startedAt = Date.now();
     let lastBytes = 0;
 
-    const { jobId: id, promise: inner } = RNFS.downloadFile({
-      fromUrl: url,
-      toFile: partial,
-      background: false,
-      discretionary: false,
-      progressDivider: 1,
-      progressInterval: 250,
-      progress: res => {
+    const handle = fs.downloadFile(url, partial, {
+      onProgress: (received, total) => {
         if (cancelled) return;
-        const received = res.bytesWritten;
-        const total = res.contentLength;
         const elapsed = (Date.now() - startedAt) / 1000;
         const speed = elapsed > 0 ? (received - lastBytes) / elapsed : 0;
         lastBytes = received;
@@ -89,15 +81,15 @@ export function downloadModel(
         });
       },
     });
-    jobId = id;
+    jobId = handle.jobId;
 
     try {
-      await inner;
+      await handle.promise;
     } catch (err) {
       // Clean up the partial file so a retry starts from scratch.
-      if (await RNFS.exists(partial)) {
+      if (await fs.exists(partial)) {
         try {
-          await RNFS.unlink(partial);
+          await fs.unlink(partial);
         } catch {
           // ignore
         }
@@ -106,9 +98,9 @@ export function downloadModel(
     }
 
     if (cancelled) {
-      if (await RNFS.exists(partial)) {
+      if (await fs.exists(partial)) {
         try {
-          await RNFS.unlink(partial);
+          await fs.unlink(partial);
         } catch {
           // ignore
         }
@@ -116,24 +108,22 @@ export function downloadModel(
       throw new Error('Download cancelled');
     }
 
-    if (await RNFS.exists(destination)) {
+    if (await fs.exists(destination)) {
       try {
-        await RNFS.unlink(destination);
+        await fs.unlink(destination);
       } catch {
         // ignore
       }
     }
-    await RNFS.moveFile(partial, destination);
+    await fs.moveFile(partial, destination);
     return destination;
   })();
 
   return {
     cancel: () => {
       cancelled = true;
-      try {
-        RNFS.stopDownload(jobId);
-      } catch {
-        // ignore
+      if (jobId) {
+        fs.downloadFileCancel(jobId);
       }
     },
     promise,
@@ -141,21 +131,21 @@ export function downloadModel(
 }
 
 export async function modelExists(repo: string, file: string): Promise<boolean> {
-  return RNFS.exists(localPathFor(repo, file));
+  return fs.exists(localPathFor(repo, file));
 }
 
 export async function deleteModel(repo: string, file: string): Promise<void> {
   const path = localPathFor(repo, file);
-  if (await RNFS.exists(path)) {
-    await RNFS.unlink(path);
+  if (await fs.exists(path)) {
+    await fs.unlink(path);
   }
 }
 
 /** Every .gguf already on the device. */
 export async function listLocalModels(): Promise<string[]> {
-  if (!(await RNFS.exists(MODELS_DIR))) return [];
+  if (!(await fs.exists(MODELS_DIR))) return [];
   try {
-    const entries = await RNFS.readDir(MODELS_DIR);
+    const entries = await fs.readDir(MODELS_DIR);
     return entries
       .filter(e => e.isFile() && e.name.endsWith('.gguf'))
       .map(e => e.path);
@@ -166,9 +156,9 @@ export async function listLocalModels(): Promise<string[]> {
 
 /** Total bytes used by downloaded models. */
 export async function modelsDiskUsage(): Promise<number> {
-  if (!(await RNFS.exists(MODELS_DIR))) return 0;
+  if (!(await fs.exists(MODELS_DIR))) return 0;
   try {
-    const entries = await RNFS.readDir(MODELS_DIR);
+    const entries = await fs.readDir(MODELS_DIR);
     return entries
       .filter(e => e.isFile())
       .reduce((sum, e) => sum + Number(e.size) || 0, 0);
@@ -182,13 +172,7 @@ export async function modelsDiskUsage(): Promise<number> {
  * Returns bytes, or undefined when it can't be determined.
  */
 export async function freeDiskBytes(): Promise<number | undefined> {
-  try {
-    const stat = await RNFS.stat(MODELS_DIR);
-    const free = Number((stat as any).freeSpace);
-    return Number.isFinite(free) ? free : undefined;
-  } catch {
-    return undefined;
-  }
+  return fs.freeDiskBytes();
 }
 
 /**
@@ -210,9 +194,9 @@ export async function importModelFile(
   }
 
   const from = sourceUri.replace(/^file:\/\//, '');
-  if (await RNFS.exists(destination)) {
-    await RNFS.unlink(destination);
+  if (await fs.exists(destination)) {
+    await fs.unlink(destination);
   }
-  await RNFS.copyFile(from, destination);
+  await fs.copyFile(from, destination);
   return destination;
 }

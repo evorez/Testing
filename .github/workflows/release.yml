@@ -62,20 +62,46 @@ jobs:
       # in a setup action — the action is the flakiest step in the whole
       # workflow and the runner image already has what we want.
       #
+      # `sdkmanager` is NOT on PATH on the runner image; it lives under
+      # $ANDROID_HOME/cmdline-tools/*/bin, so we resolve it ourselves.
+      #
       # These versions come from app/android/build.gradle: compileSdk 37,
       # build-tools 37.0.0, NDK 27.1.12297006 and CMake 3.22.1. The NDK and
       # CMake are NOT part of the runner image, so they have to be installed.
       - name: Install Android SDK packages
         run: |
-          set -e
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          sdkmanager --install \
+          set -euo pipefail
+
+          SDKMANAGER=""
+          for candidate in \
+            "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" \
+            "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then SDKMANAGER="$candidate"; break; fi
+          done
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" \
+              -path '*/cmdline-tools/*/bin/sdkmanager' -type f 2>/dev/null | sort -V | tail -1)
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::Could not locate sdkmanager on the runner"
+            exit 1
+          fi
+          echo "Using sdkmanager at $SDKMANAGER"
+
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+
+          "$SDKMANAGER" \
             "platform-tools" \
             "platforms;android-37" \
             "build-tools;37.0.0" \
             "ndk;27.1.12297006" \
-            "cmake;3.22.1"
+            "cmake;3.22.1" || true
+
+          # Accept licenses for anything the install pulled in.
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+
+          echo "Installed Android packages:"
+          "$SDKMANAGER" --list_installed | grep -E "platforms;|build-tools;|ndk;|cmake;" || true
 
       - name: Install dependencies
         working-directory: app

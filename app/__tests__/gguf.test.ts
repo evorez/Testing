@@ -165,8 +165,8 @@ describe('GGUF metadata parsing', () => {
       { key: 'general.size_label', type: T_STRING, value: '1.7B' },
     ]);
 
-    // Mock RNFS.read to return our synthetic header.
-    const rnfs = require('react-native-fs');
+    // Mock the filesystem read to return our synthetic header.
+    const rnfs = require('@dr.pogodin/react-native-fs');
     rnfs.read.mockResolvedValue(toBase64(header));
     rnfs.stat.mockResolvedValue({ size: header.length });
 
@@ -187,7 +187,7 @@ describe('GGUF metadata parsing', () => {
       { key: 'tokenizer.chat_template', type: T_STRING, value: '{{ bos_token }}' },
     ]);
 
-    const rnfs = require('react-native-fs');
+    const rnfs = require('@dr.pogodin/react-native-fs');
     rnfs.read.mockResolvedValue(toBase64(header));
     rnfs.stat.mockResolvedValue({ size: header.length });
 
@@ -209,7 +209,7 @@ describe('GGUF metadata parsing', () => {
       { key: 'general.file_type', type: T_UINT32, value: 15 },
     ]);
 
-    const rnfs = require('react-native-fs');
+    const rnfs = require('@dr.pogodin/react-native-fs');
     rnfs.read.mockResolvedValue(toBase64(header));
     rnfs.stat.mockResolvedValue({ size: header.length });
 
@@ -224,7 +224,7 @@ describe('GGUF metadata parsing', () => {
       { key: 'general.name', type: T_STRING, value: 'Llama 3.2 1B Abliterated' },
     ]);
 
-    const rnfs = require('react-native-fs');
+    const rnfs = require('@dr.pogodin/react-native-fs');
     rnfs.read.mockResolvedValue(toBase64(header));
     rnfs.stat.mockResolvedValue({ size: header.length });
 
@@ -233,7 +233,7 @@ describe('GGUF metadata parsing', () => {
   });
 
   it('returns null for a file that is not a GGUF', async () => {
-    const rnfs = require('react-native-fs');
+    const rnfs = require('@dr.pogodin/react-native-fs');
     rnfs.read.mockResolvedValue(toBase64(new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8])));
     rnfs.stat.mockResolvedValue({ size: 8 });
 
