@@ -429,7 +429,7 @@ export function ModelsScreen({
                     onPress={() => handleDownload(model)}
                     style={[
                       styles.button,
-                      { borderColor: theme.accentBorder, backgroundColor: 'transparent' },
+                      { borderColor: theme.accentBorder },
                     ]}
                   >
                     <Text style={[styles.buttonText, { color: theme.accent }]}>
@@ -562,6 +562,7 @@ const styles = StyleSheet.create({
   button: {
     borderRadius: radius.sm,
     borderWidth: 1,
+    backgroundColor: 'transparent',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },

@@ -12,7 +12,7 @@ import { Markdown } from './Markdown';
  * conversation reads as a document, not a chat log. The user's message gets
  * a soft, warm bubble so the two sides stay legible without heavy chrome.
  */
-export const MessageBubble = memo(function MessageBubble({
+export const MessageBubble = memo(function MessageBubbleView({
   message,
   streaming,
 }: {
