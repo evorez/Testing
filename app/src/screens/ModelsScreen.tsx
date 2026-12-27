@@ -27,15 +27,13 @@ import {
   formatParams,
   readGgufMetadata,
 } from '../llama/gguf';
-import { MODEL_SORTS, sortModels, type ModelSort } from '../llama/sort';
+import { sortModels, type ModelSort } from '../llama/sort';
 import { Icon } from '../components/Icon';
+import { SortChips } from '../components/SortChips';
 import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
 import type { ModelEntry } from '../types';
-
-/** Grows a small chip's touch target to 48dp without changing its size. */
-const TOUCH_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
 
 /**
  * Models screen.
@@ -337,39 +335,7 @@ export function ModelsScreen({
           </Text>
         </Pressable>
 
-        <View style={styles.sortRow}>
-          <Text style={[styles.sortLabel, { color: theme.inkFaint }]}>
-            SORT
-          </Text>
-          {MODEL_SORTS.map(option => {
-            const active = option.key === sort;
-            return (
-              <Pressable
-                key={option.key}
-                onPress={() => setSort(option.key)}
-                style={[
-                  styles.sortChip,
-                  {
-                    backgroundColor: active ? theme.accentWash : 'transparent',
-                    borderColor: active ? theme.accentBorder : theme.border,
-                  },
-                ]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                hitSlop={TOUCH_SLOP}
-              >
-                <Text
-                  style={[
-                    styles.sortChipText,
-                    { color: active ? theme.accent : theme.inkSoft },
-                  ]}
-                >
-                  {option.label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <SortChips value={sort} onChange={setSort} />
 
         {sorted.map(model => {
           const size = sizes[model.id] ?? model.sizeBytes;
@@ -595,28 +561,6 @@ const styles = StyleSheet.create({
   },
   toggleText: { flex: 1 },
 
-  sortRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: spacing.lg,
-  },
-  sortLabel: {
-    fontSize: 10.5,
-    letterSpacing: 1,
-    fontWeight: '800',
-    marginRight: spacing.xs,
-  },
-  sortChip: {
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    // 44dp tall so the chip is an easy target.
-    paddingVertical: 12,
-    justifyContent: 'center',
-  },
-  sortChipText: { fontSize: 12.5, fontWeight: '600' },
 
   card: {
     borderRadius: radius.md,

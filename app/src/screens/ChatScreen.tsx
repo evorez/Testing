@@ -15,7 +15,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { MessageBubble } from '../components/MessageBubble';
 import { Composer } from '../components/Composer';
 import { Drawer } from '../components/Drawer';
-import { Icon } from '../components/Icon';
+import { ChatHeader } from '../components/ChatHeader';
 import { ModelPickerSheet } from '../components/ModelPickerSheet';
 import { ThinkingDots } from '../components/ThinkingIndicator';
 import { radius, spacing, typography } from '../theme';
@@ -25,9 +25,6 @@ import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
 import { localPathFor } from '../llama/downloader';
 import { getContext } from '../llama/engine';
-
-/** Grows a small icon's touch target to 48dp without changing its size. */
-const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
 export function ChatScreen({
   onOpenDiscover,
@@ -300,46 +297,14 @@ export function ChatScreen({
   function chatBody() {
     return (
       <View style={styles.column}>
-        <View style={[styles.header, { borderBottomColor: theme.border }]}>
-          {!wide ? (
-            <Pressable
-              onPress={() => setDrawerOpen(true)}
-              hitSlop={TOUCH_SLOP}
-              style={styles.menuButton}
-              accessibilityRole="button"
-              accessibilityLabel="Open menu"
-            >
-              <Icon name="menu" size={20} color={theme.ink} />
-            </Pressable>
-          ) : null}
-
-          <Pressable
-            onPress={() => setPickerOpen(true)}
-            style={styles.headerCenter}
-            accessibilityRole="button"
-            accessibilityLabel={`Model: ${selectedModel?.name ?? 'none'}. Change model`}
-            hitSlop={TOUCH_SLOP}
-          >
-            <Text style={[styles.headerTitle, { color: theme.ink }]} numberOfLines={1}>
-              {headerTitle}
-            </Text>
-            <Icon name="chevronDown" size={14} color={theme.inkFaint} />
-          </Pressable>
-
-          {onOpenDiscover ? (
-            <Pressable
-              onPress={onOpenDiscover}
-              hitSlop={TOUCH_SLOP}
-              style={styles.menuButton}
-              accessibilityRole="button"
-              accessibilityLabel="Search models"
-            >
-              <Icon name="search" size={19} color={theme.ink} />
-            </Pressable>
-          ) : (
-            <View style={styles.menuButton} />
-          )}
-        </View>
+        <ChatHeader
+          title={headerTitle}
+          titleLabel={`Model: ${selectedModel?.name ?? 'none'}. Change model`}
+          showMenu={!wide}
+          onMenu={() => setDrawerOpen(true)}
+          onPressTitle={() => setPickerOpen(true)}
+          onSearch={onOpenDiscover}
+        />
 
         {statusLine ? (
           <View style={[styles.statusRow, { backgroundColor: theme.canvas }]}>
@@ -425,33 +390,6 @@ const styles = StyleSheet.create({
   column: { flex: 1 },
   wideRow: { flex: 1, flexDirection: 'row' },
   wideMain: { flex: 1 },
-
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  headerCenter: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.xs,
-    minHeight: 44,
-  },
-  headerTitle: { fontSize: 15, fontWeight: '600', maxWidth: '80%' },
-  menuButton: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    // 44dp so the icon is an easy target on a phone.
-    minWidth: 44,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
 
   statusRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
   status: { fontSize: 12 },

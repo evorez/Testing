@@ -169,6 +169,9 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │                             checks the published llama.rn prebuilts
 │   └── __tests__/                99 tests
 │
+├── preview/                      browser preview of the interface (see below)
+│                                 renders the real components via
+│                                 react-native-web — no model, no APK
 ├── skills/                       reusable agent skills (see below)
 ├── design/executing-premium/     design assets pulled from Google Drive
 │                                 (a different Evorez Labs product — not
@@ -180,6 +183,30 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 ├── scripts/fetch-tools.sh        clones the reference implementations
 └── tools/                        (gitignored) reference clones
 ```
+
+---
+
+## 🖥 Interface preview
+
+The chat UI can be seen in a browser, without an Android device:
+
+```bash
+cd preview
+npm install
+npm run dev      # → http://localhost:4173
+```
+
+It renders the **real** components from `app/src` through
+[react-native-web](https://necolas.github.io/react-native-web/), so it is the
+same code the APK ships — not a mock-up. The header with its three controls,
+the composer, the conversation drawer, the model sheet and the Models tab
+with its RAM sort control are all in there, in light and dark.
+
+`npm run check` builds that bundle, runs it in a DOM and asserts that every
+screen renders and that the buttons change screens — a screenshot is not
+proof that the components mount.
+
+Details: [`preview/README.md`](preview/README.md).
 
 ---
 

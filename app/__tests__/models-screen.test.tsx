@@ -27,12 +27,9 @@ function findPressableByText(
 ): ReactTestInstance | null {
   if (!node) return null;
   const children = node.children ?? [];
-  if (
-    node.props?.onPress &&
-    collectText(node).includes(text) &&
-    !node.props?.accessibilityLabel
-  ) {
-    // Only leaf-ish pressables; the first match wins.
+  if (node.props?.onPress) {
+    // Only a pressable whose *entire* text is the label — otherwise a
+    // bigger wrapper would match first.
     const own = collectText(node);
     if (own.length === 1 && own[0] === text) return node;
   }
