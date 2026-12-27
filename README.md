@@ -14,7 +14,7 @@ Built for **Android**.
 | 🔎 **Discovery** | Search HuggingFace for *any* GGUF from inside the app. Import a `.gguf` you already have — we read its real metadata out of the file header |
 | 🔌 **Engine** | llama.cpp compiled for arm64, wrapped as a React Native native module |
 | 🕵️ **Agent** | Tool-calling loop: calculator, file reads, optional web fetch |
-| 🎨 **UI** | Claude-style: quiet warm palette, markdown output, conversation drawer, light + dark |
+| 🎨 **UI** | ChatGPT-style: neutral palette, one green accent, markdown output, conversation drawer, light + dark |
 | 📱 **Build** | One `npm install` → one gradle command → installable `.apk` |
 
 Everything runs **on the device**. Your prompts never leave it.
@@ -94,18 +94,30 @@ runtime RAM ≈ GGUF file size × 1.5
 
 ## 🎨 The interface
 
-Claude-style on purpose: the model output is the thing on screen, so
+ChatGPT-style on purpose: the model output is the thing on screen, so
 everything else gets out of the way.
 
-- **Warm neutral palette** — off-white canvas, ink-brown text, one terracotta
-  accent. Light and dark, following the system or forced in Settings.
+- **Neutral palette, one accent** — white / near-black canvas, grey ink, a
+  single green (`#10A37F` light, `#19C37D` dark). Light and dark, following
+  the system or forced in Settings.
 - **Assistant text sits on the canvas**, not in a bubble. The user's message
-  gets a soft warm bubble so the two sides stay legible without chrome.
+  gets a soft grey bubble so the two sides stay legible without chrome.
 - **Markdown is rendered** — headings, lists, bold/italic, and fenced code
   blocks with a dark card. No HTML, no WebView, no 50 KB Markdown library.
 - **Conversation drawer** — a sheet on phones, a permanent sidebar at ≥760pt.
 - **Thinking indicator** — a gentle three-dot pulse, and a collapsible
   "Thought for Ns" block for models with a reasoning channel.
+- **Three working controls at the top of the chat** — the menu button opens
+  the conversation drawer, the model name opens the model sheet, and search
+  opens the HuggingFace browser.
+- **The model sheet only lists what is on the device.** A model you have not
+  downloaded yet is not a choice you can make — you get it from the Models or
+  Discover tab instead.
+- **Models can be sorted by RAM** — *Low RAM first* puts the models that fit
+  anywhere at the top, *High RAM first* puts the best ones there.
+- **Icons are drawn, not typed** — no emoji, no `react-native-svg`
+  dependency. `src/components/Icon.tsx` composes each glyph from plain
+  views so it tints and scales like everything else.
 
 ---
 
@@ -146,7 +158,7 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │   ├── components/           Composer, Drawer, Markdown, ModelPicker…
 │   │   ├── screens/              Chat, Discover, Models, Settings
 │   │   ├── store/                AppContext, conversations, settings
-│   │   └── theme/                Claude-style tokens + ThemeProvider
+│   │   └── theme/                ChatGPT-style tokens + ThemeProvider
 │   ├── android/app/src/main/java/com/phoneai/devmem/
 │   │                             DeviceMemory native module (real RAM)
 │   ├── ios/PhoneAI/DeviceMemory.swift
@@ -155,9 +167,12 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │                             SoC regex fix + thinking-tag fix
 │   ├── scripts/verify-native-artifacts.js
 │   │                             checks the published llama.rn prebuilts
-│   └── __tests__/                61 tests
+│   └── __tests__/                94 tests
 │
 ├── skills/                       reusable agent skills (see below)
+├── design/executing-premium/     design assets pulled from Google Drive
+│                                 (a different Evorez Labs product — not
+│                                 shipped inside the APK, see its README)
 ├── docs/
 │   ├── BUILD_APK.md               Android APK build guide
 │   ├── BUILD_IOS.md               iOS build guide
@@ -194,7 +209,7 @@ Reference implementations cloned into `tools/` (gitignored):
 cd app
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm test            # 61 tests
+npm test            # 94 tests
 ```
 
 All green. The test suite covers the parts that actually matter:
@@ -205,6 +220,16 @@ reader correctly parses real container headers, including skipping a
 5000-token vocabulary without decoding it; and the llama.rn patch still
 applies to a pristine install, which is the one thing that silently breaks
 the Android build.
+
+The bugs this round of work fixed have their own tests, so they cannot come
+back unnoticed:
+
+| Test | The bug it pins down |
+|---|---|
+| `__tests__/chat-header.test.tsx` | The menu button did nothing on a phone — the drawer was rendered only in the tablet branch. It also checks that the model name and the search button in the top bar do something. |
+| `__tests__/downloader.test.ts` | The download died with `ENOENT … models/….gguf.part` because the native downloader opens the target file and the models directory was not there. The download now stages in the documents directory and moves the finished file. |
+| `__tests__/model-picker.test.tsx` | The model sheet used to list every model in the catalog, including the ones that were not on the device. |
+| `__tests__/model-sort.test.ts` | *Low RAM first* / *High RAM first* ordering, including models whose size could not be looked up. |
 
 ### What runs in CI
 

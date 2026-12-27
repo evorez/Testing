@@ -3,6 +3,7 @@ import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store/AppContext';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
+import { Icon, type IconName } from './src/components/Icon';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { DiscoverScreen } from './src/screens/DiscoverScreen';
 import { ModelsScreen } from './src/screens/ModelsScreen';
@@ -11,11 +12,26 @@ import { radius, spacing, typography } from './src/theme';
 
 type Tab = 'chat' | 'discover' | 'models' | 'settings';
 
-const TABS: Array<{ key: Tab; label: string; icon: string }> = [
-  { key: 'chat', label: 'Chat', icon: '💬' },
-  { key: 'discover', label: 'Discover', icon: '⌕' },
-  { key: 'models', label: 'Models', icon: '◈' },
-  { key: 'settings', label: 'Settings', icon: '⚙' },
+const TABS: Array<{
+  key: Tab;
+  label: string;
+  icon: IconName;
+  accessibility: string;
+}> = [
+  { key: 'chat', label: 'Chat', icon: 'chat', accessibility: 'Chat' },
+  {
+    key: 'discover',
+    label: 'Discover',
+    icon: 'compass',
+    accessibility: 'Discover models on HuggingFace',
+  },
+  { key: 'models', label: 'Models', icon: 'layers', accessibility: 'Your models' },
+  {
+    key: 'settings',
+    label: 'Settings',
+    icon: 'sliders',
+    accessibility: 'Settings',
+  },
 ];
 
 function Shell() {
@@ -52,22 +68,20 @@ function Shell() {
               style={styles.tab}
               onPress={() => setTab(t.key)}
               accessibilityRole="button"
+              accessibilityLabel={t.accessibility}
               accessibilityState={{ selected: active }}
             >
-              <Text
-                style={[
-                  styles.tabIcon,
-                  { color: active ? theme.accent : theme.inkFaint },
-                ]}
-              >
-                {t.icon}
-              </Text>
+              <Icon
+                name={t.icon}
+                size={21}
+                color={active ? theme.accent : theme.inkFaint}
+              />
               <Text
                 style={[
                   styles.tabLabel,
                   {
                     color: active ? theme.accent : theme.inkFaint,
-                    fontWeight: active ? '700' : '500',
+                    fontWeight: active ? '600' : '500',
                   },
                 ]}
               >
@@ -110,9 +124,8 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm,
     paddingTop: spacing.sm,
   },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 2 },
-  tabIcon: { fontSize: 17 },
-  tabLabel: { fontSize: 10.5, marginTop: 2 },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: 4, gap: 3 },
+  tabLabel: { fontSize: 10.5 },
 });
 
 export { radius, typography };

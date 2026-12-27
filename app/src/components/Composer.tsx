@@ -8,13 +8,15 @@ import {
 } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
+import { Icon } from './Icon';
 
 /**
  * The composer.
  *
- * A rounded field with the send button tucked inside, the way Claude does
- * it. The model name and a stop button live on the same row, so switching
- * models never takes more than one tap.
+ * A single rounded field with the send button inside it on the right, the way
+ * ChatGPT does it: nothing above the field except the model name, and a
+ * small disclaimer below it. The model name is a button — switching models
+ * takes one tap.
  */
 export function Composer({
   value,
@@ -48,19 +50,33 @@ export function Composer({
     <View style={[styles.wrap, { backgroundColor: theme.canvas }]}>
       <View style={styles.metaRow}>
         {onPressNewChat ? (
-          <Pressable onPress={onPressNewChat} style={styles.metaButton}>
+          <Pressable
+            onPress={onPressNewChat}
+            style={styles.metaButton}
+            accessibilityRole="button"
+            accessibilityLabel="New chat"
+          >
+            <Icon name="pencil" size={16} color={theme.inkSoft} />
             <Text style={[styles.metaText, { color: theme.inkSoft }]}>
-              + New chat
+              New chat
             </Text>
           </Pressable>
         ) : null}
         <View style={styles.spacer} />
         {onPressModel ? (
-          <Pressable onPress={onPressModel} style={styles.metaButton}>
-            <Text style={[styles.metaText, { color: theme.inkSoft }]} numberOfLines={1}>
+          <Pressable
+            onPress={onPressModel}
+            style={styles.metaButton}
+            accessibilityRole="button"
+            accessibilityLabel={`Model: ${modelLabel ?? 'choose'}. Change model`}
+          >
+            <Text
+              style={[styles.metaText, { color: theme.inkSoft }]}
+              numberOfLines={1}
+            >
               {modelLabel ?? 'Choose a model'}
             </Text>
-            <Text style={[styles.chevron, { color: theme.inkFaint }]}> ▾</Text>
+            <Icon name="chevronDown" size={14} color={theme.inkFaint} />
           </Pressable>
         ) : null}
       </View>
@@ -69,7 +85,7 @@ export function Composer({
         style={[
           styles.field,
           {
-            backgroundColor: theme.surface,
+            backgroundColor: theme.surfaceRaised,
             borderColor: theme.border,
           },
         ]}
@@ -90,9 +106,10 @@ export function Composer({
           <Pressable
             onPress={onStop}
             style={[styles.sendButton, { backgroundColor: theme.ink }]}
+            accessibilityRole="button"
             accessibilityLabel="Stop generating"
           >
-            <View style={[styles.stopSquare, { backgroundColor: theme.canvas }]} />
+            <Icon name="stop" size={14} color={theme.canvas} />
           </Pressable>
         ) : (
           <Pressable
@@ -101,22 +118,24 @@ export function Composer({
             style={[
               styles.sendButton,
               {
-                backgroundColor: canSend ? theme.accent : theme.surfaceSunken,
+                backgroundColor: canSend ? theme.ink : theme.surfaceSunken,
               },
             ]}
+            accessibilityRole="button"
             accessibilityLabel="Send message"
           >
-            <Text
-              style={[
-                styles.arrow,
-                { color: canSend ? theme.onAccent : theme.inkFaint },
-              ]}
-            >
-              ↑
-            </Text>
+            <Icon
+              name="send"
+              size={16}
+              color={canSend ? theme.canvas : theme.inkFaint}
+            />
           </Pressable>
         )}
       </View>
+
+      <Text style={[styles.disclaimer, { color: theme.inkFaint }]}>
+        Evorez Ai runs on this device. It can be wrong — check what matters.
+      </Text>
     </View>
   );
 }
@@ -124,14 +143,25 @@ export function Composer({
 const styles = StyleSheet.create({
   wrap: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
+    paddingTop: spacing.xs,
     paddingBottom: spacing.sm,
   },
-  metaRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.xs },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.xs,
+    paddingHorizontal: spacing.xs,
+  },
   spacer: { flex: 1 },
-  metaButton: { flexDirection: 'row', alignItems: 'center', paddingVertical: 2 },
-  metaText: { fontSize: 12.5, fontWeight: '600' },
-  chevron: { fontSize: 11 },
+  metaButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingVertical: 6,
+    paddingHorizontal: spacing.xs,
+    minHeight: 32,
+  },
+  metaText: { fontSize: 13, fontWeight: '500' },
 
   field: {
     flexDirection: 'row',
@@ -146,18 +176,22 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     maxHeight: 140,
-    paddingTop: 4,
-    paddingBottom: 4,
+    paddingTop: 2,
+    paddingBottom: 2,
   },
   sendButton: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
     marginLeft: spacing.sm,
     marginBottom: 2,
   },
-  arrow: { fontSize: 19, fontWeight: '800', lineHeight: 22 },
-  stopSquare: { width: 11, height: 11, borderRadius: 2 },
+
+  disclaimer: {
+    fontSize: 11,
+    textAlign: 'center',
+    marginTop: spacing.sm,
+  },
 });

@@ -71,6 +71,22 @@ export function stat(path: string): Promise<{ size: number }> {
   return RNFSModule.stat(path);
 }
 
+/**
+ * Is this path a directory?
+ *
+ * `exists()` is not enough: a plain file with the same name would satisfy it,
+ * and the native downloader then fails with a confusing ENOENT when it tries
+ * to write a file *inside* it.
+ */
+export async function isDirectory(path: string): Promise<boolean> {
+  try {
+    const info = await RNFSModule.stat(path);
+    return typeof info.isDirectory === 'function' ? info.isDirectory() : false;
+  } catch {
+    return false;
+  }
+}
+
 /** Free bytes on the volume backing the documents directory, if known. */
 export async function freeDiskBytes(): Promise<number | undefined> {
   try {

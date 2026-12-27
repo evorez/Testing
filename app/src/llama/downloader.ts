@@ -13,15 +13,48 @@ import { hfResolveUrl } from './hf';
 
 export const MODELS_DIR = `${fs.DocumentDirectoryPath}/models`;
 
+/**
+ * Make sure the models directory exists, and really is a directory.
+ *
+ * The native downloader opens the target file directly
+ * (`new FileOutputStream(dest)`), so a missing parent directory surfaces as
+ * `ENOENT: .../models/<name>.gguf.part: open failed: ENOENT (No such file or
+ * directory)` — the download dies before a single byte arrives. `exists()` on
+ * its own is not enough to catch that, because a plain *file* called "models"
+ * would also satisfy it, so the directory is verified with `stat` afterwards.
+ */
 export async function ensureModelsDir(): Promise<void> {
-  if (!(await fs.exists(MODELS_DIR))) {
+  if (await fs.isDirectory(MODELS_DIR)) return;
+
+  try {
     await fs.mkdir(MODELS_DIR);
+  } catch {
+    // Already there, or the platform refused — the check below decides.
+  }
+
+  if (!(await fs.isDirectory(MODELS_DIR))) {
+    throw new Error(
+      `Could not create the models directory (${MODELS_DIR}). ` +
+        'Check that the app has free storage.',
+    );
   }
 }
 
 export function localPathFor(repo: string, file: string): string {
   const safe = `${repo.replace(/\//g, '__')}__${file.replace(/\//g, '__')}`;
   return `${MODELS_DIR}/${safe}`;
+}
+
+/**
+ * Where a download is written to.
+ *
+ * The app's own documents directory always exists, so the file is opened
+ * there and only moved into the models directory once it is complete. That
+ * keeps a missing models directory from killing the download itself.
+ */
+function stagingPathFor(repo: string, file: string): string {
+  const safe = `${repo.replace(/\//g, '__')}__${file.replace(/\//g, '__')}`;
+  return `${fs.DocumentDirectoryPath}/.${safe}.part`;
 }
 
 export type DownloadProgress = {
@@ -51,13 +84,30 @@ export function downloadModel(
 ): DownloadHandle {
   const url = hfResolveUrl(repo, file);
   const destination = localPathFor(repo, file);
-  const partial = `${destination}.part`;
+  const partial = stagingPathFor(repo, file);
 
   let jobId = 0;
   let cancelled = false;
 
+  const removePartial = async () => {
+    if (await fs.exists(partial)) {
+      try {
+        await fs.unlink(partial);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
   const promise = (async () => {
-    await ensureModelsDir();
+    // The models directory is created *before* the download, but a failure
+    // there must not stop the file from being fetched — the file is written
+    // to the documents directory, which always exists, and moved afterwards.
+    try {
+      await ensureModelsDir();
+    } catch {
+      // Reported when the move below fails.
+    }
 
     if (await fs.exists(destination)) {
       onProgress?.({ received: 0, total: 0, fraction: 1, speed: 0 });
@@ -87,26 +137,17 @@ export function downloadModel(
       await handle.promise;
     } catch (err) {
       // Clean up the partial file so a retry starts from scratch.
-      if (await fs.exists(partial)) {
-        try {
-          await fs.unlink(partial);
-        } catch {
-          // ignore
-        }
-      }
+      await removePartial();
       throw err;
     }
 
     if (cancelled) {
-      if (await fs.exists(partial)) {
-        try {
-          await fs.unlink(partial);
-        } catch {
-          // ignore
-        }
-      }
+      await removePartial();
       throw new Error('Download cancelled');
     }
+
+    // The directory may not exist after all — now it has to.
+    await ensureModelsDir();
 
     if (await fs.exists(destination)) {
       try {

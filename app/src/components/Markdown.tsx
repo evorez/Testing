@@ -305,5 +305,5 @@ const styles = StyleSheet.create({
   },
   listText: { flex: 1 },
   rule: { height: 1, marginVertical: spacing.md },
-  caret: { color: '#D97757' },
+  caret: { color: '#10A37F' },
 });

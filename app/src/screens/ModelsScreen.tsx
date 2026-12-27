@@ -27,6 +27,8 @@ import {
   formatParams,
   readGgufMetadata,
 } from '../llama/gguf';
+import { MODEL_SORTS, sortModels, type ModelSort } from '../llama/sort';
+import { Icon } from '../components/Icon';
 import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
@@ -66,6 +68,7 @@ export function ModelsScreen({
   const [diskUsage, setDiskUsage] = useState(0);
   const [freeSpace, setFreeSpace] = useState<number | undefined>();
   const [showUncensored, setShowUncensored] = useState(true);
+  const [sort, setSort] = useState<ModelSort>('ram-asc');
   const [busy, setBusy] = useState(false);
 
   const refreshLocal = useCallback(async () => {
@@ -108,6 +111,29 @@ export function ModelsScreen({
     const all = [...customModels, ...CATALOG];
     return showUncensored ? all : all.filter(m => !m.uncensored);
   }, [showUncensored, customModels]);
+
+  /**
+   * The order of the list.
+   *
+   * Sizes come from the HuggingFace API for the curated models and from the
+   * file on disk for imported ones, so the sort works on a resolver rather
+   * than on a field.
+   */
+  const sizeOf = useCallback(
+    (model: ModelEntry) => sizes[model.id] ?? model.sizeBytes ?? 0,
+    [sizes],
+  );
+
+  const sorted = useMemo(
+    () =>
+      sortModels(
+        visible,
+        sort,
+        sizeOf,
+        model => !!downloaded[model.id],
+      ),
+    [visible, sort, sizeOf, downloaded],
+  );
 
   const handleDownload = useCallback(
     async (model: ModelEntry) => {
@@ -293,11 +319,14 @@ export function ModelsScreen({
           <View
             style={[
               styles.checkbox,
-              showUncensored && { backgroundColor: theme.accent, borderColor: theme.accent },
+              {
+                borderColor: showUncensored ? theme.accent : theme.borderStrong,
+                backgroundColor: showUncensored ? theme.accent : 'transparent',
+              },
             ]}
           >
             {showUncensored ? (
-              <Text style={styles.checkmark}>✓</Text>
+              <Icon name="check" size={11} color="#FFFFFF" />
             ) : null}
           </View>
           <Text style={[styles.toggleText, { color: theme.ink }, typography.bodySm]}>
@@ -305,7 +334,40 @@ export function ModelsScreen({
           </Text>
         </Pressable>
 
-        {visible.map(model => {
+        <View style={styles.sortRow}>
+          <Text style={[styles.sortLabel, { color: theme.inkFaint }]}>
+            SORT
+          </Text>
+          {MODEL_SORTS.map(option => {
+            const active = option.key === sort;
+            return (
+              <Pressable
+                key={option.key}
+                onPress={() => setSort(option.key)}
+                style={[
+                  styles.sortChip,
+                  {
+                    backgroundColor: active ? theme.accentWash : 'transparent',
+                    borderColor: active ? theme.accentBorder : theme.border,
+                  },
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <Text
+                  style={[
+                    styles.sortChipText,
+                    { color: active ? theme.accent : theme.inkSoft },
+                  ]}
+                >
+                  {option.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {sorted.map(model => {
           const size = sizes[model.id] ?? model.sizeBytes;
           const ramNeeded = Math.round(((size ?? 0) / (1024 * 1024)) * 1.5);
           const fits =
@@ -516,7 +578,7 @@ const styles = StyleSheet.create({
   },
   discoverText: { fontSize: 14, fontWeight: '700' },
 
-  toggleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.lg },
+  toggleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
   checkbox: {
     width: 18,
     height: 18,
@@ -527,8 +589,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  checkmark: { color: '#fff', fontSize: 11, fontWeight: '900' },
   toggleText: { flex: 1 },
+
+  sortRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: spacing.xs,
+    marginBottom: spacing.lg,
+  },
+  sortLabel: {
+    fontSize: 10.5,
+    letterSpacing: 1,
+    fontWeight: '800',
+    marginRight: spacing.xs,
+  },
+  sortChip: {
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+  },
+  sortChipText: { fontSize: 12.5, fontWeight: '600' },
 
   card: {
     borderRadius: radius.md,

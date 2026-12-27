@@ -10,14 +10,18 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
+import { Icon } from './Icon';
 import type { ModelEntry } from '../types';
 
 /**
  * Model picker sheet.
  *
- * Shows what's on the device, and what could be downloaded. Uncensored
- * builds are called out because that's the whole point of the app for many
- * people — it should be visible at a glance, not buried.
+ * Only the models that are *on the device* are listed here: picking a model
+ * you have to download first is a dead end. Everything else lives in the
+ * Models tab, where it can be fetched.
+ *
+ * Uncensored builds are called out because that is the point of the app for
+ * many people — it should be visible at a glance, not buried.
  */
 export function ModelPickerSheet({
   visible,
@@ -42,8 +46,7 @@ export function ModelPickerSheet({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
-  const stock = models.filter(m => !m.uncensored);
-  const uncensored = models.filter(m => m.uncensored);
+  const available = models.filter(m => downloadedIds.includes(m.id));
 
   return (
     <Modal
@@ -70,10 +73,10 @@ export function ModelPickerSheet({
 
           <View style={styles.headerRow}>
             <Text style={[styles.title, { color: theme.ink }, typography.title]}>
-              Models
+              Your models
             </Text>
             <Pressable onPress={onClose} hitSlop={12}>
-              <Text style={[styles.close, { color: theme.inkFaint }]}>Done</Text>
+              <Text style={[styles.close, { color: theme.inkSoft }]}>Done</Text>
             </Pressable>
           </View>
 
@@ -82,16 +85,39 @@ export function ModelPickerSheet({
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
           >
+            {available.length === 0 ? (
+              <View style={styles.emptyWrap}>
+                <Text style={[styles.emptyTitle, { color: theme.ink }, typography.body]}>
+                  No models on this device yet
+                </Text>
+                <Text style={[styles.emptyBody, { color: theme.inkSoft }]}>
+                  Download a model and it will show up here. Everything runs
+                  offline — nothing is sent anywhere.
+                </Text>
+              </View>
+            ) : (
+              available.map(model => (
+                <ModelRow
+                  key={model.id}
+                  model={model}
+                  active={model.id === activeId}
+                  onPress={() => onSelect(model)}
+                />
+              ))
+            )}
+
             {onBrowse ? (
               <Pressable
                 onPress={onBrowse}
                 style={[
                   styles.browseButton,
-                  { borderColor: theme.accentBorder, backgroundColor: theme.accentWash },
+                  { borderColor: theme.border, backgroundColor: theme.surface },
                 ]}
+                accessibilityRole="button"
               >
-                <Text style={[styles.browseText, { color: theme.accent }]}>
-                  Browse HuggingFace for any GGUF →
+                <Icon name="download" size={16} color={theme.inkSoft} />
+                <Text style={[styles.browseText, { color: theme.inkSoft }]}>
+                  Get more models
                 </Text>
               </Pressable>
             ) : null}
@@ -103,42 +129,14 @@ export function ModelPickerSheet({
                   styles.browseButton,
                   { borderColor: theme.border, backgroundColor: theme.surface },
                 ]}
+                accessibilityRole="button"
               >
+                <Icon name="plus" size={16} color={theme.inkSoft} />
                 <Text style={[styles.browseText, { color: theme.inkSoft }]}>
                   Import a .gguf from this device
                 </Text>
               </Pressable>
             ) : null}
-
-            {uncensored.length ? (
-              <>
-                <Text style={[styles.section, { color: theme.ember }]}>
-                  UNCENSORED
-                </Text>
-                {uncensored.map(model => (
-                  <ModelRow
-                    key={model.id}
-                    model={model}
-                    active={model.id === activeId}
-                    downloaded={downloadedIds.includes(model.id)}
-                    onPress={() => onSelect(model)}
-                  />
-                ))}
-              </>
-            ) : null}
-
-            <Text style={[styles.section, { color: theme.inkFaint }]}>
-              STANDARD
-            </Text>
-            {stock.map(model => (
-              <ModelRow
-                key={model.id}
-                model={model}
-                active={model.id === activeId}
-                downloaded={downloadedIds.includes(model.id)}
-                onPress={() => onSelect(model)}
-              />
-            ))}
           </ScrollView>
         </View>
       </View>
@@ -149,12 +147,10 @@ export function ModelPickerSheet({
 function ModelRow({
   model,
   active,
-  downloaded,
   onPress,
 }: {
   model: ModelEntry;
   active: boolean;
-  downloaded: boolean;
   onPress: () => void;
 }) {
   const theme = useTheme();
@@ -162,6 +158,8 @@ function ModelRow({
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
       style={[
         styles.row,
         {
@@ -178,15 +176,9 @@ function ModelRow({
           >
             {model.name}
           </Text>
-          {downloaded ? (
-            <View
-              style={[styles.loadedDot, { backgroundColor: theme.success }]}
-            />
-          ) : (
-            <Text style={[styles.notDownloaded, { color: theme.inkFaint }]}>
-              download
-            </Text>
-          )}
+          {active ? (
+            <Icon name="check" size={14} color={theme.accent} />
+          ) : null}
         </View>
         <Text style={[styles.rowMeta, { color: theme.inkFaint }]} numberOfLines={1}>
           {model.params ? `${model.params} · ` : ''}
@@ -228,22 +220,21 @@ const styles = StyleSheet.create({
   scroll: { flexGrow: 0 },
   scrollContent: { paddingBottom: spacing.xl },
 
+  emptyWrap: { paddingVertical: spacing.xl, paddingHorizontal: spacing.sm },
+  emptyTitle: { fontWeight: '600', marginBottom: spacing.xs },
+  emptyBody: { fontSize: 13.5, lineHeight: 20 },
+
   browseButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
     borderWidth: 1,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
-    alignItems: 'center',
-    marginBottom: spacing.sm,
+    marginTop: spacing.sm,
   },
-  browseText: { fontSize: 14, fontWeight: '700' },
-
-  section: {
-    fontSize: 10.5,
-    letterSpacing: 1,
-    fontWeight: '800',
-    marginTop: spacing.lg,
-    marginBottom: spacing.sm,
-  },
+  browseText: { fontSize: 14, fontWeight: '500' },
 
   row: {
     flexDirection: 'row',
@@ -255,10 +246,8 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   rowText: { flex: 1, marginRight: spacing.sm },
-  rowTitleLine: { flexDirection: 'row', alignItems: 'center' },
+  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   rowTitle: { flexShrink: 1 },
-  loadedDot: { width: 7, height: 7, borderRadius: 4, marginLeft: spacing.sm },
-  notDownloaded: { fontSize: 10.5, marginLeft: spacing.sm },
   rowMeta: { fontSize: 11.5, marginTop: 2 },
 
   emberBadge: {

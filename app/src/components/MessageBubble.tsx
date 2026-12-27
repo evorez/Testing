@@ -6,11 +6,11 @@ import { radius, spacing, typography } from '../theme';
 import { Markdown } from './Markdown';
 
 /**
- * Claude-style message rendering.
+ * Message rendering.
  *
- * The assistant's text sits directly on the canvas with no bubble — the
- * conversation reads as a document, not a chat log. The user's message gets
- * a soft, warm bubble so the two sides stay legible without heavy chrome.
+ * The model's answer sits directly on the canvas with no bubble — the
+ * conversation reads as a document, not a chat log. What the user said gets
+ * a soft grey bubble, so the two sides stay legible without heavy chrome.
  */
 export const MessageBubble = memo(function MessageBubbleView({
   message,
@@ -33,7 +33,11 @@ export const MessageBubble = memo(function MessageBubbleView({
         style={[
           styles.bubble,
           isUser
-            ? { backgroundColor: theme.userBubble, borderRadius: radius.xl }
+            ? {
+                backgroundColor: theme.userBubble,
+                borderRadius: radius.xxl,
+                borderTopRightRadius: radius.sm,
+              }
             : { backgroundColor: theme.assistantBubble },
         ]}
       >
@@ -129,7 +133,7 @@ const styles = StyleSheet.create({
   rowAssistant: { alignItems: 'flex-start' },
 
   bubble: {
-    maxWidth: '90%',
+    maxWidth: '88%',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 2,
   },

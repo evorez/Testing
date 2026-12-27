@@ -70,7 +70,7 @@ export function ThinkingDots({ label }: { label?: string }) {
 }
 
 /**
- * Collapsible reasoning block. Claude shows "Thought for Ns" with the
+ * Collapsible reasoning block. ChatGPT shows "Thought for Ns" with the
  * reasoning collapsed by default.
  */
 export function ThinkingBlock({

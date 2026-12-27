@@ -98,6 +98,15 @@ export function getContext(): LlamaContext | null {
 }
 
 /**
+ * How long a single model load may take before we give up on it.
+ *
+ * `initLlama` is a native call: if it never settles, every later attempt
+ * returns the same pending promise and the chat sits on "thinking…" forever.
+ * A timeout turns that into an error the user can see and act on.
+ */
+export const LOAD_TIMEOUT_MS = 120_000;
+
+/**
  * Load (or reuse) the model at `path`.
  * Safe to call concurrently — the second caller awaits the same promise.
  */
@@ -110,10 +119,10 @@ export async function loadModel(
     return context;
   }
   if (loadPromise) {
-    return loadPromise;
+    return withTimeout(loadPromise, path);
   }
 
-  loadPromise = (async () => {
+  const pending = (async () => {
     if (context) {
       try {
         await context.release();
@@ -157,10 +166,45 @@ export async function loadModel(
     return ctx;
   })();
 
+  loadPromise = pending;
+
+  // The guard is released only when the native call really settled. Clearing
+  // it on a timeout would let a second `initLlama` start while the first is
+  // still running, which is a hard crash rather than an exception.
+  const release = () => {
+    if (loadPromise === pending) loadPromise = null;
+  };
+  pending.then(release, release);
+
+  return withTimeout(pending, path);
+}
+
+/**
+ * Reject with a readable error if `promise` does not settle in time.
+ *
+ * The underlying work is *not* cancelled — it cannot be — but the caller
+ * stops waiting for it.
+ */
+async function withTimeout<T>(promise: Promise<T>, path: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await loadPromise;
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(
+          () =>
+            reject(
+              new Error(
+                `Loading "${path}" timed out. The model file may be ` +
+                  'corrupt — delete it and download it again.',
+              ),
+            ),
+          LOAD_TIMEOUT_MS,
+        );
+      }),
+    ]);
   } finally {
-    loadPromise = null;
+    if (timer) clearTimeout(timer);
   }
 }
 

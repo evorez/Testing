@@ -16,6 +16,7 @@ import {
   unloadModel,
 } from '../llama/engine';
 import { localPathFor } from '../llama/downloader';
+import * as fs from '../llama/fs';
 import {
   loadConversations,
   saveConversations,
@@ -258,6 +259,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (model: ModelEntry): Promise<boolean> => {
       const path = localPathFor(model.repo, model.file);
       setEngineStatus({ state: 'loading', name: model.name });
+
+      // Never hand a path that is not there to llama.cpp: it does not always
+      // fail cleanly, and the chat would sit on "thinking…" with no way out.
+      if (!(await fs.exists(path))) {
+        setSelectedModelReady(false);
+        setEngineStatus({
+          state: 'error',
+          message:
+            `"${model.name}" is not on this device yet. ` +
+            'Download it from the Models tab first.',
+        });
+        return false;
+      }
+
       try {
         const ctx = await loadModel(path, settingsRef.current);
         setSelectedModelReady(true);

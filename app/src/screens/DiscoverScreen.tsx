@@ -25,6 +25,7 @@ import { useApp } from '../store/AppContext';
 import { formatBytes } from '../theme';
 import type { ModelEntry } from '../types';
 import { downloadModel } from '../llama/downloader';
+import { Icon } from '../components/Icon';
 
 const SUGGESTIONS = [
   'abliterated GGUF',
@@ -160,10 +161,10 @@ export function DiscoverScreen() {
         <View
           style={[
             styles.searchField,
-            { backgroundColor: theme.surface, borderColor: theme.border },
+            { backgroundColor: theme.surfaceSunken, borderColor: theme.border },
           ]}
         >
-          <Text style={[styles.searchIcon, { color: theme.inkFaint }]}>⌕</Text>
+          <Icon name="search" size={17} color={theme.inkFaint} />
           <TextInput
             style={[styles.searchInput, { color: theme.ink }, typography.body]}
             value={query}
@@ -177,8 +178,13 @@ export function DiscoverScreen() {
           {loading ? (
             <ActivityIndicator size="small" color={theme.inkFaint} />
           ) : query ? (
-            <Pressable onPress={() => setQuery('')} hitSlop={10}>
-              <Text style={[styles.clear, { color: theme.inkFaint }]}>✕</Text>
+            <Pressable
+              onPress={() => setQuery('')}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+            >
+              <Icon name="close" size={15} color={theme.inkFaint} />
             </Pressable>
           ) : null}
         </View>
@@ -258,7 +264,7 @@ export function DiscoverScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#F5F4EE' },
+  safe: { flex: 1 },
   header: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm },
   title: {},
   subtitle: { marginTop: 2, marginBottom: spacing.md },
@@ -271,9 +277,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     height: 44,
   },
-  searchIcon: { fontSize: 17, marginRight: spacing.sm },
-  searchInput: { flex: 1, padding: 0 },
-  clear: { fontSize: 14, paddingHorizontal: spacing.sm },
+  searchInput: { flex: 1, padding: 0, marginLeft: spacing.sm },
 
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.md },
   suggestion: {

@@ -15,6 +15,7 @@ import { useTheme } from '../theme/ThemeProvider';
 import { MessageBubble } from '../components/MessageBubble';
 import { Composer } from '../components/Composer';
 import { Drawer } from '../components/Drawer';
+import { Icon } from '../components/Icon';
 import { ModelPickerSheet } from '../components/ModelPickerSheet';
 import { ThinkingDots } from '../components/ThinkingIndicator';
 import { radius, spacing, typography } from '../theme';
@@ -222,17 +223,20 @@ export function ChatScreen({
 
   const statusLine = useMemo(() => {
     if (isBusy) return liveTool ? `running ${liveTool}…` : 'thinking…';
-    if (engineStatus.state === 'ready') {
-      return `${engineStatus.name} · ${engineStatus.detail}`;
-    }
     if (engineStatus.state === 'loading') {
       return `loading ${engineStatus.name}…`;
     }
     if (engineStatus.state === 'error') return engineStatus.message;
-    return selectedModel
-      ? `${selectedModel.name} — not loaded yet`
-      : 'No model selected';
-  }, [isBusy, liveTool, engineStatus, selectedModel]);
+    return null;
+  }, [isBusy, liveTool, engineStatus]);
+
+  /** What the header shows in the middle: the model, the way ChatGPT does. */
+  const headerTitle = useMemo(() => {
+    if (isBusy) return 'thinking…';
+    if (engineStatus.state === 'loading') return `loading ${engineStatus.name}…`;
+    if (engineStatus.state === 'error') return 'problem';
+    return selectedModel?.name ?? 'Evorez Ai';
+  }, [isBusy, engineStatus, selectedModel]);
 
   const handleNewChat = () => {
     startConversation();
@@ -241,13 +245,6 @@ export function ChatScreen({
 
   const handlePickModel = async (model: (typeof allModels)[number]) => {
     setPickerOpen(false);
-
-    if (!downloadedIds.includes(model.id)) {
-      // Not on the device yet — send the user where they can get it.
-      onOpenDiscover?.();
-      return;
-    }
-
     await selectModel(model);
     await ensureModelLoaded(model);
   };
@@ -279,7 +276,10 @@ export function ChatScreen({
           <View style={styles.wideMain}>{chatBody()}</View>
         </View>
       ) : (
-        chatBody()
+        <>
+          {drawer}
+          {chatBody()}
+        </>
       )}
 
       <ModelPickerSheet
@@ -303,27 +303,47 @@ export function ChatScreen({
               onPress={() => setDrawerOpen(true)}
               hitSlop={12}
               style={styles.menuButton}
+              accessibilityRole="button"
+              accessibilityLabel="Open menu"
             >
-              <Text style={[styles.menuIcon, { color: theme.inkSoft }]}>☰</Text>
+              <Icon name="menu" size={20} color={theme.ink} />
             </Pressable>
           ) : null}
 
-          <View style={styles.headerText}>
-            <Text style={[styles.status, { color: theme.inkFaint }]} numberOfLines={1}>
-              {statusLine}
+          <Pressable
+            onPress={() => setPickerOpen(true)}
+            style={styles.headerCenter}
+            accessibilityRole="button"
+            accessibilityLabel={`Model: ${selectedModel?.name ?? 'none'}. Change model`}
+          >
+            <Text style={[styles.headerTitle, { color: theme.ink }]} numberOfLines={1}>
+              {headerTitle}
             </Text>
-          </View>
+            <Icon name="chevronDown" size={14} color={theme.inkFaint} />
+          </Pressable>
 
           {onOpenDiscover ? (
             <Pressable
               onPress={onOpenDiscover}
               hitSlop={12}
               style={styles.menuButton}
+              accessibilityRole="button"
+              accessibilityLabel="Search models"
             >
-              <Text style={[styles.menuIcon, { color: theme.inkSoft }]}>⌕</Text>
+              <Icon name="search" size={19} color={theme.ink} />
             </Pressable>
-          ) : null}
+          ) : (
+            <View style={styles.menuButton} />
+          )}
         </View>
+
+        {statusLine ? (
+          <View style={[styles.statusRow, { backgroundColor: theme.canvas }]}>
+            <Text style={[styles.status, { color: theme.inkFaint }]} numberOfLines={2}>
+              {statusLine}
+            </Text>
+          </View>
+        ) : null}
 
         <FlatList
           ref={listRef}
@@ -380,6 +400,7 @@ export function ChatScreen({
             onChangeText={setInput}
             onSend={send}
             onStop={stop}
+            canStop
             busy={isBusy}
             disabled={!selectedModel}
             placeholder={
@@ -404,14 +425,24 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.sm,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  headerText: { flex: 1, paddingHorizontal: spacing.sm },
-  status: { fontSize: 12.5 },
-  menuButton: { paddingHorizontal: spacing.xs, paddingVertical: 4 },
-  menuIcon: { fontSize: 17 },
+  headerCenter: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.xs,
+    minHeight: 44,
+  },
+  headerTitle: { fontSize: 15, fontWeight: '600', maxWidth: '80%' },
+  menuButton: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
+
+  statusRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
+  status: { fontSize: 12 },
 
   listContent: { paddingVertical: spacing.lg, flexGrow: 1 },
 

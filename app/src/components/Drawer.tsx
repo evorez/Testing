@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
+import { Icon } from './Icon';
 
 export type Conversation = {
   id: string;
@@ -22,7 +23,7 @@ export type Conversation = {
  * Conversation drawer.
  *
  * On a phone this is a full-screen sheet; on a tablet (or landscape) it's a
- * permanent sidebar. Claude does the same thing — the layout responds to
+ * permanent sidebar. ChatGPT does the same thing — the layout responds to
  * available width rather than the device being a tablet.
  */
 export function Drawer({
@@ -53,7 +54,7 @@ export function Drawer({
       style={[
         styles.panel,
         {
-          backgroundColor: theme.surface,
+          backgroundColor: theme.drawer,
           borderRightColor: theme.border,
           paddingTop: insets.top + spacing.md,
           paddingBottom: insets.bottom + spacing.md,
@@ -66,22 +67,26 @@ export function Drawer({
           Evorez Ai
         </Text>
         {!wide ? (
-          <Pressable onPress={onClose} hitSlop={12}>
-            <Text style={[styles.close, { color: theme.inkFaint }]}>✕</Text>
+          <Pressable
+            onPress={onClose}
+            hitSlop={12}
+            style={styles.closeButton}
+            accessibilityRole="button"
+            accessibilityLabel="Close menu"
+          >
+            <Icon name="close" size={18} color={theme.inkFaint} />
           </Pressable>
         ) : null}
       </View>
 
       <Pressable
         onPress={onNewChat}
-        style={[
-          styles.newChat,
-          { borderColor: theme.border, backgroundColor: theme.surfaceRaised },
-        ]}
+        style={styles.newChat}
+        accessibilityRole="button"
+        accessibilityLabel="New chat"
       >
-        <Text style={[styles.newChatText, { color: theme.accent }]}>
-          + New chat
-        </Text>
+        <Icon name="plus" size={16} color={theme.ink} />
+        <Text style={[styles.newChatText, { color: theme.ink }]}>New chat</Text>
       </Pressable>
 
       <Text style={[styles.sectionLabel, { color: theme.inkFaint }]}>
@@ -106,13 +111,14 @@ export function Drawer({
                 onPress={() => onSelect(conversation.id)}
                 style={[
                   styles.item,
-                  active && { backgroundColor: theme.accentWash },
+                  active && { backgroundColor: theme.surfaceSunken },
                 ]}
               >
+                <Icon name="chat" size={15} color={theme.inkFaint} />
                 <Text
                   style={[
                     styles.itemText,
-                    { color: active ? theme.accent : theme.inkSoft },
+                    { color: active ? theme.ink : theme.inkSoft },
                     typography.bodySm,
                   ]}
                   numberOfLines={1}
@@ -123,10 +129,10 @@ export function Drawer({
                   <Pressable
                     onPress={() => onDelete(conversation.id)}
                     hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${conversation.title}`}
                   >
-                    <Text style={[styles.delete, { color: theme.inkFaint }]}>
-                      ✕
-                    </Text>
+                    <Icon name="close" size={13} color={theme.inkFaint} />
                   </Pressable>
                 ) : null}
               </Pressable>
@@ -169,16 +175,18 @@ const styles = StyleSheet.create({
     marginBottom: spacing.lg,
   },
   brand: {},
-  close: { fontSize: 16, paddingHorizontal: spacing.sm },
+  closeButton: { padding: spacing.xs },
 
   newChat: {
-    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
     borderRadius: radius.md,
     paddingVertical: spacing.sm + 2,
-    alignItems: 'center',
+    paddingHorizontal: spacing.sm,
     marginBottom: spacing.lg,
   },
-  newChatText: { fontSize: 13.5, fontWeight: '700' },
+  newChatText: { fontSize: 14, fontWeight: '500' },
 
   sectionLabel: {
     fontSize: 10.5,
@@ -195,11 +203,11 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: spacing.sm,
     borderRadius: radius.md,
     paddingVertical: spacing.sm + 1,
     paddingHorizontal: spacing.sm,
     marginBottom: 2,
   },
   itemText: { flex: 1 },
-  delete: { fontSize: 12, paddingHorizontal: spacing.sm },
 });
