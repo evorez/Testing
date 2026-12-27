@@ -5,6 +5,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   checks:
@@ -34,3 +35,41 @@ jobs:
       - name: Test
         working-directory: app
         run: npm test -- --ci
+
+  apk-size:
+    name: Report the APK size breakdown
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download the published APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/apk
+          gh release download "${TAG:-v0.2.0}" --pattern '*.apk' --dir /tmp/apk --clobber
+          ls -la /tmp/apk
+
+      - name: Report
+        run: |
+          set -uo pipefail
+          APK=$(ls /tmp/apk/*.apk | head -1)
+          TOTAL=$(stat -c %s "$APK")
+          unzip -l "$APK" | awk '$1 ~ /^[0-9]+$/ && $4 ~ /^lib\// {print $1, $4}' | sort -rn > /tmp/libs.txt
+          {
+            echo "### APK size breakdown"
+            echo
+            echo "Total: $(awk -v s="$TOTAL" 'BEGIN{printf "%.1f MiB", s/1048576}')"
+            echo
+            echo "| Library | Size |"
+            echo "|---|---|"
+            while read -r size name; do
+              echo "| \`$name\` | $(awk -v s="$size" 'BEGIN{printf "%.1f MiB", s/1048576}') |"
+            done < /tmp/libs.txt
+            echo
+            echo "| Rest of the APK | $(awk -v t="$TOTAL" -v l="$(awk '{s+=$1} END{print s}' /tmp/libs.txt)" 'BEGIN{printf "%.1f MiB", (t-l)/1048576}') |"
+          } > /tmp/breakdown.md
+          cat /tmp/breakdown.md
+          {
+            echo "::warning::$(sed 's/$/%0A/g' /tmp/breakdown.md | tr -d '\n')"
+          }
