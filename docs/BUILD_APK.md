@@ -108,6 +108,33 @@ cd app/android
 ./gradlew assembleRelease -PrnllamaVariants=
 ```
 
+### Why the APK is over 100 MB
+
+The release APK is about 104 MB. Nothing is downloaded with the app — the
+models come from HuggingFace on first run — so the size is all code:
+
+| Area | Size | What it is |
+|---|---|---|
+| llama.cpp engine | ~60 MiB | `librnllama*.so`, one copy per CPU variant and ABI |
+| React Native runtime | ~24 MiB | `libreactnative.so`, Hermes and the other native libraries, once per ABI |
+| Java/Kotlin bytecode | ~11 MiB | `classes.dex` — R8 minification is off (`enableProguardInReleaseBuilds = false` in `app/android/app/build.gradle`) |
+| Hexagon DSP libraries | ~10 MiB | `assets/ggml-hexagon/libggml-htp-*.so`, **unused**: the build has no Hexagon SDK, so there is no DSP backend to load them into |
+| llama.rn JNI wrappers | ~3 MiB | the Java/Kotlin bridge |
+| JavaScript bundle | ~1 MiB | the app code |
+
+Two thirds of that is the llama.cpp engine, which exists four times over:
+two CPU variants on ARM, and one variant on x86_64 for emulators. The x86_64
+half of the APK is only needed for the Android emulator — a phone never
+touches it.
+
+Every release publishes this breakdown, measured from the APK that was
+actually built, in the release notes. Locally you can reproduce it with:
+
+```bash
+cd app
+node scripts/apk-size-report.js path/to/Evorez\ Ai.apk
+```
+
 ---
 
 ## 3. Debug build (fastest path to a working app)

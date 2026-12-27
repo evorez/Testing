@@ -219,6 +219,12 @@ the GitHub release, checks it against the SHA-256 in llama.rn's npm
 manifest, and looks for the model architectures of the released source tree
 in the binaries — which is how you can tell that a prebuilt is not stale.
 
+Every release also publishes a **size breakdown** measured from the APK that
+was actually built — how much is the llama.cpp engine, how much is the React
+Native runtime, and how much is the unused Hexagon DSP code. The APK is
+about 104 MB and the note in the release says where it all goes; see
+[docs/BUILD_APK.md](docs/BUILD_APK.md#why-the-apk-is-over-100-mb).
+
 
 ---
 

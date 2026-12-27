@@ -252,7 +252,7 @@ jobs:
             if ! gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
               gh release create "${GITHUB_REF_NAME}" \
                 --title "${GITHUB_REF_NAME}" \
-                --notes "PhoneAI ${GITHUB_REF_NAME}" \
+                --notes "Evorez Ai ${GITHUB_REF_NAME}" \
                 --target "${GITHUB_SHA}"
             fi
             gh release upload "${GITHUB_REF_NAME}" "$REPORT" \
@@ -361,6 +361,12 @@ jobs:
             printf '%s\n' "$LIBRARIES"
             echo '```'
           } > "$REPORT"
+
+          # The APK is over 100 MB and most of it is native code, so the
+          # report says what it is made of. That answers "why is it so big?"
+          # without downloading the file.
+          node app/scripts/apk-size-report.js "$APK" >> "$REPORT" \
+            || echo "::warning::Could not add the size breakdown to the report"
 
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
 
