@@ -15,7 +15,7 @@ import {
   stopGeneration,
   unloadModel,
 } from '../llama/engine';
-import { localPathFor } from '../llama/downloader';
+import { modelLocalPath } from '../llama/downloader';
 import * as fs from '../llama/fs';
 import {
   loadConversations,
@@ -257,7 +257,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const ensureModelLoaded = useCallback(
     async (model: ModelEntry): Promise<boolean> => {
-      const path = localPathFor(model.repo, model.file);
+      // The path a model actually has on this device: an imported model
+      // was copied in under its own name, not under the repo-and-file
+      // name a downloaded one gets.
+      const path = modelLocalPath(model);
       setEngineStatus({ state: 'loading', name: model.name });
 
       // Never hand a path that is not there to llama.cpp: it does not always

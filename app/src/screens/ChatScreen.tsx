@@ -23,7 +23,7 @@ import { runTurn } from '../agent/runner';
 import type { ChatMessage } from '../types';
 import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
-import { localPathFor } from '../llama/downloader';
+import { modelLocalPath } from '../llama/downloader';
 import { getContext } from '../llama/engine';
 
 export function ChatScreen({
@@ -76,7 +76,7 @@ export function ChatScreen({
     (async () => {
       const present: string[] = [];
       for (const model of allModels) {
-        if (await fs.exists(localPathFor(model.repo, model.file))) {
+        if (await fs.exists(modelLocalPath(model))) {
           present.push(model.id);
         }
       }

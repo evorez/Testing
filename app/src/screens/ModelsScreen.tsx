@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -14,12 +14,14 @@ import * as fs from '../llama/fs';
 import { CATALOG } from '../llama/catalog';
 import { listRepoFiles } from '../llama/hf';
 import {
-  deleteModel,
   downloadModel,
   freeDiskBytes,
   importModelFile,
-  localPathFor,
+  deleteLocalModel,
+  isImportedModel,
+  modelLocalPath,
   modelsDiskUsage,
+  type DownloadHandle,
   type DownloadProgress,
 } from '../llama/downloader';
 import {
@@ -74,10 +76,15 @@ export function ModelsScreen({
   const [sort, setSort] = useState<ModelSort>('ram-asc');
   const [busy, setBusy] = useState(false);
 
+  /** The running download for each model, so it can be cancelled. */
+  const handles = useRef<Record<string, DownloadHandle | undefined>>({});
+  /** Models the user stopped, so the message says so. */
+  const cancelled = useRef<Set<string>>(new Set());
+
   const refreshLocal = useCallback(async () => {
     const next: Record<string, boolean> = {};
     for (const m of [...customModels, ...CATALOG]) {
-      next[m.id] = await fs.exists(localPathFor(m.repo, m.file));
+      next[m.id] = await fs.exists(modelLocalPath(m));
     }
     setDownloaded(next);
     setDiskUsage(await modelsDiskUsage());
@@ -140,6 +147,18 @@ export function ModelsScreen({
 
   const handleDownload = useCallback(
     async (model: ModelEntry) => {
+      // An imported model has no repo to fetch: the file is already on
+      // this device. Offering to download it would ask the Hub for a repo
+      // called "local/…", which does not exist.
+      if (isImportedModel(model)) {
+        Alert.alert(
+          'Already on this device',
+          `"${model.name}" was imported from this device, so there is ` +
+            'nothing to download. Use Load to use it.',
+        );
+        return;
+      }
+
       const size = sizes[model.id];
       if (freeSpace && size && freeSpace < size * 1.2) {
         Alert.alert(
@@ -150,15 +169,48 @@ export function ModelsScreen({
         return;
       }
 
+      // A second download for the same model would write to the same
+      // staging file: the two would overwrite each other and whichever
+      // finished first would move a half-written file into place. The
+      // card only shows the spinner once a progress event arrives, so
+      // without this the button stayed tappable for the whole of a fast
+      // failure and a second tap landed on top of the first.
+      if (handles.current[model.id]) {
+        Alert.alert(
+          'Already downloading',
+          `"${model.name}" is already downloading. Wait for it to finish, ` +
+            'or cancel it first.',
+        );
+        return;
+      }
+
       try {
+        // Mark the model as downloading straight away. Waiting for the
+        // first progress event left the card looking idle — and
+        // tappable — while the download was already running.
+        setProgress(prev => ({
+          ...prev,
+          [model.id]: { received: 0, total: 0, fraction: 0, speed: 0 },
+        }));
+
         const handle = downloadModel(model.repo, model.file, p => {
           setProgress(prev => ({ ...prev, [model.id]: p }));
         });
+        handles.current[model.id] = handle;
         await handle.promise;
+        handles.current[model.id] = undefined;
         await selectModel(model);
         await ensureModelLoaded(model);
       } catch (err) {
-        Alert.alert('Download failed', (err as Error).message);
+        handles.current[model.id] = undefined;
+        cancelled.current.delete(model.id);
+        const message = (err as Error).message;
+        Alert.alert(
+          message === 'Download cancelled' ? 'Download cancelled' : 'Download failed',
+          message === 'Download cancelled'
+            ? 'The download was stopped. Nothing was saved.'
+            : message,
+        );
       } finally {
         setProgress(prev => {
           const next = { ...prev };
@@ -170,6 +222,12 @@ export function ModelsScreen({
     },
     [sizes, freeSpace, refreshLocal, selectModel, ensureModelLoaded],
   );
+
+  /** Stop a download that is already running. */
+  const cancelDownload = useCallback((model: ModelEntry) => {
+    cancelled.current.add(model.id);
+    handles.current[model.id]?.cancel();
+  }, []);
 
   /**
    * Import a .gguf from the device and read its real metadata.
@@ -205,6 +263,15 @@ export function ModelsScreen({
       const meta = await readGgufMetadata(localPath);
 
       if (!meta) {
+        // The file has been taken into the models directory but it is not
+        // a model, and nothing will ever list it — so take it back out
+        // again rather than leaving it on the device for good.
+        try {
+          await fs.unlink(localPath);
+        } catch {
+          // It could not be removed; the alert below still tells the
+          // user what happened.
+        }
         Alert.alert(
           'Not a GGUF file',
           'The file was copied, but its header could not be read. It may not be ' +
@@ -255,7 +322,9 @@ export function ModelsScreen({
             text: 'Delete',
             style: 'destructive',
             onPress: async () => {
-              await deleteModel(model.repo, model.file);
+              // An imported model lives under its own name, not under the
+              // repo-and-file name a downloaded one gets.
+              await deleteLocalModel(model);
               await removeCustomModel(model.id);
               await refreshLocal();
             },
@@ -358,6 +427,7 @@ export function ModelsScreen({
           const fits =
             device && ramNeeded ? ramNeeded <= device.usableRamMb : null;
           const isDownloaded = !!downloaded[model.id];
+          const imported = isImportedModel(model);
           const isActive =
             selectedModel?.id === model.id && selectedModelReady;
 
@@ -450,14 +520,26 @@ export function ModelsScreen({
                     />
                   </View>
                   <Text style={[styles.progressText, { color: theme.inkFaint }]}>
-                    {Math.round((progress[model.id].fraction ?? 0) * 100)}%
+                    {describeProgress(progress[model.id])}
                   </Text>
                 </View>
               ) : null}
 
               <View style={styles.actions}>
                 {progress[model.id] ? (
-                  <ActivityIndicator color={theme.ink} />
+                  <>
+                    <ActivityIndicator color={theme.ink} />
+                    <Pressable
+                      onPress={() => cancelDownload(model)}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cancel the download of ${model.name}`}
+                    >
+                      <Text style={[styles.deleteText, { color: theme.inkSoft }]}>
+                        Cancel
+                      </Text>
+                    </Pressable>
+                  </>
                 ) : isDownloaded ? (
                   <Pressable
                     onPress={async () => {
@@ -470,6 +552,13 @@ export function ModelsScreen({
                       {selectedModel?.id === model.id ? 'Loaded' : 'Load'}
                     </Text>
                   </Pressable>
+                ) : imported ? (
+                  // The file was imported and then removed from the
+                  // device. There is nowhere to fetch it from, so all that
+                  // is left is to delete the entry and import it again.
+                  <Text style={[styles.missingText, { color: theme.inkFaint }]}>
+                    File is missing
+                  </Text>
                 ) : (
                   <Pressable
                     onPress={() => handleDownload(model)}
@@ -481,8 +570,13 @@ export function ModelsScreen({
                   </Pressable>
                 )}
 
-                {isDownloaded && model.id.startsWith('local:') ? (
-                  <Pressable onPress={() => handleDelete(model)} hitSlop={8}>
+                {imported ? (
+                  <Pressable
+                    onPress={() => handleDelete(model)}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${model.name}`}
+                  >
                     <Text style={[styles.deleteText, { color: theme.danger }]}>
                       Delete
                     </Text>
@@ -502,6 +596,25 @@ export function ModelsScreen({
       </ScrollView>
     </SafeAreaView>
   );
+}
+
+/**
+ * What the progress line says while a model is downloading.
+ *
+ * A percentage on its own is not enough: it does not say how big the
+ * file is, how fast it is arriving, or — when the server did not send a
+ * length — how much has come down so far.
+ */
+function describeProgress(p: DownloadProgress): string {
+  const done = formatBytes(p.received);
+  if (p.total > 0) {
+    const percent = Math.round(p.fraction * 100);
+    const speed = p.speed > 0 ? ` · ${formatBytes(p.speed)}/s` : '';
+    return `${percent}% · ${done} of ${formatBytes(p.total)}${speed}`;
+  }
+  // No content length: show what has arrived so far.
+  const speed = p.speed > 0 ? ` · ${formatBytes(p.speed)}/s` : '';
+  return `${done}${speed}`;
 }
 
 function formatBytes(bytes?: number): string {
@@ -585,6 +698,7 @@ const styles = StyleSheet.create({
   },
   buttonText: { fontWeight: '500', fontSize: 13 },
   deleteText: { fontSize: 12, fontWeight: '500' },
+  missingText: { fontSize: 12, fontWeight: '500' },
 
   footnote: { fontSize: 11, lineHeight: 16, marginTop: spacing.lg },
 });

@@ -31,6 +31,7 @@ export function moveFile(from: string, to: string): Promise<void> {
   return RNFSModule.moveFile(from, to);
 }
 
+
 export function copyFile(from: string, to: string): Promise<void> {
   return RNFSModule.copyFile(from, to);
 }
@@ -107,6 +108,29 @@ export type DownloadCallbacks = {
   onProgress?: (received: number, total: number) => void;
 };
 
+/**
+ * The server refused to send the file.
+ *
+ * The native downloader writes whatever the server sent it — a 404 page
+ * goes into the target file exactly as a model would — and reports the
+ * status code back rather than failing the job. Left alone that means a
+ * missing repo quietly produces a 2 KB file with a model's name on it.
+ *
+ * So the check has to be here, where the status code is first visible.
+ */
+export class DownloadStatusError extends Error {
+  readonly statusCode: number;
+  /** The response body, which is usually an HTML error page. */
+  readonly body: string;
+
+  constructor(statusCode: number, body: string) {
+    super(`The server answered ${statusCode}.`);
+    this.name = 'DownloadStatusError';
+    this.statusCode = statusCode;
+    this.body = body;
+  }
+}
+
 /** Abort a download that is still running. */
 export function downloadFileCancel(jobId: number): void {
   try {
@@ -119,6 +143,10 @@ export function downloadFileCancel(jobId: number): void {
 /**
  * Start a download. The returned `promise` resolves when the file is fully
  * written; `cancel` aborts it.
+ *
+ * The promise rejects when the server answered with anything other than
+ * a 2xx. Nothing is written to disk in that case, so the caller does not
+ * have to guess whether a file was left behind.
  */
 export function downloadFile(
   fromUrl: string,
@@ -142,7 +170,16 @@ export function downloadFile(
 
   return {
     jobId,
-    promise,
+    promise: promise.then(result => {
+      const statusCode = Number(result?.statusCode) || 0;
+      if (statusCode < 200 || statusCode >= 300) {
+        throw new DownloadStatusError(statusCode, String(result?.body ?? ''));
+      }
+      return {
+        statusCode,
+        bytesWritten: Number(result?.bytesWritten) || 0,
+      };
+    }),
     cancel: () => downloadFileCancel(jobId),
   };
 }

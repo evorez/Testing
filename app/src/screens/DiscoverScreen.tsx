@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -24,7 +24,11 @@ import { radius, spacing, typography } from '../theme';
 import { useApp } from '../store/AppContext';
 import { formatBytes } from '../theme';
 import type { ModelEntry } from '../types';
-import { downloadModel } from '../llama/downloader';
+import {
+  downloadModel,
+  type DownloadHandle,
+  type DownloadProgress,
+} from '../llama/downloader';
 import { Icon } from '../components/Icon';
 import { LargeTitle } from '../components/NavBar';
 import { ListRow } from '../components/ListSection';
@@ -54,6 +58,10 @@ export function DiscoverScreen() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
+  /** How far the download has got, so the row can say so. */
+  const [progress, setProgress] = useState<DownloadProgress | null>(null);
+  /** The running download, so it can be stopped. */
+  const handleRef = useRef<DownloadHandle | null>(null);
 
   const runSearch = useCallback(async (term: string) => {
     const trimmed = term.trim();
@@ -116,8 +124,12 @@ export function DiscoverScreen() {
           ...(mmproj ? { companionFile: mmproj.path, vision: true } : {}),
         };
 
-        const handle = downloadModel(repo.id, chosen.path);
+        const handle = downloadModel(repo.id, chosen.path, p => {
+          setProgress(p);
+        });
+        handleRef.current = handle;
         await handle.promise;
+        handleRef.current = null;
 
         await selectModel(entry);
         await ensureModelLoaded(entry);
@@ -129,13 +141,26 @@ export function DiscoverScreen() {
           }`,
         );
       } catch (err) {
-        Alert.alert('Download failed', (err as Error).message);
+        handleRef.current = null;
+        const message = (err as Error).message;
+        Alert.alert(
+          message === 'Download cancelled' ? 'Download cancelled' : 'Download failed',
+          message === 'Download cancelled'
+            ? 'The download was stopped. Nothing was saved.'
+            : message,
+        );
       } finally {
         setDownloading(null);
+        setProgress(null);
       }
     },
     [selectModel, ensureModelLoaded],
   );
+
+  /** Stop the download that is running. */
+  const cancelDownload = useCallback(() => {
+    handleRef.current?.cancel();
+  }, []);
 
   const rendered = useMemo(
     () =>
@@ -233,7 +258,24 @@ export function DiscoverScreen() {
               }${item.license ?? 'license unknown'}`}
               accessory={
                 downloading === item.model.id ? (
-                  <ActivityIndicator size="small" color={theme.accent} />
+                  <View style={styles.progressCell}>
+                    <ActivityIndicator size="small" color={theme.ink} />
+                    {progress ? (
+                      <Text style={[styles.progressText, { color: theme.inkFaint }]}>
+                        {describeProgress(progress)}
+                      </Text>
+                    ) : null}
+                    <Pressable
+                      onPress={cancelDownload}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cancel the download of ${item.model.id}`}
+                    >
+                      <Text style={[styles.cancelText, { color: theme.inkSoft }]}>
+                        Cancel
+                      </Text>
+                    </Pressable>
+                  </View>
                 ) : item.uncensored ? (
                   <View style={[styles.badge, { backgroundColor: theme.emberWash }]}>
                     <Text style={[styles.badgeText, { color: theme.ember }]}>
@@ -250,6 +292,21 @@ export function DiscoverScreen() {
       />
     </SafeAreaView>
   );
+}
+
+/**
+ * What the progress line says while a model is downloading: how much has
+ * come down, how big the file is, and how fast it is arriving.
+ */
+function describeProgress(p: DownloadProgress): string {
+  const done = formatBytes(p.received);
+  if (p.total > 0) {
+    const percent = Math.round(p.fraction * 100);
+    const speed = p.speed > 0 ? ` · ${formatBytes(p.speed)}/s` : '';
+    return `${percent}% · ${done} of ${formatBytes(p.total)}${speed}`;
+  }
+  const speed = p.speed > 0 ? ` · ${formatBytes(p.speed)}/s` : '';
+  return `${done}${speed}`;
 }
 
 const styles = StyleSheet.create({
@@ -302,4 +359,12 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   badgeText: { fontSize: 9.5, fontWeight: '600', letterSpacing: 0.4 },
+
+  progressCell: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  progressText: { fontSize: 11.5, lineHeight: 16 },
+  cancelText: { fontSize: 12, fontWeight: '500' },
 });

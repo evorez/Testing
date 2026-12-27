@@ -1,6 +1,7 @@
 import * as fs from './fs';
 import { Platform } from 'react-native';
 import { hfResolveUrl } from './hf';
+import type { ModelEntry } from '../types';
 
 /**
  * Model file management.
@@ -46,6 +47,33 @@ export function localPathFor(repo: string, file: string): string {
 }
 
 /**
+ * Where a model actually is on this device.
+ *
+ * A downloaded model is named after the repo and the file it came from, so
+ * that two repos shipping the same file name cannot collide. An *imported*
+ * model has no repo to download from — it was copied in from somewhere
+ * else — so it keeps the path it was given when it was imported.
+ *
+ * Everything that asks "is this model on the device?" has to ask here
+ * rather than working the path out again. When it did not, an imported
+ * model looked missing in one place and present in another: the Models
+ * tab offered to download it (from a repo called "local/…", which does
+ * not exist), and loading it looked for a file that was never written.
+ */
+export function modelLocalPath(model: ModelEntry): string {
+  return model.localPath ?? localPathFor(model.repo, model.file);
+}
+
+/**
+ * True when this model came from this device rather than from the Hub.
+ *
+ * These cannot be downloaded: there is no repo to download them from.
+ */
+export function isImportedModel(model: ModelEntry): boolean {
+  return !!model.localPath || model.repo.startsWith('local/');
+}
+
+/**
  * Where a download is written to.
  *
  * The app's own documents directory always exists, so the file is opened
@@ -59,8 +87,9 @@ function stagingPathFor(repo: string, file: string): string {
 
 export type DownloadProgress = {
   received: number;
+  /** 0 when the server did not say how big the file is. */
   total: number;
-  /** 0..1 */
+  /** 0..1, or 0 when the total is unknown. */
   fraction: number;
   /** bytes/sec */
   speed: number;
@@ -70,6 +99,57 @@ export type DownloadHandle = {
   cancel: () => void;
   promise: Promise<string>;
 };
+
+/**
+ * Turn a failed download into something a person can act on.
+ *
+ * The raw failure is a status code and, usually, an HTML error page. The
+ * page is worth a look because HuggingFace puts the reason in it — a
+ * missing repo, a gated repo, and a missing file all come back as 404 —
+ * but it is far too long to show in full, so the tags are stripped and
+ * the first line or two are kept.
+ */
+function describeDownloadFailure(
+  err: fs.DownloadStatusError,
+  repo: string,
+): string {
+  const reason = summariseBody(err.body);
+
+  switch (err.statusCode) {
+    case 401:
+    case 403:
+      return (
+        `HuggingFace refused "${repo}" (${err.statusCode}). The repo is ` +
+        'gated — you have to be logged in and accept its licence on the ' +
+        'website before the app can fetch it.'
+      );
+    case 404:
+      return (
+        `HuggingFace has no file for "${repo}" (404). The model may have ` +
+        'been renamed, or the repo may be private.' +
+        (reason ? ` The server said: ${reason}` : '')
+      );
+    default:
+      return (
+        `HuggingFace answered ${err.statusCode} for "${repo}".` +
+        (reason ? ` It said: ${reason}` : ' Check your connection and try again.')
+      );
+  }
+}
+
+/** Pull the readable text out of an HTML error page. */
+function summariseBody(body: string): string {
+  if (!body) return '';
+  const text = body
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&[a-z]+;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length <= 160) return text;
+  return `${text.slice(0, 160)}…`;
+}
 
 /**
  * Download a GGUF straight from the HuggingFace CDN.
@@ -116,18 +196,25 @@ export function downloadModel(
 
     const startedAt = Date.now();
     let lastBytes = 0;
+    let lastAt = startedAt;
 
     const handle = fs.downloadFile(url, partial, {
       onProgress: (received, total) => {
         if (cancelled) return;
-        const elapsed = (Date.now() - startedAt) / 1000;
-        const speed = elapsed > 0 ? (received - lastBytes) / elapsed : 0;
+        // The speed is the rate over the *last* interval. Dividing the
+        // bytes since the last update by the time since the *start* made
+        // the number drift downwards for the whole download and settle at
+        // the average, which is not what a speed readout should do.
+        const now = Date.now();
+        const seconds = (now - lastAt) / 1000;
+        const speed = seconds > 0 ? (received - lastBytes) / seconds : 0;
         lastBytes = received;
+        lastAt = now;
         onProgress?.({
           received,
-          total,
+          total: total > 0 ? total : 0,
           fraction: total > 0 ? received / total : 0,
-          speed,
+          speed: speed > 0 ? speed : 0,
         });
       },
     });
@@ -138,6 +225,14 @@ export function downloadModel(
     } catch (err) {
       // Clean up the partial file so a retry starts from scratch.
       await removePartial();
+      if (cancelled) {
+        // The native job says "Download has been aborted", which is not
+        // something to show a person.
+        throw new Error('Download cancelled');
+      }
+      if (err instanceof fs.DownloadStatusError) {
+        throw new Error(describeDownloadFailure(err, repo));
+      }
       throw err;
     }
 
@@ -173,6 +268,19 @@ export function downloadModel(
 
 export async function modelExists(repo: string, file: string): Promise<boolean> {
   return fs.exists(localPathFor(repo, file));
+}
+
+/**
+ * Remove a model from the device.
+ *
+ * An imported model is under its own name, so it has to be looked up the
+ * same way it was written — otherwise deleting it leaves the file behind.
+ */
+export async function deleteLocalModel(model: ModelEntry): Promise<void> {
+  const path = modelLocalPath(model);
+  if (await fs.exists(path)) {
+    await fs.unlink(path);
+  }
 }
 
 export async function deleteModel(repo: string, file: string): Promise<void> {
@@ -234,10 +342,84 @@ export async function importModelFile(
     throw new Error('content:// URIs must be copied with keepLocalCopy first');
   }
 
-  const from = sourceUri.replace(/^file:\/\//, '');
+  const from = await pathFromUri(sourceUri);
   if (await fs.exists(destination)) {
     await fs.unlink(destination);
   }
-  await fs.copyFile(from, destination);
+
+  // Move the file rather than copy it. The picker has already staged a
+  // copy in the app's own storage, so copying it again left two copies
+  // of a model that can be several gigabytes — on a phone that is the
+  // difference between a model that fits and one that does not.
+  try {
+    await fs.moveFile(from, destination);
+  } catch {
+    // A rename across filesystems cannot work; fall back to a copy and
+    // then take the staged file away.
+    await fs.copyFile(from, destination);
+    try {
+      await fs.unlink(from);
+    } catch {
+      // The staged copy stays; the model is still imported.
+    }
+  }
+
+  await removeStagingDir(from);
   return destination;
+}
+
+/**
+ * Turn the picker's file:// URI into a path.
+ *
+ * The picker hands back a URL-encoded URI, so a file whose name has a
+ * space in it comes back as "My%20Model.gguf" — which is not a path
+ * anything can open. The escapes are decoded, but only when the decoded
+ * name is the one actually on the device: a file whose name really does
+ * contain a percent sign must not be mangled.
+ */
+async function pathFromUri(uri: string): Promise<string> {
+  const raw = uri.replace(/^file:\/\//, '');
+  if (!raw.includes('%')) return raw;
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+
+  if (await fs.exists(decoded)) return decoded;
+  if (await fs.exists(raw)) return raw;
+  return decoded;
+}
+
+/**
+ * Remove the folder the picker staged the file in.
+ *
+ * The picker copies each picked file into a folder named with a random
+ * id under the app's files directory. Once the model has been moved into
+ * the models directory that folder is empty, and leaving it behind means
+ * a stray folder per import for the lifetime of the app.
+ *
+ * Only an empty folder that the picker made is removed — a direct child
+ * of the documents directory, and never the models directory itself.
+ */
+async function removeStagingDir(path: string): Promise<void> {
+  const parent = path.slice(0, path.lastIndexOf('/'));
+  if (!parent) return;
+  if (parent === fs.DocumentDirectoryPath) return;
+  if (parent === MODELS_DIR) return;
+  // Only a direct child of the documents directory: the picker's folder
+  // is one level down, the models directory is the only other one.
+  if (!parent.startsWith(`${fs.DocumentDirectoryPath}/`)) return;
+  if (parent.slice(fs.DocumentDirectoryPath.length + 1).includes('/')) return;
+
+  try {
+    const entries = await fs.readDir(parent);
+    if (entries.length === 0) {
+      await fs.unlink(parent);
+    }
+  } catch {
+    // Not a directory, or not ours to remove.
+  }
 }
