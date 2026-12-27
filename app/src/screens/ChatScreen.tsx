@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   FlatList,
   KeyboardAvoidingView,
@@ -6,39 +6,85 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../store/AppContext';
+import { useTheme } from '../theme/ThemeProvider';
 import { MessageBubble } from '../components/MessageBubble';
-import { colors, radius, spacing } from '../theme';
+import { Composer } from '../components/Composer';
+import { Drawer } from '../components/Drawer';
+import { ModelPickerSheet } from '../components/ModelPickerSheet';
+import { ThinkingDots } from '../components/ThinkingIndicator';
+import { radius, spacing, typography } from '../theme';
 import { runTurn } from '../agent/runner';
 import type { ChatMessage } from '../types';
+import { CATALOG } from '../llama/catalog';
 import RNFS from 'react-native-fs';
+import { localPathFor } from '../llama/downloader';
+import { getContext } from '../llama/engine';
 
-export function ChatScreen() {
+export function ChatScreen({
+  onOpenDiscover,
+}: {
+  onOpenDiscover?: () => void;
+}) {
+  const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const wide = width >= 760;
+
   const {
-    messages,
-    setMessages,
+    activeMessages,
+    activeConversationId,
+    conversations,
+    startConversation,
+    selectConversation,
+    deleteConversation,
+    appendMessages,
     settings,
     engineStatus,
     selectedModel,
     selectedModelReady,
+    customModels,
+    selectModel,
     ensureModelLoaded,
     interrupt,
     isBusy,
     setIsBusy,
-    clearChat,
   } = useApp();
 
   const [input, setInput] = useState('');
   const [streamingText, setStreamingText] = useState('');
   const [liveTool, setLiveTool] = useState<string | null>(null);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const abortRef = useRef(false);
 
-  const canSend = !!selectedModel && !isBusy;
+  const allModels = useMemo(
+    () => [...customModels, ...CATALOG],
+    [customModels],
+  );
+
+  // Which models are already on the device. Checked lazily so we don't
+  // stat every file on every render.
+  const [downloadedIds, setDownloadedIds] = useState<string[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      const present: string[] = [];
+      for (const model of allModels) {
+        if (await RNFS.exists(localPathFor(model.repo, model.file))) {
+          present.push(model.id);
+        }
+      }
+      if (!cancelled) setDownloadedIds(present);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [allModels]);
 
   const send = useCallback(async () => {
     const text = input.trim();
@@ -55,40 +101,34 @@ export function ChatScreen() {
       content: text,
       createdAt: Date.now(),
     };
-    const history = [...messages, userMessage];
-    setMessages(history);
+
+    const history = activeMessages;
+    appendMessages([userMessage]);
     setIsBusy(true);
 
     try {
-      // Make sure a model is actually resident in memory before we start.
-      let ctx = null;
-      if (selectedModelReady) {
-        const { getContext } = require('../llama/engine');
-        ctx = getContext();
-      } else {
+      let ctx = selectedModelReady ? getContext() : null;
+      if (!ctx) {
         const ok = await ensureModelLoaded(selectedModel);
         if (!ok) {
-          setMessages([
-            ...history,
+          appendMessages([
             {
               id: `e_${Date.now()}`,
               role: 'assistant',
               content:
                 `Could not load "${selectedModel.name}". ` +
-                `${engineStatus.state === 'error' ? engineStatus.message : ''}`,
+                (engineStatus.state === 'error' ? engineStatus.message : ''),
               isError: true,
               createdAt: Date.now(),
             },
           ]);
           return;
         }
-        const { getContext } = require('../llama/engine');
         ctx = getContext();
       }
 
       if (!ctx) {
-        setMessages([
-          ...history,
+        appendMessages([
           {
             id: `e_${Date.now()}`,
             role: 'assistant',
@@ -123,26 +163,19 @@ export function ChatScreen() {
         const partial = produced.find(
           m => m.role === 'assistant' && m.content.length > 0,
         );
-        setMessages([
-          ...history,
-          ...(partial
-            ? [partial]
-            : [
-                {
-                  id: `a_${Date.now()}`,
-                  role: 'assistant' as const,
-                  content: '(stopped)',
-                  createdAt: Date.now(),
-                },
-              ]),
+        appendMessages([
+          partial ?? {
+            id: `a_${Date.now()}`,
+            role: 'assistant' as const,
+            content: '(stopped)',
+            createdAt: Date.now(),
+          },
         ]);
       } else {
-        setMessages([...history, ...produced]);
+        appendMessages(produced);
       }
     } catch (err) {
-      setMessages([
-        ...messages,
-        userMessage,
+      appendMessages([
         {
           id: `e_${Date.now()}`,
           role: 'assistant',
@@ -158,13 +191,13 @@ export function ChatScreen() {
     }
   }, [
     input,
-    messages,
     isBusy,
     selectedModel,
     selectedModelReady,
+    activeMessages,
+    appendMessages,
     ensureModelLoaded,
     settings,
-    setMessages,
     setIsBusy,
     engineStatus,
   ]);
@@ -175,7 +208,7 @@ export function ChatScreen() {
   }, [interrupt]);
 
   const data = useMemo(() => {
-    const list = [...messages];
+    const list = [...activeMessages];
     if (streamingText) {
       list.push({
         id: '__streaming__',
@@ -185,166 +218,211 @@ export function ChatScreen() {
       });
     }
     return list;
-  }, [messages, streamingText]);
+  }, [activeMessages, streamingText]);
 
   const statusLine = useMemo(() => {
-    if (isBusy) {
-      return liveTool ? `running tool: ${liveTool}` : 'thinking…';
-    }
+    if (isBusy) return liveTool ? `running ${liveTool}…` : 'thinking…';
     if (engineStatus.state === 'ready') {
       return `${engineStatus.name} · ${engineStatus.detail}`;
     }
     if (engineStatus.state === 'loading') {
       return `loading ${engineStatus.name}…`;
     }
-    if (engineStatus.state === 'error') {
-      return engineStatus.message;
-    }
+    if (engineStatus.state === 'error') return engineStatus.message;
     return selectedModel
       ? `${selectedModel.name} — not loaded yet`
-      : 'No model selected. Open Models to pick one.';
+      : 'No model selected';
   }, [isBusy, liveTool, engineStatus, selectedModel]);
 
+  const handleNewChat = () => {
+    startConversation();
+    setDrawerOpen(false);
+  };
+
+  const handlePickModel = async (model: (typeof allModels)[number]) => {
+    setPickerOpen(false);
+
+    if (!downloadedIds.includes(model.id)) {
+      // Not on the device yet — send the user where they can get it.
+      onOpenDiscover?.();
+      return;
+    }
+
+    await selectModel(model);
+    await ensureModelLoaded(model);
+  };
+
+  const drawer = (
+    <Drawer
+      visible={drawerOpen}
+      conversations={conversations.map(c => ({
+        id: c.id,
+        title: c.title,
+        updatedAt: c.updatedAt,
+      }))}
+      activeId={activeConversationId ?? undefined}
+      onSelect={id => {
+        selectConversation(id);
+        setDrawerOpen(false);
+      }}
+      onClose={() => setDrawerOpen(false)}
+      onNewChat={handleNewChat}
+      onDelete={deleteConversation}
+    />
+  );
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <View style={styles.header}>
-        <View style={styles.headerText}>
-          <Text style={styles.title}>PhoneAI</Text>
-          <Text style={styles.status} numberOfLines={1}>
-            {statusLine}
-          </Text>
+    <SafeAreaView style={[styles.safe, { backgroundColor: theme.canvas }]} edges={['top']}>
+      {wide ? (
+        <View style={styles.wideRow}>
+          {drawer}
+          <View style={styles.wideMain}>{chatBody()}</View>
         </View>
-        <Pressable
-          onPress={clearChat}
-          style={styles.headerButton}
-          hitSlop={8}
-        >
-          <Text style={styles.headerButtonText}>Clear</Text>
-        </Pressable>
-      </View>
+      ) : (
+        chatBody()
+      )}
 
-      <FlatList
-        ref={listRef}
-        data={data}
-        keyExtractor={item => item.id}
-        renderItem={({ item }) => (
-          <MessageBubble
-            message={item}
-            streaming={item.id === '__streaming__'}
-          />
-        )}
-        contentContainerStyle={styles.listContent}
-        onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Text style={styles.emptyTitle}>Fully offline AI</Text>
-            <Text style={styles.emptyBody}>
-              Everything runs on this device — no account, no API key, no
-              per-token cost. Pick a model in the Models tab, then chat.
-            </Text>
-          </View>
-        }
+      <ModelPickerSheet
+        visible={pickerOpen}
+        models={allModels}
+        activeId={selectedModel?.id}
+        downloadedIds={downloadedIds}
+        onSelect={handlePickModel}
+        onClose={() => setPickerOpen(false)}
+        onBrowse={onOpenDiscover}
       />
-
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 0}
-      >
-        <View style={styles.composer}>
-          <TextInput
-            style={styles.input}
-            value={input}
-            onChangeText={setInput}
-            placeholder={selectedModel ? 'Ask anything…' : 'Load a model first'}
-            placeholderTextColor={colors.textFaint}
-            multiline
-            editable={!!selectedModel}
-            onSubmitEditing={send}
-          />
-          {isBusy ? (
-            <Pressable style={styles.sendButton} onPress={stop}>
-              <Text style={styles.stopIcon}>■</Text>
-            </Pressable>
-          ) : (
-            <Pressable
-              style={[styles.sendButton, !canSend && styles.sendDisabled]}
-              onPress={send}
-              disabled={!canSend}
-            >
-              <Text style={styles.sendIcon}>↑</Text>
-            </Pressable>
-          )}
-        </View>
-      </KeyboardAvoidingView>
     </SafeAreaView>
   );
+
+  function chatBody() {
+    return (
+      <View style={styles.column}>
+        <View style={[styles.header, { borderBottomColor: theme.border }]}>
+          {!wide ? (
+            <Pressable
+              onPress={() => setDrawerOpen(true)}
+              hitSlop={12}
+              style={styles.menuButton}
+            >
+              <Text style={[styles.menuIcon, { color: theme.inkSoft }]}>☰</Text>
+            </Pressable>
+          ) : null}
+
+          <View style={styles.headerText}>
+            <Text style={[styles.status, { color: theme.inkFaint }]} numberOfLines={1}>
+              {statusLine}
+            </Text>
+          </View>
+
+          {onOpenDiscover ? (
+            <Pressable
+              onPress={onOpenDiscover}
+              hitSlop={12}
+              style={styles.menuButton}
+            >
+              <Text style={[styles.menuIcon, { color: theme.inkSoft }]}>⌕</Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        <FlatList
+          ref={listRef}
+          data={data}
+          keyExtractor={item => item.id}
+          renderItem={({ item }) => (
+            <MessageBubble
+              message={item}
+              streaming={item.id === '__streaming__'}
+            />
+          )}
+          contentContainerStyle={styles.listContent}
+          onContentSizeChange={() =>
+            listRef.current?.scrollToEnd({ animated: true })
+          }
+          keyboardDismissMode="interactive"
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Text style={[styles.emptyTitle, { color: theme.ink }, typography.display]}>
+                Your own AI, on your phone
+              </Text>
+              <Text style={[styles.emptyBody, { color: theme.inkSoft }, typography.body]}>
+                Every token is generated on this device. No account, no API key,
+                no usage meter. Pick a model and start talking.
+              </Text>
+              {!selectedModel ? (
+                <Pressable
+                  onPress={() => setPickerOpen(true)}
+                  style={[
+                    styles.emptyButton,
+                    { backgroundColor: theme.accent },
+                  ]}
+                >
+                  <Text style={[styles.emptyButtonText, { color: theme.onAccent }]}>
+                    Choose a model
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          }
+          ListFooterComponent={
+            isBusy && !streamingText ? (
+              <ThinkingDots label={liveTool ?? undefined} />
+            ) : undefined
+          }
+        />
+
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          keyboardVerticalOffset={0}
+        >
+          <Composer
+            value={input}
+            onChangeText={setInput}
+            onSend={send}
+            onStop={stop}
+            busy={isBusy}
+            disabled={!selectedModel}
+            placeholder={
+              selectedModel ? 'Ask anything…' : 'Choose a model to begin'
+            }
+            modelLabel={selectedModel?.name}
+            onPressModel={() => setPickerOpen(true)}
+            onPressNewChat={handleNewChat}
+          />
+        </KeyboardAvoidingView>
+      </View>
+    );
+  }
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
+  safe: { flex: 1 },
+  column: { flex: 1 },
+  wideRow: { flex: 1, flexDirection: 'row' },
+  wideMain: { flex: 1 },
 
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderSoft,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  headerText: { flex: 1 },
-  title: { color: colors.text, fontSize: 18, fontWeight: '800', letterSpacing: 0.3 },
-  status: { color: colors.textDim, fontSize: 11, marginTop: 1 },
-  headerButton: { paddingHorizontal: spacing.sm, paddingVertical: spacing.xs },
-  headerButtonText: { color: colors.textDim, fontSize: 13, fontWeight: '600' },
+  headerText: { flex: 1, paddingHorizontal: spacing.sm },
+  status: { fontSize: 12.5 },
+  menuButton: { paddingHorizontal: spacing.xs, paddingVertical: 4 },
+  menuIcon: { fontSize: 17 },
 
   listContent: { paddingVertical: spacing.lg, flexGrow: 1 },
 
   empty: { padding: spacing.xl, alignItems: 'center', marginTop: spacing.xxl },
-  emptyTitle: {
-    color: colors.accent,
-    fontSize: 20,
-    fontWeight: '800',
-    marginBottom: spacing.sm,
+  emptyTitle: { textAlign: 'center', marginBottom: spacing.sm },
+  emptyBody: { textAlign: 'center', maxWidth: 340, lineHeight: 22 },
+  emptyButton: {
+    marginTop: spacing.lg,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.xl,
+    paddingVertical: spacing.md,
   },
-  emptyBody: {
-    color: colors.textDim,
-    fontSize: 14,
-    textAlign: 'center',
-    lineHeight: 21,
-    maxWidth: 320,
-  },
-
-  composer: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSoft,
-    backgroundColor: colors.bg,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: colors.bgInput,
-    borderRadius: radius.lg,
-    color: colors.text,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    fontSize: 15,
-    maxHeight: 130,
-    borderWidth: 1,
-    borderColor: colors.border,
-  },
-  sendButton: {
-    marginLeft: spacing.sm,
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sendDisabled: { backgroundColor: colors.border },
-  sendIcon: { color: '#fff', fontSize: 20, fontWeight: '800' },
-  stopIcon: { color: '#fff', fontSize: 15 },
+  emptyButtonText: { fontWeight: '700', fontSize: 14 },
 });

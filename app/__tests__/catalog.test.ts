@@ -1,4 +1,4 @@
-import { CATALOG, findModel } from '../src/llama/catalog';
+import { CATALOG, CATALOG_FAMILIES, findModel } from '../src/llama/catalog';
 import { estimateRamMb } from '../src/theme';
 
 describe('model catalog', () => {
@@ -15,12 +15,32 @@ describe('model catalog', () => {
     });
   });
 
-  it('keeps uncensored models clearly labelled', () => {
+  it('covers more than one model family', () => {
+    // The catalog is a starting point, not a limit — but it should still
+    // show more than one lineage so the app doesn't feel Llama-only.
+    expect(CATALOG_FAMILIES.length).toBeGreaterThanOrEqual(4);
+    expect(CATALOG_FAMILIES).toContain('Llama');
+    expect(CATALOG_FAMILIES).toContain('Qwen3');
+  });
+
+  it('includes uncensored builds across at least three families', () => {
+    const families = new Set(
+      CATALOG.filter(m => m.uncensored).map(m => m.family),
+    );
+    expect(families.size).toBeGreaterThanOrEqual(3);
+  });
+
+  it('keeps uncensored models clearly labelled with a licence', () => {
     const uncensored = CATALOG.filter(m => m.uncensored);
     expect(uncensored.length).toBeGreaterThan(0);
     uncensored.forEach(m => {
-      expect(m.notes?.toLowerCase()).toBeTruthy();
+      expect(m.notes?.length ?? 0).toBeGreaterThan(20);
+      expect(m.license).toBeTruthy();
     });
+  });
+
+  it('never leaves a licence blank', () => {
+    CATALOG.forEach(m => expect(m.license).toBeTruthy());
   });
 
   it('includes at least one small model that fits a 4 GB phone', () => {

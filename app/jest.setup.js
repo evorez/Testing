@@ -31,8 +31,9 @@ jest.mock('react-native-fs', () => ({
   moveFile: jest.fn(async () => {}),
   copyFile: jest.fn(async () => {}),
   readFile: jest.fn(async () => ''),
+  read: jest.fn(async () => ''),
   readDir: jest.fn(async () => []),
-  stat: jest.fn(async () => ({ freeSpace: 10 * 1024 * 1024 * 1024 })),
+  stat: jest.fn(async () => ({ size: 0, freeSpace: 10 * 1024 * 1024 * 1024 })),
   downloadFile: jest.fn(() => ({
     jobId: 1,
     promise: Promise.resolve({ statusCode: 200, bytesWritten: 1 }),

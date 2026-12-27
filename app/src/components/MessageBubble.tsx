@@ -1,136 +1,164 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import type { ChatMessage } from '../types';
-import { colors, radius, spacing } from '../theme';
+import { useTheme } from '../theme/ThemeProvider';
+import { radius, spacing, typography } from '../theme';
+import { Markdown } from './Markdown';
 
-export function MessageBubble({
+/**
+ * Claude-style message rendering.
+ *
+ * The assistant's text sits directly on the canvas with no bubble — the
+ * conversation reads as a document, not a chat log. The user's message gets
+ * a soft, warm bubble so the two sides stay legible without heavy chrome.
+ */
+export const MessageBubble = memo(function MessageBubble({
   message,
   streaming,
 }: {
   message: ChatMessage;
   streaming?: boolean;
 }) {
-  const isUser = message.role === 'user';
-  const isTool = message.role === 'tool';
+  const theme = useTheme();
 
-  if (isTool) {
-    return (
-      <View style={styles.toolWrap}>
+  if (message.role === 'tool') {
+    return <ToolCard message={message} />;
+  }
+
+  const isUser = message.role === 'user';
+
+  return (
+    <View style={[styles.row, isUser ? styles.rowUser : styles.rowAssistant]}>
+      <View
+        style={[
+          styles.bubble,
+          isUser
+            ? { backgroundColor: theme.userBubble, borderRadius: radius.xl }
+            : { backgroundColor: theme.assistantBubble },
+        ]}
+      >
+        {isUser ? (
+          <Text style={[styles.body, { color: theme.ink }, typography.body]} selectable>
+            {message.content}
+          </Text>
+        ) : (
+          <>
+            {message.toolCalls?.length ? (
+              <View style={styles.toolChips}>
+                {message.toolCalls.map(call => (
+                  <View
+                    key={call.id}
+                    style={[
+                      styles.chip,
+                      { backgroundColor: theme.accentWash },
+                    ]}
+                  >
+                    <Text
+                      style={[styles.chipText, { color: theme.accent }]}
+                    >
+                      {call.name}
+                    </Text>
+                  </View>
+                ))}
+              </View>
+            ) : null}
+
+            <Markdown text={message.content} streaming={streaming} />
+
+            {message.tps ? (
+              <Text style={[styles.meta, { color: theme.inkFaint }]}>
+                {message.tps.toFixed(1)} tok/s
+              </Text>
+            ) : null}
+          </>
+        )}
+      </View>
+    </View>
+  );
+});
+
+function ToolCard({ message }: { message: ChatMessage }) {
+  const theme = useTheme();
+  const failed = message.isError;
+
+  return (
+    <View style={styles.toolWrap}>
+      <View
+        style={[
+          styles.toolCard,
+          {
+            backgroundColor: theme.toolSurface,
+            borderColor: failed ? theme.danger : theme.toolBorder,
+          },
+        ]}
+      >
         <View style={styles.toolHeader}>
           <View
             style={[
               styles.toolDot,
-              { backgroundColor: message.isError ? colors.danger : colors.success },
+              { backgroundColor: failed ? theme.danger : theme.success },
             ]}
           />
-          <Text style={styles.toolName}>
+          <Text style={[styles.toolName, { color: theme.inkSoft }]}>
             {message.toolName ?? 'tool'}
-            {message.isError ? ' — failed' : ''}
           </Text>
+          {failed ? (
+            <Text style={[styles.toolStatus, { color: theme.danger }]}>
+              failed
+            </Text>
+          ) : null}
         </View>
-        <Text style={styles.toolBody} selectable>
+        <Text
+          style={[
+            styles.toolBody,
+            { color: theme.inkFaint },
+            typography.monoSm,
+          ]}
+          selectable
+        >
           {message.content}
         </Text>
-      </View>
-    );
-  }
-
-  return (
-    <View style={[styles.row, isUser ? styles.rowUser : styles.rowBot]}>
-      <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleBot]}>
-        <Text style={styles.role}>{isUser ? 'You' : 'AI'}</Text>
-
-        {message.toolCalls?.length ? (
-          <View style={styles.toolChips}>
-            {message.toolCalls.map(c => (
-              <View key={c.id} style={styles.chip}>
-                <Text style={styles.chipText}>⚙ {c.name}</Text>
-              </View>
-            ))}
-          </View>
-        ) : null}
-
-        <Text style={[styles.body, isUser && styles.bodyUser]} selectable>
-          {message.content}
-          {streaming ? <Text style={styles.caret}>▍</Text> : null}
-        </Text>
-
-        {!isUser && message.tps ? (
-          <Text style={styles.meta}>{message.tps.toFixed(1)} tok/s</Text>
-        ) : null}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: spacing.lg, marginBottom: spacing.md },
+  row: { paddingHorizontal: spacing.lg, marginBottom: spacing.lg },
   rowUser: { alignItems: 'flex-end' },
-  rowBot: { alignItems: 'flex-start' },
+  rowAssistant: { alignItems: 'flex-start' },
 
   bubble: {
-    maxWidth: '88%',
-    borderRadius: radius.lg,
+    maxWidth: '90%',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm + 2,
-    borderWidth: 1,
   },
-  bubbleUser: {
-    backgroundColor: colors.user,
-    borderColor: colors.border,
-    borderBottomRightRadius: radius.sm,
-  },
-  bubbleBot: {
-    backgroundColor: colors.assistant,
-    borderColor: colors.borderSoft,
-    borderBottomLeftRadius: radius.sm,
-  },
-
-  role: {
-    fontSize: 10,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-    color: colors.textFaint,
-    marginBottom: 2,
-    fontWeight: '700',
-  },
-  body: { color: colors.text, fontSize: 15, lineHeight: 21 },
-  bodyUser: { color: colors.text },
-  caret: { color: colors.accent },
-  meta: { color: colors.textFaint, fontSize: 11, marginTop: spacing.xs },
+  body: {},
 
   toolChips: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.xs },
   chip: {
-    backgroundColor: colors.accentSoft,
     borderRadius: radius.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 3,
     marginRight: spacing.xs,
     marginBottom: spacing.xs,
   },
-  chipText: { color: colors.accent, fontSize: 12, fontWeight: '600' },
+  chipText: { fontSize: 12, fontWeight: '700' },
+
+  meta: { fontSize: 11, marginTop: spacing.xs },
 
   toolWrap: {
-    marginHorizontal: spacing.lg,
+    paddingHorizontal: spacing.lg,
     marginBottom: spacing.md,
+  },
+  toolCard: {
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.borderSoft,
-    backgroundColor: colors.bgElevated,
-    padding: spacing.sm,
+    padding: spacing.md,
   },
-  toolHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 4 },
+  toolHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   toolDot: { width: 7, height: 7, borderRadius: 4, marginRight: 6 },
-  toolName: {
-    color: colors.textDim,
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-  },
-  toolBody: {
-    color: colors.textDim,
-    fontSize: 12,
-    lineHeight: 17,
-    fontFamily: 'monospace',
-  },
+  toolName: { fontSize: 12, fontWeight: '700', letterSpacing: 0.3 },
+  toolStatus: { fontSize: 11, fontWeight: '600', marginLeft: spacing.sm },
+  toolBody: {},
 });

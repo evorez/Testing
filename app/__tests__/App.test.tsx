@@ -22,16 +22,31 @@ test('renders the app shell without crashing', async () => {
     tree = ReactTestRenderer.create(<App />);
   });
 
-  // Let the async bootstrap (settings + history + device probe) settle.
+  // Let the async bootstrap (settings + conversations + device probe) settle.
   await ReactTestRenderer.act(async () => {
     await new Promise<void>(resolve => setTimeout(resolve, 50));
   });
 
   const texts = collectText(tree!.toJSON());
 
-  expect(texts).toContain('PhoneAI');
+  expect(texts).toContain('Your own AI, on your phone');
+  expect(texts).toContain('Choose a model');
   expect(texts).toContain('Chat');
+  expect(texts).toContain('Discover');
   expect(texts).toContain('Models');
   expect(texts).toContain('Settings');
-  expect(texts).toContain('Fully offline AI');
+});
+
+test('renders without a model selected and without crashing', async () => {
+  let tree: ReactTestRenderer.ReactTestRenderer | undefined;
+
+  await ReactTestRenderer.act(async () => {
+    tree = ReactTestRenderer.create(<App />);
+  });
+  await ReactTestRenderer.act(async () => {
+    await new Promise<void>(resolve => setTimeout(resolve, 50));
+  });
+
+  const texts = collectText(tree!.toJSON());
+  expect(texts).toContain('No model selected');
 });

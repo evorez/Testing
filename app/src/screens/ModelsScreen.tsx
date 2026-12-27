@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Pressable,
   ScrollView,
@@ -9,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { pick, keepLocalCopy } from '@react-native-documents/picker';
+import RNFS from 'react-native-fs';
 import { CATALOG } from '../llama/catalog';
 import { listRepoFiles } from '../llama/hf';
 import {
@@ -20,18 +22,42 @@ import {
   modelsDiskUsage,
   type DownloadProgress,
 } from '../llama/downloader';
-import { ModelCard } from '../components/ModelCard';
+import {
+  familyFromArchitecture,
+  formatParams,
+  readGgufMetadata,
+} from '../llama/gguf';
 import { useApp } from '../store/AppContext';
-import { colors, estimateRamMb, formatBytes, radius, spacing } from '../theme';
+import { useTheme } from '../theme/ThemeProvider';
+import { radius, spacing, typography } from '../theme';
 import type { ModelEntry } from '../types';
 
-export function ModelsScreen() {
+/**
+ * Models screen.
+ *
+ * Three ways to get a model:
+ *   1. Download one of the curated builds.
+ *   2. Discover any GGUF on HuggingFace (the Discover tab).
+ *   3. Import a .gguf you already have — we read its real metadata out of
+ *      the file header, so it shows up with its true name, family, quant and
+ *      parameter count. That's what makes *any* model work, not just the
+ *      ones we happened to list.
+ */
+export function ModelsScreen({
+  onOpenDiscover,
+}: {
+  onOpenDiscover?: () => void;
+}) {
+  const theme = useTheme();
   const {
     device,
     selectedModel,
+    selectedModelReady,
     selectModel,
     ensureModelLoaded,
-    selectedModelReady,
+    customModels,
+    registerCustomModel,
+    removeCustomModel,
   } = useApp();
 
   const [sizes, setSizes] = useState<Record<string, number>>({});
@@ -40,18 +66,17 @@ export function ModelsScreen() {
   const [diskUsage, setDiskUsage] = useState(0);
   const [freeSpace, setFreeSpace] = useState<number | undefined>();
   const [showUncensored, setShowUncensored] = useState(true);
+  const [busy, setBusy] = useState(false);
 
-  // Refresh local state
   const refreshLocal = useCallback(async () => {
-    const RNFS = require('react-native-fs').default;
     const next: Record<string, boolean> = {};
-    for (const m of CATALOG) {
+    for (const m of [...customModels, ...CATALOG]) {
       next[m.id] = await RNFS.exists(localPathFor(m.repo, m.file));
     }
     setDownloaded(next);
     setDiskUsage(await modelsDiskUsage());
     setFreeSpace(await freeDiskBytes());
-  }, []);
+  }, [customModels]);
 
   useEffect(() => {
     refreshLocal();
@@ -70,7 +95,7 @@ export function ModelsScreen() {
             setSizes(prev => ({ ...prev, [model.id]: hit.size }));
           }
         } catch {
-          // Offline or repo missing — the card will just show "—" for size.
+          // Offline or repo missing — the card will show "—" for size.
         }
       }
     })();
@@ -79,13 +104,10 @@ export function ModelsScreen() {
     };
   }, []);
 
-  const visible = useMemo(
-    () =>
-      showUncensored
-        ? CATALOG
-        : CATALOG.filter(m => !m.uncensored),
-    [showUncensored],
-  );
+  const visible = useMemo(() => {
+    const all = [...customModels, ...CATALOG];
+    return showUncensored ? all : all.filter(m => !m.uncensored);
+  }, [showUncensored, customModels]);
 
   const handleDownload = useCallback(
     async (model: ModelEntry) => {
@@ -93,7 +115,7 @@ export function ModelsScreen() {
       if (freeSpace && size && freeSpace < size * 1.2) {
         Alert.alert(
           'Not enough storage',
-          `This model needs ~${formatBytes(size)} but only ` +
+          `This model needs about ${formatBytes(size)} but only ` +
             `${formatBytes(freeSpace)} is free.`,
         );
         return;
@@ -104,6 +126,8 @@ export function ModelsScreen() {
           setProgress(prev => ({ ...prev, [model.id]: p }));
         });
         await handle.promise;
+        await selectModel(model);
+        await ensureModelLoaded(model);
       } catch (err) {
         Alert.alert('Download failed', (err as Error).message);
       } finally {
@@ -112,13 +136,19 @@ export function ModelsScreen() {
           delete next[model.id];
           return next;
         });
-        refreshLocal();
+        await refreshLocal();
       }
     },
-    [sizes, freeSpace, refreshLocal],
+    [sizes, freeSpace, refreshLocal, selectModel, ensureModelLoaded],
   );
 
+  /**
+   * Import a .gguf from the device and read its real metadata.
+   * This is the path that makes the app model-agnostic — you don't have to
+   * pick from a list, you hand it the file and it figures out what it is.
+   */
   const handleImport = useCallback(async () => {
+    setBusy(true);
     try {
       const [file] = await pick({
         type: ['application/octet-stream', '*/*'],
@@ -137,17 +167,53 @@ export function ModelsScreen() {
         return;
       }
 
-      await importModelFile(copy.localUri, file.name ?? 'model.gguf');
-      await refreshLocal();
-      Alert.alert(
-        'Imported',
-        'The file is in your models folder. Load it from the "Imported models" list.',
+      const localPath = await importModelFile(
+        copy.localUri,
+        file.name ?? 'model.gguf',
       );
+
+      // Read the GGUF header to learn what this file actually is.
+      const meta = await readGgufMetadata(localPath);
+
+      if (!meta) {
+        Alert.alert(
+          'Not a GGUF file',
+          'The file was copied, but its header could not be read. It may not be ' +
+            'a GGUF model.',
+        );
+        return;
+      }
+
+      const stat = await RNFS.stat(localPath);
+      const entry: ModelEntry = {
+        id: `local:${file.name ?? localPath}`,
+        name: meta.name ?? file.name ?? 'Imported model',
+        repo: `local/${file.name ?? 'imported'}`,
+        file: file.name ?? 'imported.gguf',
+        params: meta.sizeLabel ?? formatParams(meta.parameterCount) ?? '',
+        quant: meta.quant ?? '',
+        family: familyFromArchitecture(meta.architecture),
+        license: 'unknown',
+        uncensored: meta.looksUncensored,
+        sizeBytes: Number(stat.size),
+        localPath,
+        notes: meta.hasChatTemplate
+          ? 'Imported. Chat template detected.'
+          : 'Imported. No chat template found — this may be a base model, ' +
+            'which will not follow instructions well.',
+      };
+
+      await registerCustomModel(entry);
+      await selectModel(entry);
+      await ensureModelLoaded(entry);
+      await refreshLocal();
     } catch (err) {
       if ((err as any)?.code === 'OPERATION_CANCELED') return;
       Alert.alert('Import failed', (err as Error).message);
+    } finally {
+      setBusy(false);
     }
-  }, [refreshLocal]);
+  }, [registerCustomModel, selectModel, ensureModelLoaded, refreshLocal]);
 
   const handleDelete = useCallback(
     (model: ModelEntry) => {
@@ -161,35 +227,64 @@ export function ModelsScreen() {
             style: 'destructive',
             onPress: async () => {
               await deleteModel(model.repo, model.file);
+              await removeCustomModel(model.id);
               await refreshLocal();
             },
           },
         ],
       );
     },
-    [refreshLocal],
+    [removeCustomModel, refreshLocal],
   );
 
-  return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.title}>Models</Text>
+  const uncensoredCount = visible.filter(m => m.uncensored).length;
 
-        <View style={styles.deviceCard}>
-          <Text style={styles.deviceTitle}>This device</Text>
-          <Text style={styles.deviceLine}>
+  return (
+    <SafeAreaView
+      style={[styles.safe, { backgroundColor: theme.canvas }]}
+      edges={['top']}
+    >
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={[styles.title, { color: theme.ink }, typography.display]}>
+          Models
+        </Text>
+
+        <View
+          style={[
+            styles.deviceCard,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.deviceTitle, { color: theme.inkFaint }]}>
+            THIS DEVICE
+          </Text>
+          <Text style={[styles.deviceLine, { color: theme.ink }, typography.bodySm]}>
             {device
               ? `${(device.totalRamMb / 1024).toFixed(1)} GB RAM · ` +
                 `${device.cores} cores` +
                 (device.soc ? ` · ${device.soc}` : '')
               : 'Detecting…'}
           </Text>
-          <Text style={styles.deviceLine}>
-            ~{device ? formatBytes(device.usableRamMb * 1024 * 1024) : '—'} usable
-            for the model · {formatBytes(diskUsage)} used by models
-            {freeSpace ? ` · ${formatBytes(freeSpace)} free on disk` : ''}
+          <Text style={[styles.deviceLine, { color: theme.inkSoft }, typography.bodySm]}>
+            {device ? formatBytes(device.usableRamMb * 1024 * 1024) : '—'} usable
+            for the model · {formatBytes(diskUsage)} used
+            {freeSpace ? ` · ${formatBytes(freeSpace)} free` : ''}
           </Text>
         </View>
+
+        {onOpenDiscover ? (
+          <Pressable
+            onPress={onOpenDiscover}
+            style={[
+              styles.discoverButton,
+              { backgroundColor: theme.accentWash, borderColor: theme.accentBorder },
+            ]}
+          >
+            <Text style={[styles.discoverText, { color: theme.accent }]}>
+              Browse HuggingFace for any GGUF →
+            </Text>
+          </Pressable>
+        ) : null}
 
         <Pressable
           style={styles.toggleRow}
@@ -198,125 +293,289 @@ export function ModelsScreen() {
           <View
             style={[
               styles.checkbox,
-              showUncensored && styles.checkboxOn,
+              showUncensored && { backgroundColor: theme.accent, borderColor: theme.accent },
             ]}
-          />
-          <Text style={styles.toggleText}>
-            Show uncensored (abliterated) builds
+          >
+            {showUncensored ? (
+              <Text style={styles.checkmark}>✓</Text>
+            ) : null}
+          </View>
+          <Text style={[styles.toggleText, { color: theme.ink }, typography.bodySm]}>
+            Show uncensored builds ({uncensoredCount})
           </Text>
         </Pressable>
 
-        <Text style={styles.note}>
-          Sizes come straight from the HuggingFace Hub. Everything downloads
-          once and then works fully offline. Uncensored builds are abliterated
-          — legal for personal use; check the licence before redistributing.
-        </Text>
-
         {visible.map(model => {
-          const size = sizes[model.id];
-          const ramNeeded = estimateRamMb(size);
+          const size = sizes[model.id] ?? model.sizeBytes;
+          const ramNeeded = Math.round(((size ?? 0) / (1024 * 1024)) * 1.5);
           const fits =
             device && ramNeeded ? ramNeeded <= device.usableRamMb : null;
+          const isDownloaded = !!downloaded[model.id];
+
           return (
-            <ModelCard
+            <View
               key={model.id}
-              model={{ ...model, sizeBytes: size }}
-              downloaded={!!downloaded[model.id]}
-              downloading={!!progress[model.id]}
-              progress={progress[model.id]?.fraction ?? 0}
-              fits={fits}
-              usableRamMb={device?.usableRamMb}
-              active={
-                selectedModel?.id === model.id && selectedModelReady
-              }
-              onPress={() => {
-                if (downloaded[model.id]) {
-                  selectModel(model);
-                  ensureModelLoaded(model);
-                } else {
-                  handleDownload(model);
-                }
-              }}
-              onDelete={() => handleDelete(model)}
-            />
+              style={[
+                styles.card,
+                {
+                  backgroundColor: theme.surface,
+                  borderColor:
+                    selectedModel?.id === model.id && selectedModelReady
+                      ? theme.accentBorder
+                      : theme.border,
+                },
+              ]}
+            >
+              <View style={styles.cardHeader}>
+                <Text style={[styles.cardName, { color: theme.ink }, typography.body]}>
+                  {model.name}
+                </Text>
+                {model.uncensored ? (
+                  <View style={[styles.badge, { backgroundColor: theme.emberWash }]}>
+                    <Text style={[styles.badgeText, { color: theme.ember }]}>
+                      UNCENSORED
+                    </Text>
+                  </View>
+                ) : null}
+                {model.vision ? (
+                  <View
+                    style={[styles.badge, { backgroundColor: theme.accentWash }]}
+                  >
+                    <Text style={[styles.badgeText, { color: theme.accent }]}>
+                      VISION
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+
+              <Text style={[styles.cardMeta, { color: theme.inkFaint }]}>
+                {model.params ? `${model.params} · ` : ''}
+                {model.quant ? `${model.quant} · ` : ''}
+                {model.family} · {model.license}
+              </Text>
+
+              {model.notes ? (
+                <Text style={[styles.cardNotes, { color: theme.inkSoft }]}>
+                  {model.notes}
+                </Text>
+              ) : null}
+
+              <View style={styles.statsRow}>
+                <Text style={[styles.stat, { color: theme.inkFaint }]}>
+                  {isDownloaded ? '✓ downloaded' : formatBytes(size)}
+                </Text>
+                {ramNeeded > 0 ? (
+                  <Text
+                    style={[
+                      styles.stat,
+                      { color: fits === false ? theme.danger : theme.inkFaint },
+                    ]}
+                  >
+                    ~{ramNeeded} MB RAM
+                    {fits === false && device
+                      ? ` (you have ~${device.usableRamMb} MB)`
+                      : ''}
+                  </Text>
+                ) : null}
+              </View>
+
+              {fits === false ? (
+                <Text style={[styles.warn, { color: theme.warning }]}>
+                  ⚠ Likely too big for this device — Android may kill the app
+                  while loading. Try a smaller quant.
+                </Text>
+              ) : null}
+
+              {progress[model.id] ? (
+                <View style={styles.progressWrap}>
+                  <View
+                    style={[styles.progressTrack, { backgroundColor: theme.border }]}
+                  >
+                    <View
+                      style={[
+                        styles.progressFill,
+                        {
+                          backgroundColor: theme.accent,
+                          width: `${Math.round(
+                            (progress[model.id].fraction ?? 0) * 100,
+                          )}%`,
+                        },
+                      ]}
+                    />
+                  </View>
+                  <Text style={[styles.progressText, { color: theme.inkFaint }]}>
+                    {Math.round((progress[model.id].fraction ?? 0) * 100)}%
+                  </Text>
+                </View>
+              ) : null}
+
+              <View style={styles.actions}>
+                {progress[model.id] ? (
+                  <ActivityIndicator color={theme.accent} />
+                ) : isDownloaded ? (
+                  <Pressable
+                    onPress={async () => {
+                      await selectModel(model);
+                      await ensureModelLoaded(model);
+                    }}
+                    style={[styles.button, { backgroundColor: theme.accent }]}
+                  >
+                    <Text style={[styles.buttonText, { color: theme.onAccent }]}>
+                      {selectedModel?.id === model.id ? 'Loaded' : 'Load'}
+                    </Text>
+                  </Pressable>
+                ) : (
+                  <Pressable
+                    onPress={() => handleDownload(model)}
+                    style={[
+                      styles.button,
+                      { borderColor: theme.accentBorder, backgroundColor: 'transparent' },
+                    ]}
+                  >
+                    <Text style={[styles.buttonText, { color: theme.accent }]}>
+                      Download
+                    </Text>
+                  </Pressable>
+                )}
+
+                {isDownloaded && model.id.startsWith('local:') ? (
+                  <Pressable onPress={() => handleDelete(model)} hitSlop={8}>
+                    <Text style={[styles.deleteText, { color: theme.danger }]}>
+                      Delete
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
+            </View>
           );
         })}
 
-        <Pressable style={styles.importButton} onPress={handleImport}>
-          <Text style={styles.importText}>Import a .gguf from this device</Text>
+        <Pressable
+          style={[styles.importButton, { borderColor: theme.border }]}
+          onPress={handleImport}
+          disabled={busy}
+        >
+          {busy ? (
+            <ActivityIndicator color={theme.accent} />
+          ) : (
+            <Text style={[styles.importText, { color: theme.inkSoft }]}>
+              Import a .gguf from this device
+            </Text>
+          )}
         </Pressable>
 
-        <Text style={styles.footnote}>
-          Tip: never bundle a GGUF inside the APK — download it on first run
-          instead. Stores reject oversized binaries, and it keeps your APK small.
+        <Text style={[styles.footnote, { color: theme.inkFaint }]}>
+          Imported files are read directly: the app parses the GGUF header to
+          show the real name, family and quantisation. Sizes for the built-in
+          models come live from the HuggingFace Hub. Never bundle a GGUF in
+          the APK — download it on first run instead.
         </Text>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+function formatBytes(bytes?: number): string {
+  if (!bytes || bytes <= 0) return '—';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(value >= 100 || unit === 0 ? 0 : 1)} ${units[unit]}`;
+}
+
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: colors.bg },
+  safe: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
 
-  title: {
-    color: colors.text,
-    fontSize: 22,
-    fontWeight: '800',
-    marginBottom: spacing.md,
-  },
+  title: { marginBottom: spacing.md },
 
   deviceCard: {
-    backgroundColor: colors.bgElevated,
     borderRadius: radius.md,
     borderWidth: 1,
-    borderColor: colors.borderSoft,
     padding: spacing.md,
     marginBottom: spacing.md,
   },
   deviceTitle: {
-    color: colors.textDim,
-    fontSize: 11,
+    fontSize: 10.5,
     letterSpacing: 1,
-    textTransform: 'uppercase',
-    fontWeight: '700',
+    fontWeight: '800',
     marginBottom: 4,
   },
-  deviceLine: { color: colors.text, fontSize: 13, lineHeight: 20 },
+  deviceLine: { lineHeight: 19 },
 
-  toggleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
+  discoverButton: {
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    alignItems: 'center',
+    marginBottom: spacing.md,
+  },
+  discoverText: { fontSize: 14, fontWeight: '700' },
+
+  toggleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.lg },
   checkbox: {
     width: 18,
     height: 18,
     borderRadius: 4,
     borderWidth: 1.5,
-    borderColor: colors.border,
+    borderColor: '#8E8C86',
     marginRight: spacing.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  checkboxOn: { backgroundColor: colors.accent, borderColor: colors.accent },
-  toggleText: { color: colors.text, fontSize: 13, flex: 1 },
+  checkmark: { color: '#fff', fontSize: 11, fontWeight: '900' },
+  toggleText: { flex: 1 },
 
-  note: {
-    color: colors.textFaint,
-    fontSize: 12,
-    lineHeight: 17,
-    marginBottom: spacing.lg,
+  card: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    padding: spacing.md,
+    marginBottom: spacing.md,
   },
+  cardHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
+  cardName: { marginRight: spacing.sm, flexShrink: 1 },
+  badge: { borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2, marginRight: 4 },
+  badgeText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  cardMeta: { fontSize: 12, marginTop: 4 },
+  cardNotes: { fontSize: 12, lineHeight: 17, marginTop: 6 },
+
+  statsRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
+  stat: { fontSize: 11, marginRight: spacing.md, fontVariant: ['tabular-nums'] },
+
+  warn: { fontSize: 11, marginTop: spacing.sm, lineHeight: 16 },
+
+  progressWrap: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm },
+  progressTrack: { flex: 1, height: 5, borderRadius: 3, overflow: 'hidden' },
+  progressFill: { height: '100%' },
+  progressText: { fontSize: 11, marginLeft: spacing.sm },
+
+  actions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: spacing.md,
+    gap: spacing.md,
+  },
+  button: {
+    borderRadius: radius.sm,
+    borderWidth: 1,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+  },
+  buttonText: { fontWeight: '700', fontSize: 13 },
+  deleteText: { fontSize: 12, fontWeight: '600' },
 
   importButton: {
     borderWidth: 1,
-    borderColor: colors.accent,
     borderRadius: radius.md,
     paddingVertical: spacing.md,
     alignItems: 'center',
     marginTop: spacing.sm,
   },
-  importText: { color: colors.accent, fontWeight: '700', fontSize: 14 },
+  importText: { fontSize: 14, fontWeight: '600' },
 
-  footnote: {
-    color: colors.textFaint,
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: spacing.lg,
-  },
+  footnote: { fontSize: 11, lineHeight: 16, marginTop: spacing.lg },
 });
