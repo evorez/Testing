@@ -63,8 +63,15 @@ npm install
    `patches/llama.rn+0.13.1.patch`. That patch fixes a real use-after-free in
    llama.rn's context manager plus a Qualcomm SoC-detection regex. Without it
    the app can crash when you release/swap models.
-3. Autolinking wires up `llama.rn`, `react-native-fs`,
+3. Autolinking wires up `llama.rn`, `@dr.pogodin/react-native-fs`,
    `@react-native-documents/picker` and `@react-native-async-storage`.
+
+   The filesystem library is the maintained fork of `react-native-fs`: the
+   original is unmaintained and its Android build does not work with the
+   AGP 9 toolchain (it pulls AGP 1.5.0 into its own buildscript and has no
+   `namespace`, which AGP 8 requires). It is pinned to 2.40.4 because 2.41.0
+   added `ArrayBuffer` to its TurboModule spec, which React Native 0.87's
+   codegen rejects for Java/Kotlin TurboModules.
 
 ---
 

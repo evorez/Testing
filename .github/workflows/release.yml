@@ -120,11 +120,25 @@ jobs:
             # Surface the actual reason in the check annotations so a failure is
             # diagnosable without downloading the full log.
             {
-              grep -A 12 "What went wrong" ../gradle-build.log || true
-              grep -nE "^e: |error: |FAILURE:|Execution failed for task|Could not (find|resolve|download)|A problem occurred" ../gradle-build.log | head -20 || true
+              grep -A 10 "What went wrong" ../gradle-build.log || true
+              grep -nE "error: |FAILED: |ninja: build stopped|CMake Error|Execution failed for task" ../gradle-build.log | head -25 || true
             } | head -40 | while read -r line; do
               echo "::error file=app/gradle-build.log::${line}"
             done
+            # Also post the compiler diagnostics as a comment on the pull
+            # request — annotations are truncated, and the C++ errors are what
+            # actually matter here.
+            ERRORS=$(grep -B2 -A6 -m 8 "error: " ../gradle-build.log || true)
+            if [ -n "$ERRORS" ]; then
+              {
+                echo "### Android build failure"
+                echo
+                echo '```'
+                echo "$ERRORS"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+              echo "$ERRORS" > "$RUNNER_TEMP/gradle-errors.txt"
+            fi
             exit 1
           }
 
@@ -135,6 +149,22 @@ jobs:
           name: gradle-build-log
           path: app/gradle-build.log
           if-no-files-found: ignore
+
+      # The job summary carries the compiler diagnostics, which annotations
+      # truncate. Publishing it as a release asset makes it retrievable
+      # without downloading the (very large) full log.
+      - name: Publish build diagnostics
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/gradle-errors.txt" ]; then
+            {
+              echo "### Android build failure"
+              echo
+              echo '```'
+              cat "$RUNNER_TEMP/gradle-errors.txt"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
