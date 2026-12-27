@@ -283,7 +283,7 @@ jobs:
           body: |
             ## Evorez Ai release APK
 
-            Install with `adb install -r "Evorez Ai.apk"`, or copy it to the
+            Install with `adb install -r "Evorez.Ai.apk"`, or copy it to the
             phone and open it (enable "install from unknown sources").
 
             This is signed with the **debug** keystore so it is installable
@@ -293,9 +293,9 @@ jobs:
             Models are downloaded from HuggingFace on first run; none are
             bundled in the APK.
 
-            GitHub stores spaces in asset names as dots, so the file appears
-            here as `Evorez.Ai.apk`. The APK itself is named `Evorez Ai.apk`,
-            and the app on the home screen is called **Evorez Ai**.
+            GitHub stores spaces in asset names as dots, so the download is
+            called `Evorez.Ai.apk`. The app on the home screen is called
+            **Evorez Ai**.
 
       # Check the APK that is about to be published: the native libraries it
       # carries and the patch that was supposed to end up in it. The report
