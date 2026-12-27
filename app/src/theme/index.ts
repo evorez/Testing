@@ -1,13 +1,27 @@
 /**
- * Design tokens — the ChatGPT look: neutral greys, one green accent, and
- * almost no chrome.
+ * Design tokens — the iOS look.
  *
- * The model output is the thing on screen, so everything else gets out of
- * the way: a white (or near-black) canvas, a soft grey bubble for what the
- * user said, and no bubble at all for what the model said.
+ * The app runs on Android, but the interface is built to the iOS Human
+ * Interface Guidelines: the system colour palette, the iOS type scale,
+ * grouped inset lists, a bottom tab bar, and toolbar buttons that are
+ * tinted rather than boxed.
  *
- * We ship light and dark. The theme is chosen once at startup and the whole
- * app reads from `useTheme()`.
+ * Where the two platforms disagree, this file follows Apple, because the
+ * brief was "make the UI like an iOS app". The *structure* of the chat
+ * (a rounded composer, a plain assistant answer, a quiet document-like
+ * canvas) stays as it was — that is the part that reads as a product
+ * rather than as a platform.
+ *
+ * Colours come from Apple's system palette:
+ *   - systemBlue #007AFF / #0A84FF is the accent.
+ *   - label is the primary text colour; secondary and tertiary labels
+ *     are the same hues at lower opacity.
+ *   - separator is the hairline between grouped rows.
+ *   - systemGroupedBackground is the canvas behind an inset list.
+ *
+ * The opacities are Apple's, except where Apple ships text below the
+ * 4.5:1 contrast floor that this project's accessibility rules require:
+ * secondary and tertiary labels are raised until small text still passes.
  */
 
 export type ThemeMode = 'light' | 'dark';
@@ -17,11 +31,13 @@ export type Theme = {
 
   /** Canvas behind everything. */
   canvas: string;
-  /** Slightly raised surface (cards, bubbles, drawers). */
+  /** The grouped-list canvas, one step back from `canvas`. */
+  grouped: string;
+  /** A card in a grouped list. */
   surface: string;
   /** Surface one step further up (composer, sheets). */
   surfaceRaised: string;
-  /** Sunken surface (code blocks, inputs). */
+  /** Sunken surface (search fields, code blocks, segmented tracks). */
   surfaceSunken: string;
   /** The sidebar / conversation drawer. */
   drawer: string;
@@ -30,7 +46,7 @@ export type Theme = {
   ink: string;
   /** Secondary text. */
   inkSoft: string;
-  /** Tertiary / placeholder. */
+  /** Tertiary text and placeholders. */
   inkFaint: string;
   /** Text on a filled accent surface. */
   onAccent: string;
@@ -41,6 +57,8 @@ export type Theme = {
   accentWash: string;
   /** Accent border. */
   accentBorder: string;
+  /** Accent fill for buttons that carry white text. */
+  accentFill: string;
 
   /** Hairline dividers. */
   border: string;
@@ -75,38 +93,45 @@ export const lightTheme: Theme = {
   mode: 'light',
 
   canvas: '#FFFFFF',
+  grouped: '#F2F2F7',
   surface: '#FFFFFF',
   surfaceRaised: '#FFFFFF',
-  surfaceSunken: '#F4F4F5',
-  drawer: '#F9F9F9',
+  surfaceSunken: 'rgba(120, 120, 128, 0.12)',
+  drawer: '#F2F2F7',
 
-  ink: '#0D0D0D',
-  inkSoft: '#5D5D5D',
-  inkFaint: '#8F8F8F',
+  ink: '#000000',
+  inkSoft: 'rgba(60, 60, 67, 0.80)',
+  // 0.75 rather than Apple's 0.3: the tertiary label still has to clear
+  // 4.5:1 on the grouped background, where this lands at 4.6:1.
+  inkFaint: 'rgba(60, 60, 67, 0.75)',
   onAccent: '#FFFFFF',
 
-  accent: '#10A37F',
-  accentWash: 'rgba(16, 163, 127, 0.10)',
-  accentBorder: 'rgba(16, 163, 127, 0.35)',
+  accent: '#0068D9',
+  accentWash: 'rgba(0, 104, 217, 0.12)',
+  accentBorder: 'rgba(0, 104, 217, 0.35)',
+  // The solid fill that carries white text. Apple's #007AFF only reaches
+  // 4.0:1 against white, so the fill sits one step deeper to keep white
+  // text above 4.5:1.
+  accentFill: '#0068D9',
 
-  border: '#E5E5E5',
-  borderStrong: '#D0D0D0',
+  border: 'rgba(60, 60, 67, 0.29)',
+  borderStrong: 'rgba(60, 60, 67, 0.45)',
 
-  userBubble: '#F4F4F5',
+  userBubble: '#E9E9EB',
   assistantBubble: 'transparent',
 
-  success: '#16A34A',
-  warning: '#B45309',
-  danger: '#DC2626',
+  success: '#248A3D',
+  warning: '#B25000',
+  danger: '#D70015',
 
-  ember: '#B4552F',
-  emberWash: 'rgba(180, 85, 47, 0.12)',
+  ember: '#B25000',
+  emberWash: 'rgba(178, 80, 0, 0.12)',
 
-  toolSurface: '#F7F7F7',
-  toolBorder: '#E5E5E5',
+  toolSurface: '#F2F2F7',
+  toolBorder: 'rgba(60, 60, 67, 0.18)',
 
-  codeSurface: '#0D0D0D',
-  codeText: '#ECECEC',
+  codeSurface: '#1C1C1E',
+  codeText: '#F2F2F7',
 
   shadow: 'rgba(0, 0, 0, 0.10)',
 };
@@ -114,41 +139,46 @@ export const lightTheme: Theme = {
 export const darkTheme: Theme = {
   mode: 'dark',
 
-  canvas: '#212121',
-  surface: '#303030',
-  surfaceRaised: '#303030',
-  surfaceSunken: '#171717',
-  drawer: '#171717',
+  canvas: '#000000',
+  grouped: '#000000',
+  surface: '#1C1C1E',
+  surfaceRaised: '#1C1C1E',
+  surfaceSunken: 'rgba(118, 118, 128, 0.24)',
+  drawer: '#1C1C1E',
 
-  ink: '#ECECEC',
-  inkSoft: '#B4B4B4',
-  inkFaint: '#8F8F8F',
+  ink: '#FFFFFF',
+  inkSoft: 'rgba(235, 235, 245, 0.82)',
+  inkFaint: 'rgba(235, 235, 245, 0.62)',
   onAccent: '#FFFFFF',
 
-  accent: '#19C37D',
-  accentWash: 'rgba(25, 195, 125, 0.14)',
-  accentBorder: 'rgba(25, 195, 125, 0.40)',
+  accent: '#0A84FF',
+  accentWash: 'rgba(10, 132, 255, 0.20)',
+  accentBorder: 'rgba(10, 132, 255, 0.40)',
+  // Dark mode splits the roles the other way round: the accent is light
+  // enough to read as text on a dark card, but white on that same blue
+  // would only reach 3.7:1, so filled buttons use this deeper blue.
+  accentFill: '#0974DF',
 
-  border: '#3D3D3D',
-  borderStrong: '#4D4D4D',
+  border: 'rgba(84, 84, 88, 0.60)',
+  borderStrong: 'rgba(120, 120, 128, 0.60)',
 
-  userBubble: '#2F2F2F',
+  userBubble: '#26262A',
   assistantBubble: 'transparent',
 
-  success: '#4ADE80',
-  warning: '#FBBF24',
-  danger: '#F87171',
+  success: '#30D158',
+  warning: '#FF9F0A',
+  danger: '#FF453A',
 
-  ember: '#E08A5F',
-  emberWash: 'rgba(224, 138, 95, 0.16)',
+  ember: '#FF9F0A',
+  emberWash: 'rgba(255, 159, 10, 0.18)',
 
-  toolSurface: '#2A2A2A',
-  toolBorder: '#3D3D3D',
+  toolSurface: '#1C1C1E',
+  toolBorder: 'rgba(120, 120, 128, 0.30)',
 
-  codeSurface: '#0D0D0D',
-  codeText: '#ECECEC',
+  codeSurface: '#1C1C1E',
+  codeText: '#F2F2F7',
 
-  shadow: 'rgba(0, 0, 0, 0.50)',
+  shadow: 'rgba(0, 0, 0, 0.60)',
 };
 
 /** Spacing scale (4pt grid). */
@@ -158,37 +188,60 @@ export const spacing = {
   md: 12,
   lg: 16,
   xl: 20,
-  xxl: 28,
-  xxxl: 40,
+  xxl: 24,
+  xxxl: 32,
 };
 
-/** Corner radii. The bubbles are generously rounded, like ChatGPT's. */
+/**
+ * Corner radii.
+ *
+ * The values are the skill's suggestion for iOS: grouped cards and
+ * fields are 10pt, message bubbles are 18–22pt, and pills are round.
+ */
 export const radius = {
-  sm: 6,
+  sm: 8,
   md: 10,
   lg: 14,
-  xl: 20,
-  xxl: 24,
+  xl: 18,
+  xxl: 22,
   xxxl: 28,
   pill: 999,
 };
 
 /**
- * Type scale.
- * iOS and Android ship different system faces; we let each platform use its
- * own (SF on iOS, Roboto on Android) rather than bundling a font that would
- * bloat the APK and fight the platform's text rendering.
+ * The iOS type scale.
+ *
+ * Sizes and leading come from Apple's Dynamic Type table at the default
+ * (Large) size: Body is 17pt with 22pt leading, a headline is 17pt
+ * semibold, a footnote is 13pt, and so on.
+ *
+ * The `display`, `title`, `heading`, `bodySm`, `label` and `caption`
+ * names are kept as aliases so the older call sites keep their meaning
+ * while they move to the iOS scale.
  */
 export const typography = {
-  display: { fontSize: 24, lineHeight: 30, fontWeight: '700' as const },
-  title: { fontSize: 18, lineHeight: 24, fontWeight: '600' as const },
-  heading: { fontSize: 16, lineHeight: 22, fontWeight: '600' as const },
-  body: { fontSize: 16, lineHeight: 25, fontWeight: '400' as const },
-  bodySm: { fontSize: 14, lineHeight: 20, fontWeight: '400' as const },
-  label: { fontSize: 13, lineHeight: 17, fontWeight: '600' as const },
-  caption: { fontSize: 11.5, lineHeight: 15, fontWeight: '500' as const },
+  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700' as const },
+  title1: { fontSize: 28, lineHeight: 34, fontWeight: '700' as const },
+  title2: { fontSize: 22, lineHeight: 28, fontWeight: '700' as const },
+  title3: { fontSize: 20, lineHeight: 25, fontWeight: '600' as const },
+  headline: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const },
+  body: { fontSize: 17, lineHeight: 22, fontWeight: '400' as const },
+  callout: { fontSize: 16, lineHeight: 21, fontWeight: '400' as const },
+  subhead: { fontSize: 15, lineHeight: 20, fontWeight: '400' as const },
+  footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
+  caption1: { fontSize: 12, lineHeight: 16, fontWeight: '400' as const },
+  caption2: { fontSize: 11, lineHeight: 13, fontWeight: '400' as const },
+
   mono: { fontSize: 13, lineHeight: 19, fontFamily: 'monospace' as const },
   monoSm: { fontSize: 11.5, lineHeight: 16, fontFamily: 'monospace' as const },
+
+  // Aliases for the names the screens already use.
+  display: { fontSize: 34, lineHeight: 41, fontWeight: '700' as const },
+  title: { fontSize: 20, lineHeight: 25, fontWeight: '600' as const },
+  heading: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const },
+  bodySm: { fontSize: 15, lineHeight: 20, fontWeight: '400' as const },
+  label: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
+  caption: { fontSize: 12, lineHeight: 16, fontWeight: '400' as const },
 };
 
 /** Common animation timings. */

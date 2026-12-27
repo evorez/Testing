@@ -5,61 +5,26 @@
  * phone user actually cares about, because the first question with a local
  * model is "will this even fit on my phone".
  */
-
 import React from 'react';
-import ReactTestRenderer, { type ReactTestInstance } from 'react-test-renderer';
 import { ModelsScreen } from '../src/screens/ModelsScreen';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { AppProvider } from '../src/store/AppContext';
+import {
+  collectText,
+  findPressableByText,
+  isSelected,
+  press,
+  render,
+} from '../test-utils/render';
 
-function collectText(node: any): string[] {
-  if (node == null) return [];
-  if (typeof node === 'string') return [node];
-  if (typeof node === 'number') return [String(node)];
-  if (Array.isArray(node)) return node.flatMap(collectText);
-  return collectText(node.children);
-}
-
-/** Every pressable whose rendered text matches. */
-function findPressableByText(
-  node: ReactTestInstance | null,
-  text: string,
-): ReactTestInstance | null {
-  if (!node) return null;
-  const children = node.children ?? [];
-  if (node.props?.onPress) {
-    // Only a pressable whose *entire* text is the label — otherwise a
-    // bigger wrapper would match first.
-    const own = collectText(node);
-    if (own.length === 1 && own[0] === text) return node;
-  }
-  for (const child of children) {
-    if (typeof child !== 'string' && typeof child !== 'number') {
-      const found = findPressableByText(child as ReactTestInstance, text);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-async function renderModels() {
-  let tree: ReactTestRenderer.ReactTestRenderer | undefined;
-
-  await ReactTestRenderer.act(async () => {
-    tree = ReactTestRenderer.create(
-      <AppProvider>
-        <ThemeProvider>
-          <ModelsScreen />
-        </ThemeProvider>
-      </AppProvider>,
-    );
-  });
-
-  await ReactTestRenderer.act(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 50));
-  });
-
-  return tree!;
+function screen() {
+  return (
+    <AppProvider>
+      <ThemeProvider>
+        <ModelsScreen />
+      </ThemeProvider>
+    </AppProvider>
+  );
 }
 
 describe('the Models tab', () => {
@@ -70,51 +35,49 @@ describe('the Models tab', () => {
     // another. This pins the guard in place.
     expect(jest.isMockFunction(global.fetch)).toBe(true);
 
-    const before = (global.fetch as jest.Mock).mock.calls.length;
-    await renderModels();
-    const after = (global.fetch as jest.Mock).mock.calls.length;
+    const { json } = await render(screen());
 
-    // It may ask — it just must not ask the real Hub.
-    expect(after).toBeGreaterThanOrEqual(before);
+    expect(collectText(json).length).toBeGreaterThan(0);
   });
 
   it('offers the RAM orders the user asked for', async () => {
-    const tree = await renderModels();
-    const texts = collectText(tree.toJSON());
+    const { json } = await render(screen());
+    const texts = collectText(json);
 
     expect(texts).toContain('Low RAM first');
     expect(texts).toContain('High RAM first');
   });
 
   it('also offers name and downloaded-first orders', async () => {
-    const tree = await renderModels();
-    const texts = collectText(tree.toJSON());
+    const { json } = await render(screen());
+    const texts = collectText(json);
 
     expect(texts).toContain('Name A–Z');
     expect(texts).toContain('Downloaded first');
   });
 
   it('marks the current order as selected', async () => {
-    const tree = await renderModels();
-    const button = findPressableByText(tree.root, 'High RAM first');
+    const { json } = await render(screen());
 
-    expect(button).not.toBeNull();
-    expect(button!.props.accessibilityState).toEqual({ selected: false });
+    const lowRam = findPressableByText(json, 'Low RAM first');
+    expect(lowRam).not.toBeNull();
+    expect(isSelected(lowRam)).toBe(true);
+
+    // The other orders are not selected.
+    expect(isSelected(findPressableByText(json, 'High RAM first'))).toBe(false);
   });
 
   it('switches the order when a different chip is pressed', async () => {
-    const tree = await renderModels();
+    const { tree, json } = await render(screen());
 
-    const highRam = findPressableByText(tree.root, 'High RAM first')!;
+    const highRam = findPressableByText(json, 'High RAM first');
+    expect(highRam).not.toBeNull();
 
-    await ReactTestRenderer.act(async () => {
-      highRam.props.onPress();
-    });
+    await press(highRam);
 
-    const after = findPressableByText(tree.root, 'High RAM first')!;
-    expect(after.props.accessibilityState).toEqual({ selected: true });
-
-    const lowRam = findPressableByText(tree.root, 'Low RAM first')!;
-    expect(lowRam.props.accessibilityState).toEqual({ selected: false });
+    // The committed JSON of the *same* tree is re-read after the press.
+    const after = tree.toJSON();
+    expect(isSelected(findPressableByText(after, 'High RAM first'))).toBe(true);
+    expect(isSelected(findPressableByText(after, 'Low RAM first'))).toBe(false);
   });
 });

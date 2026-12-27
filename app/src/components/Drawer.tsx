@@ -66,7 +66,7 @@ export function Drawer({
       ]}
     >
       <View style={styles.headerRow}>
-        <Text style={[styles.brand, { color: theme.ink }, typography.title]}>
+        <Text style={[styles.brand, { color: theme.ink }, typography.largeTitle]}>
           Evorez Ai
         </Text>
         {!wide ? (
@@ -77,24 +77,26 @@ export function Drawer({
             accessibilityRole="button"
             accessibilityLabel="Close menu"
           >
-            <Icon name="close" size={18} color={theme.inkFaint} />
+            <Icon name="close" size={20} color={theme.accent} />
           </Pressable>
         ) : null}
       </View>
 
       <Pressable
         onPress={onNewChat}
-        style={styles.newChat}
+        style={[styles.newChat, { backgroundColor: theme.accentFill }]}
         accessibilityRole="button"
         accessibilityLabel="New chat"
         hitSlop={TOUCH_SLOP}
       >
-        <Icon name="plus" size={16} color={theme.ink} />
-        <Text style={[styles.newChatText, { color: theme.ink }]}>New chat</Text>
+        <Icon name="plus" size={17} color={theme.onAccent} />
+        <Text style={[styles.newChatText, { color: theme.onAccent }]}>
+          New chat
+        </Text>
       </Pressable>
 
       <Text style={[styles.sectionLabel, { color: theme.inkFaint }]}>
-        CONVERSATIONS
+        Conversations
       </Text>
 
       <ScrollView
@@ -113,9 +115,12 @@ export function Drawer({
               <Pressable
                 key={conversation.id}
                 onPress={() => onSelect(conversation.id)}
+                accessibilityRole="button"
+                accessibilityLabel={conversation.title}
+                accessibilityState={{ selected: active }}
                 style={[
                   styles.item,
-                  active && { backgroundColor: theme.surfaceSunken },
+                  active && { backgroundColor: theme.accentWash },
                 ]}
                 hitSlop={TOUCH_SLOP}
               >
@@ -179,25 +184,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm,
     marginBottom: spacing.lg,
   },
-  brand: {},
+  brand: { marginBottom: spacing.xs },
   closeButton: { padding: spacing.xs },
 
   newChat: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing.sm,
     borderRadius: radius.md,
-    paddingVertical: spacing.sm + 2,
-    paddingHorizontal: spacing.sm,
-    marginBottom: spacing.lg,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.xl,
+    minHeight: 44,
   },
-  newChatText: { fontSize: 14, fontWeight: '500' },
+  newChatText: { fontSize: 16, fontWeight: '600' },
 
   sectionLabel: {
-    fontSize: 10.5,
-    letterSpacing: 1,
-    fontWeight: '700',
-    paddingHorizontal: spacing.sm,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+    paddingHorizontal: spacing.xs,
     marginBottom: spacing.sm,
   },
 
@@ -209,11 +217,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    borderRadius: radius.md,
+    borderRadius: radius.sm,
     paddingVertical: spacing.sm + 1,
     paddingHorizontal: spacing.sm,
     marginBottom: 2,
     minHeight: 44,
   },
-  itemText: { flex: 1 },
+  itemText: { flex: 1, fontSize: 15, lineHeight: 20 },
 });

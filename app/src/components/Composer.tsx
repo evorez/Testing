@@ -12,18 +12,21 @@ import { Icon } from './Icon';
 
 /**
  * The buttons in the composer are drawn small — a 32dp circle inside a
- * 52dp field is the ChatGPT proportion — but the *target* has to be 48dp
- * on Android. hitSlop grows the target without changing how it looks.
+ * field is the proportion — but the *target* has to be 48dp on Android.
+ * hitSlop grows the target without changing how it looks.
  */
 const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
 /**
  * The composer.
  *
- * A single rounded field with the send button inside it on the right, the way
- * ChatGPT does it: nothing above the field except the model name, and a
- * small disclaimer below it. The model name is a button — switching models
- * takes one tap.
+ * A single rounded field with the send button inside it on the right, the
+ * way ChatGPT does it: nothing above the field except the model name, and
+ * a small disclaimer below it. The model name is a button — switching
+ * models takes one tap.
+ *
+ * On iOS the send control is a filled circle in the accent colour, and
+ * the field it sits in is a sunken surface with no border of its own.
  */
 export function Composer({
   value,
@@ -64,8 +67,8 @@ export function Composer({
             accessibilityLabel="New chat"
             hitSlop={TOUCH_SLOP}
           >
-            <Icon name="pencil" size={16} color={theme.inkSoft} />
-            <Text style={[styles.metaText, { color: theme.inkSoft }]}>
+            <Icon name="pencil" size={16} color={theme.accent} />
+            <Text style={[styles.metaText, { color: theme.accent }]}>
               New chat
             </Text>
           </Pressable>
@@ -80,12 +83,12 @@ export function Composer({
             hitSlop={TOUCH_SLOP}
           >
             <Text
-              style={[styles.metaText, { color: theme.inkSoft }]}
+              style={[styles.metaText, { color: theme.accent }]}
               numberOfLines={1}
             >
               {modelLabel ?? 'Choose a model'}
             </Text>
-            <Icon name="chevronDown" size={14} color={theme.inkFaint} />
+            <Icon name="chevronDown" size={13} color={theme.accent} />
           </Pressable>
         ) : null}
       </View>
@@ -94,7 +97,7 @@ export function Composer({
         style={[
           styles.field,
           {
-            backgroundColor: theme.surfaceRaised,
+            backgroundColor: theme.surfaceSunken,
             borderColor: theme.border,
           },
         ]}
@@ -128,7 +131,7 @@ export function Composer({
             style={[
               styles.sendButton,
               {
-                backgroundColor: canSend ? theme.ink : theme.surfaceSunken,
+                backgroundColor: canSend ? theme.accentFill : theme.surface,
               },
             ]}
             accessibilityRole="button"
@@ -138,7 +141,7 @@ export function Composer({
             <Icon
               name="send"
               size={16}
-              color={canSend ? theme.canvas : theme.inkFaint}
+              color={canSend ? theme.onAccent : theme.inkFaint}
             />
           </Pressable>
         )}
@@ -173,17 +176,17 @@ const styles = StyleSheet.create({
     // 44dp so the row is easy to hit even on a small phone.
     minHeight: 44,
   },
-  metaText: { fontSize: 13, fontWeight: '500' },
+  metaText: { ...typography.callout, fontWeight: '500' },
 
   field: {
     flexDirection: 'row',
     alignItems: 'flex-end',
     borderRadius: radius.xxl,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     paddingLeft: spacing.lg,
     paddingRight: spacing.xs,
     paddingVertical: spacing.sm,
-    minHeight: 52,
+    minHeight: 44,
   },
   input: {
     flex: 1,
@@ -202,7 +205,8 @@ const styles = StyleSheet.create({
   },
 
   disclaimer: {
-    fontSize: 11,
+    fontSize: 12,
+    lineHeight: 16,
     textAlign: 'center',
     marginTop: spacing.sm,
   },

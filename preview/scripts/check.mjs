@@ -84,7 +84,7 @@ const click = text => {
 
 for (const [label, expect] of [
   ['Model sheet', 'Your models'],
-  ['Drawer', 'CONVERSATIONS'],
+  ['Drawer', 'Conversations'],
   ['Models tab', 'Low RAM first'],
   ['Drive assets', 'Drive assets'],
 ]) {

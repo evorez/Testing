@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { spacing } from '../theme';
+import { spacing, typography } from '../theme';
 import { Icon } from './Icon';
 
 /**
@@ -12,15 +12,17 @@ export const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 /**
  * The top bar of the chat screen.
  *
- * Three controls, and all three of them have to do something — this is the
- * bar that used to be three dead ends:
+ * Three controls, and all three of them have to do something — this is
+ * the bar that used to be three dead ends:
  *
  *   ☰        opens the conversation drawer
  *   <model>  opens the model sheet
  *   🔍       opens the HuggingFace browser
  *
- * The model name sits in the middle the way ChatGPT puts it, and it is a
- * button, not a label.
+ * On iOS the leading and trailing controls are tinted toolbar buttons
+ * with no chrome of their own, and the title in the middle is the
+ * *compact* title — 17pt semibold, centred, sitting on a hairline under
+ * the bar. The 44pt bar height and 44pt buttons are Apple's standards.
  */
 export function ChatHeader({
   title,
@@ -52,9 +54,11 @@ export function ChatHeader({
           accessibilityRole="button"
           accessibilityLabel="Open menu"
         >
-          <Icon name="menu" size={20} color={theme.ink} />
+          <Icon name="menu" size={22} color={theme.accent} />
         </Pressable>
-      ) : null}
+      ) : (
+        <View style={styles.menuButton} />
+      )}
 
       <Pressable
         onPress={onPressTitle}
@@ -66,7 +70,7 @@ export function ChatHeader({
         <Text style={[styles.headerTitle, { color: theme.ink }]} numberOfLines={1}>
           {title}
         </Text>
-        <Icon name="chevronDown" size={14} color={theme.inkFaint} />
+        <Icon name="chevronDown" size={13} color={theme.inkFaint} />
       </Pressable>
 
       {onSearch ? (
@@ -77,7 +81,7 @@ export function ChatHeader({
           accessibilityRole="button"
           accessibilityLabel="Search models"
         >
-          <Icon name="search" size={19} color={theme.ink} />
+          <Icon name="search" size={21} color={theme.accent} />
         </Pressable>
       ) : (
         <View style={styles.menuButton} />
@@ -91,7 +95,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.sm,
+    // A 44pt bar, matching Apple's navigation bar.
+    height: 44,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerCenter: {
@@ -101,15 +106,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.xs,
     paddingHorizontal: spacing.xs,
-    minHeight: 44,
   },
-  headerTitle: { fontSize: 15, fontWeight: '600', maxWidth: '80%' },
+  headerTitle: { ...typography.headline, maxWidth: '80%' },
   menuButton: {
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
     // 44dp so the icon is an easy target on a phone.
-    minWidth: 44,
-    minHeight: 44,
+    width: 44,
+    height: 44,
     alignItems: 'center',
     justifyContent: 'center',
   },

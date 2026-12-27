@@ -72,11 +72,16 @@ export function ModelPickerSheet({
           </View>
 
           <View style={styles.headerRow}>
-            <Text style={[styles.title, { color: theme.ink }, typography.title]}>
+            <Text style={[styles.title, { color: theme.ink }, typography.headline]}>
               Your models
             </Text>
-            <Pressable onPress={onClose} hitSlop={12}>
-              <Text style={[styles.close, { color: theme.inkSoft }]}>Done</Text>
+            <Pressable
+              onPress={onClose}
+              hitSlop={12}
+              accessibilityRole="button"
+              accessibilityLabel="Done"
+            >
+              <Text style={[styles.close, { color: theme.accent }]}>Done</Text>
             </Pressable>
           </View>
 
@@ -96,14 +101,22 @@ export function ModelPickerSheet({
                 </Text>
               </View>
             ) : (
-              available.map(model => (
-                <ModelRow
-                  key={model.id}
-                  model={model}
-                  active={model.id === activeId}
-                  onPress={() => onSelect(model)}
-                />
-              ))
+              <View
+                style={[
+                  styles.rowCard,
+                  { backgroundColor: theme.surface, borderColor: theme.border },
+                ]}
+              >
+                {available.map((model, index) => (
+                  <ModelRow
+                    key={model.id}
+                    model={model}
+                    active={model.id === activeId}
+                    onPress={() => onSelect(model)}
+                    last={index === available.length - 1}
+                  />
+                ))}
+              </View>
             )}
 
             {onBrowse ? (
@@ -148,10 +161,13 @@ function ModelRow({
   model,
   active,
   onPress,
+  last,
 }: {
   model: ModelEntry;
   active: boolean;
   onPress: () => void;
+  /** The last row of the group has no separator under it. */
+  last?: boolean;
 }) {
   const theme = useTheme();
 
@@ -159,27 +175,23 @@ function ModelRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
+      accessibilityLabel={model.name}
       accessibilityState={{ selected: active }}
       style={[
         styles.row,
         {
           backgroundColor: active ? theme.accentWash : theme.surface,
-          borderColor: active ? theme.accentBorder : theme.border,
         },
+        !last && styles.rowSeparator,
       ]}
     >
       <View style={styles.rowText}>
-        <View style={styles.rowTitleLine}>
-          <Text
-            style={[styles.rowTitle, { color: theme.ink }, typography.body]}
-            numberOfLines={1}
-          >
-            {model.name}
-          </Text>
-          {active ? (
-            <Icon name="check" size={14} color={theme.accent} />
-          ) : null}
-        </View>
+        <Text
+          style={[styles.rowTitle, { color: theme.ink }, typography.body]}
+          numberOfLines={1}
+        >
+          {model.name}
+        </Text>
         <Text style={[styles.rowMeta, { color: theme.inkFaint }]} numberOfLines={1}>
           {model.params ? `${model.params} · ` : ''}
           {model.quant ? `${model.quant} · ` : ''}
@@ -191,6 +203,7 @@ function ModelRow({
           <Text style={[styles.emberText, { color: theme.ember }]}>FREE</Text>
         </View>
       ) : null}
+      {active ? <Icon name="check" size={16} color={theme.accent} /> : null}
     </Pressable>
   );
 }
@@ -204,6 +217,11 @@ const styles = StyleSheet.create({
     borderTopRightRadius: radius.xxl,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
+  },
+  rowCard: {
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    marginBottom: spacing.sm,
   },
   grabber: { alignItems: 'center', paddingVertical: spacing.sm },
   grabberBar: { width: 36, height: 4, borderRadius: 2 },
@@ -239,16 +257,18 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: radius.md,
+    gap: spacing.sm,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
-    marginBottom: spacing.sm,
+    minHeight: 48,
   },
-  rowText: { flex: 1, marginRight: spacing.sm },
-  rowTitleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  rowSeparator: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(60, 60, 67, 0.18)',
+  },
+  rowText: { flex: 1 },
   rowTitle: { flexShrink: 1 },
-  rowMeta: { fontSize: 11.5, marginTop: 2 },
+  rowMeta: { fontSize: 13, marginTop: 2 },
 
   emberBadge: {
     borderRadius: radius.sm,

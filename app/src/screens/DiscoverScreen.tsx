@@ -26,6 +26,8 @@ import { formatBytes } from '../theme';
 import type { ModelEntry } from '../types';
 import { downloadModel } from '../llama/downloader';
 import { Icon } from '../components/Icon';
+import { LargeTitle } from '../components/NavBar';
+import { ListRow } from '../components/ListSection';
 
 const SUGGESTIONS = [
   'abliterated GGUF',
@@ -151,19 +153,12 @@ export function DiscoverScreen() {
       edges={['top']}
     >
       <View style={styles.header}>
-        <Text style={[styles.title, { color: theme.ink }, typography.display]}>
-          Discover
-        </Text>
-        <Text style={[styles.subtitle, { color: theme.inkFaint }, typography.bodySm]}>
+        <LargeTitle>Discover</LargeTitle>
+        <Text style={[styles.subtitle, { color: theme.inkFaint }, typography.subhead]}>
           Any GGUF model on HuggingFace — including abliterated builds.
         </Text>
 
-        <View
-          style={[
-            styles.searchField,
-            { backgroundColor: theme.surfaceSunken, borderColor: theme.border },
-          ]}
-        >
+        <View style={[styles.searchField, { backgroundColor: theme.surfaceSunken }]}>
           <Icon name="search" size={17} color={theme.inkFaint} />
           <TextInput
             style={[styles.searchInput, { color: theme.ink }, typography.body]}
@@ -197,10 +192,10 @@ export function DiscoverScreen() {
                 onPress={() => setQuery(suggestion)}
                 style={[
                   styles.suggestion,
-                  { backgroundColor: theme.surface, borderColor: theme.border },
+                  { backgroundColor: theme.accentWash },
                 ]}
               >
-                <Text style={[styles.suggestionText, { color: theme.inkSoft }]}>
+                <Text style={[styles.suggestionText, { color: theme.accent }]}>
                   {suggestion}
                 </Text>
               </Pressable>
@@ -226,37 +221,29 @@ export function DiscoverScreen() {
           ) : undefined
         }
         renderItem={({ item }) => (
-          <Pressable
-            onPress={() => downloadRepo(item.model)}
-            disabled={downloading !== null}
-            style={[
-              styles.card,
-              { backgroundColor: theme.surface, borderColor: theme.border },
-            ]}
-          >
-            <View style={styles.cardHeader}>
-              <Text
-                style={[styles.cardTitle, { color: theme.ink }, typography.body]}
-                numberOfLines={1}
-              >
-                {item.model.id}
-              </Text>
-              {item.uncensored ? (
-                <View style={[styles.badge, { backgroundColor: theme.emberWash }]}>
-                  <Text style={[styles.badgeText, { color: theme.ember }]}>
-                    UNCENSORED
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-
-            <Text style={[styles.cardMeta, { color: theme.inkFaint }]}>
-              {item.model.downloads
-                ? `${formatBytes(item.model.downloads)} downloads · `
-                : ''}
-              {item.license ?? 'license unknown'}
-            </Text>
-          </Pressable>
+          <View style={[styles.resultGroup, { backgroundColor: theme.surface }]}>
+            <ListRow
+              title={item.model.id}
+              detail={`${
+                item.model.downloads
+                  ? `${formatBytes(item.model.downloads)} downloads · `
+                  : ''
+              }${item.license ?? 'license unknown'}`}
+              accessory={
+                downloading === item.model.id ? (
+                  <ActivityIndicator size="small" color={theme.accent} />
+                ) : item.uncensored ? (
+                  <View style={[styles.badge, { backgroundColor: theme.emberWash }]}>
+                    <Text style={[styles.badgeText, { color: theme.ember }]}>
+                      UNCENSORED
+                    </Text>
+                  </View>
+                ) : undefined
+              }
+              onPress={() => downloadRepo(item.model)}
+              last
+            />
+          </View>
         )}
       />
     </SafeAreaView>
@@ -272,38 +259,40 @@ const styles = StyleSheet.create({
   searchField: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.lg,
-    height: 44,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    height: 36,
+    marginBottom: spacing.md,
   },
   searchInput: { flex: 1, padding: 0, marginLeft: spacing.sm },
 
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.md },
   suggestion: {
-    borderWidth: 1,
     borderRadius: radius.pill,
     paddingHorizontal: spacing.md,
-    paddingVertical: 6,
+    paddingVertical: 7,
     marginRight: spacing.sm,
     marginBottom: spacing.sm,
+    minHeight: 32,
+    justifyContent: 'center',
   },
-  suggestionText: { fontSize: 12.5, fontWeight: '600' },
+  suggestionText: { fontSize: 13, fontWeight: '500' },
 
   error: { paddingHorizontal: spacing.lg, paddingTop: spacing.md, fontSize: 13 },
 
-  listContent: { padding: spacing.lg, paddingTop: spacing.md },
+  listContent: { padding: spacing.lg, paddingTop: spacing.sm },
   empty: { textAlign: 'center', fontSize: 13.5, paddingTop: spacing.xl },
 
-  card: {
-    borderWidth: 1,
+  resultGroup: {
+    backgroundColor: 'transparent',
     borderRadius: radius.md,
-    padding: spacing.md,
+    overflow: 'hidden',
     marginBottom: spacing.sm,
   },
-  cardHeader: { flexDirection: 'row', alignItems: 'center' },
-  cardTitle: { flex: 1, marginRight: spacing.sm },
-  cardMeta: { fontSize: 11.5, marginTop: 4 },
+  resultsCard: {
+    borderRadius: radius.md,
+    overflow: 'hidden',
+  },
   badge: {
     borderRadius: radius.sm,
     paddingHorizontal: 6,

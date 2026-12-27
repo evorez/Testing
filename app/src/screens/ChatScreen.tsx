@@ -343,7 +343,7 @@ export function ChatScreen({
                   onPress={() => setPickerOpen(true)}
                   style={[
                     styles.emptyButton,
-                    { backgroundColor: theme.accent },
+                    { backgroundColor: theme.accentFill },
                   ]}
                 >
                   <Text style={[styles.emptyButtonText, { color: theme.onAccent }]}>

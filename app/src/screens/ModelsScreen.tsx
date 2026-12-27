@@ -30,6 +30,8 @@ import {
 import { sortModels, type ModelSort } from '../llama/sort';
 import { Icon } from '../components/Icon';
 import { SortChips } from '../components/SortChips';
+import { LargeTitle } from '../components/NavBar';
+import { ListRow, ListSection } from '../components/ListSection';
 import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
@@ -272,70 +274,83 @@ export function ModelsScreen({
       edges={['top']}
     >
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={[styles.title, { color: theme.ink }, typography.display]}>
-          Models
-        </Text>
+        <LargeTitle>Models</LargeTitle>
 
-        <View
-          style={[
-            styles.deviceCard,
-            { backgroundColor: theme.surface, borderColor: theme.border },
-          ]}
-        >
-          <Text style={[styles.deviceTitle, { color: theme.inkFaint }]}>
-            THIS DEVICE
-          </Text>
-          <Text style={[styles.deviceLine, { color: theme.ink }, typography.bodySm]}>
-            {device
-              ? `${(device.totalRamMb / 1024).toFixed(1)} GB RAM · ` +
-                `${device.cores} cores` +
-                (device.soc ? ` · ${device.soc}` : '')
-              : 'Detecting…'}
-          </Text>
-          <Text style={[styles.deviceLine, { color: theme.inkSoft }, typography.bodySm]}>
-            {device ? formatBytes(device.usableRamMb * 1024 * 1024) : '—'} usable
-            for the model · {formatBytes(diskUsage)} used
-            {freeSpace ? ` · ${formatBytes(freeSpace)} free` : ''}
-          </Text>
-        </View>
+        <ListSection header="This device">
+          <ListRow
+            title="Memory"
+            value={
+              device ? `${(device.totalRamMb / 1024).toFixed(1)} GB` : 'Detecting…'
+            }
+            detail={
+              device
+                ? `${device.cores} cores${device.soc ? ` · ${device.soc}` : ''}`
+                : 'Reading the device profile'
+            }
+          />
+          <ListRow
+            title="Usable for a model"
+            value={
+              device ? formatBytes(device.usableRamMb * 1024 * 1024) : '—'
+            }
+            detail={`${formatBytes(diskUsage)} used${
+              freeSpace ? ` · ${formatBytes(freeSpace)} free` : ''
+            }`}
+          />
+        </ListSection>
 
         {onOpenDiscover ? (
-          <Pressable
-            onPress={onOpenDiscover}
-            style={[
-              styles.discoverButton,
-              { backgroundColor: theme.accentWash, borderColor: theme.accentBorder },
-            ]}
-          >
-            <Text style={[styles.discoverText, { color: theme.accent }]}>
-              Browse HuggingFace for any GGUF →
-            </Text>
-          </Pressable>
+          <ListSection>
+            <ListRow
+              title="Browse HuggingFace"
+              detail="Find any GGUF model, including abliterated builds"
+              icon="compass"
+              onPress={onOpenDiscover}
+            />
+            <ListRow
+              title="Import a .gguf"
+              detail={
+                busy
+                  ? 'Reading the file…'
+                  : 'Read a model file already on this device'
+              }
+              icon="plus"
+              onPress={handleImport}
+              accessory={
+                busy ? <ActivityIndicator color={theme.inkFaint} /> : undefined
+              }
+              last
+            />
+          </ListSection>
         ) : null}
 
-        <Pressable
-          style={styles.toggleRow}
-          onPress={() => setShowUncensored(s => !s)}
-        >
-          <View
-            style={[
-              styles.checkbox,
-              {
-                borderColor: showUncensored ? theme.accent : theme.borderStrong,
-                backgroundColor: showUncensored ? theme.accent : 'transparent',
-              },
-            ]}
-          >
-            {showUncensored ? (
-              <Icon name="check" size={11} color="#FFFFFF" />
-            ) : null}
+        <ListSection header="Order">
+          <View style={styles.sortWrap}>
+            <SortChips value={sort} onChange={setSort} />
           </View>
-          <Text style={[styles.toggleText, { color: theme.ink }, typography.bodySm]}>
-            Show uncensored builds ({uncensoredCount})
-          </Text>
-        </Pressable>
-
-        <SortChips value={sort} onChange={setSort} />
+          <ListRow
+            title="Show uncensored builds"
+            value={`${uncensoredCount}`}
+            detail="Models published without content filters"
+            accessory={
+              <View
+                style={[
+                  styles.checkbox,
+                  {
+                    borderColor: showUncensored ? theme.accent : theme.borderStrong,
+                    backgroundColor: showUncensored ? theme.accent : 'transparent',
+                  },
+                ]}
+              >
+                {showUncensored ? (
+                  <Icon name="check" size={11} color="#FFFFFF" />
+                ) : null}
+              </View>
+            }
+            onPress={() => setShowUncensored(s => !s)}
+            last
+          />
+        </ListSection>
 
         {sorted.map(model => {
           const size = sizes[model.id] ?? model.sizeBytes;
@@ -343,6 +358,8 @@ export function ModelsScreen({
           const fits =
             device && ramNeeded ? ramNeeded <= device.usableRamMb : null;
           const isDownloaded = !!downloaded[model.id];
+          const isActive =
+            selectedModel?.id === model.id && selectedModelReady;
 
           return (
             <View
@@ -351,10 +368,7 @@ export function ModelsScreen({
                 styles.card,
                 {
                   backgroundColor: theme.surface,
-                  borderColor:
-                    selectedModel?.id === model.id && selectedModelReady
-                      ? theme.accentBorder
-                      : theme.border,
+                  borderColor: isActive ? theme.accentBorder : theme.border,
                 },
               ]}
             >
@@ -450,7 +464,7 @@ export function ModelsScreen({
                       await selectModel(model);
                       await ensureModelLoaded(model);
                     }}
-                    style={[styles.button, { backgroundColor: theme.accent }]}
+                    style={[styles.button, { backgroundColor: theme.accentFill }]}
                   >
                     <Text style={[styles.buttonText, { color: theme.onAccent }]}>
                       {selectedModel?.id === model.id ? 'Loaded' : 'Load'}
@@ -481,20 +495,6 @@ export function ModelsScreen({
             </View>
           );
         })}
-
-        <Pressable
-          style={[styles.importButton, { borderColor: theme.border }]}
-          onPress={handleImport}
-          disabled={busy}
-        >
-          {busy ? (
-            <ActivityIndicator color={theme.accent} />
-          ) : (
-            <Text style={[styles.importText, { color: theme.inkSoft }]}>
-              Import a .gguf from this device
-            </Text>
-          )}
-        </Pressable>
 
         <Text style={[styles.footnote, { color: theme.inkFaint }]}>
           Imported files are read directly: the app parses the GGUF header to
@@ -539,27 +539,15 @@ const styles = StyleSheet.create({
   },
   deviceLine: { lineHeight: 19 },
 
-  discoverButton: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  discoverText: { fontSize: 14, fontWeight: '700' },
-
-  toggleRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
   checkbox: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
+    width: 20,
+    height: 20,
+    borderRadius: 5,
     borderWidth: 1.5,
-    borderColor: '#8E8C86',
-    marginRight: spacing.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  toggleText: { flex: 1 },
+  sortWrap: { padding: spacing.md, paddingBottom: spacing.sm },
 
 
   card: {
@@ -600,15 +588,6 @@ const styles = StyleSheet.create({
   },
   buttonText: { fontWeight: '700', fontSize: 13 },
   deleteText: { fontSize: 12, fontWeight: '600' },
-
-  importButton: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    paddingVertical: spacing.md,
-    alignItems: 'center',
-    marginTop: spacing.sm,
-  },
-  importText: { fontSize: 14, fontWeight: '600' },
 
   footnote: { fontSize: 11, lineHeight: 16, marginTop: spacing.lg },
 });

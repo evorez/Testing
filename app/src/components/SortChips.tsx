@@ -4,15 +4,17 @@ import { useTheme } from '../theme/ThemeProvider';
 import { MODEL_SORTS, type ModelSort } from '../llama/sort';
 import { radius, spacing } from '../theme';
 
-/** Grows a small chip's touch target to 48dp without changing its size. */
-const TOUCH_SLOP = { top: 8, bottom: 8, left: 4, right: 4 };
-
 /**
  * The sort control on the Models tab.
  *
  * Four orders, and the two that matter most to somebody with a phone are
  * first: *Low RAM first* puts the models that fit anywhere at the top,
  * *High RAM first* puts the best ones there.
+ *
+ * The control is drawn the iOS way: one muted track, the selected
+ * segment lifted out of it as a solid fill, and the labels centred. The
+ * order itself is in the accessible name, so a screen reader announces
+ * "Low RAM first, selected" rather than just the chip's position.
  */
 export function SortChips({
   value,
@@ -24,31 +26,41 @@ export function SortChips({
   const theme = useTheme();
 
   return (
-    <View style={styles.sortRow}>
-      <Text style={[styles.sortLabel, { color: theme.inkFaint }]}>SORT</Text>
-      {MODEL_SORTS.map(option => {
+    <View
+      style={[styles.track, { backgroundColor: theme.surfaceSunken }]}
+      accessibilityRole="radiogroup"
+    >
+      {MODEL_SORTS.map((option, index) => {
         const active = option.key === value;
         return (
           <Pressable
             key={option.key}
             onPress={() => onChange(option.key)}
-            style={[
-              styles.sortChip,
-              {
-                backgroundColor: active ? theme.accentWash : 'transparent',
-                borderColor: active ? theme.accentBorder : theme.border,
-              },
-            ]}
-            accessibilityRole="button"
+            accessibilityRole="radio"
             accessibilityState={{ selected: active }}
             accessibilityHint={option.hint}
-            hitSlop={TOUCH_SLOP}
+            style={[
+              styles.chip,
+              index > 0 && {
+                borderLeftWidth: StyleSheet.hairlineWidth,
+                borderLeftColor: theme.border,
+              },
+            ]}
           >
+            {active ? (
+              <View
+                style={[styles.selection, { backgroundColor: theme.surface }]}
+              />
+            ) : null}
             <Text
               style={[
-                styles.sortChipText,
-                { color: active ? theme.accent : theme.inkSoft },
+                styles.chipText,
+                {
+                  color: active ? theme.ink : theme.inkSoft,
+                  fontWeight: active ? '600' : '400',
+                },
               ]}
+              numberOfLines={1}
             >
               {option.label}
             </Text>
@@ -60,26 +72,28 @@ export function SortChips({
 }
 
 const styles = StyleSheet.create({
-  sortRow: {
+  track: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    borderRadius: radius.sm,
+    padding: 2,
+    overflow: 'hidden',
+  },
+  chip: {
+    flex: 1,
+    minHeight: 32,
     alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: spacing.lg,
-  },
-  sortLabel: {
-    fontSize: 10.5,
-    letterSpacing: 1,
-    fontWeight: '800',
-    marginRight: spacing.xs,
-  },
-  sortChip: {
-    borderWidth: 1,
-    borderRadius: radius.pill,
-    paddingHorizontal: spacing.md,
-    // 44dp tall so the chip is an easy target.
-    paddingVertical: 12,
     justifyContent: 'center',
+    paddingHorizontal: spacing.xs,
   },
-  sortChipText: { fontSize: 12.5, fontWeight: '600' },
+  chipText: { fontSize: 12.5 },
+  // The selection sits behind the label: it is drawn first so the text
+  // stays on top of it.
+  selection: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderRadius: radius.sm - 1,
+  },
 });
