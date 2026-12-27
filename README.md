@@ -207,6 +207,21 @@ reader correctly parses real container headers, including skipping a
 applies to a pristine install, which is the one thing that silently breaks
 the Android build.
 
+### What runs in CI
+
+| Workflow | What it does |
+|---|---|
+| `ci.yml` | typecheck, lint, tests — on every push and pull request |
+| `ios.yml` | builds the app for the iOS simulator against llama.rn's prebuilt XCFramework and uploads the `.app` |
+| `release.yml` | on a `v*` tag: tests, then a **release** APK built from source, attached to the GitHub release |
+
+The release workflow also verifies llama.rn's published native artifacts
+(`npm run verify:native-artifacts`): it downloads the Android archive from
+the GitHub release, checks it against the SHA-256 in llama.rn's npm
+manifest, and looks for the model architectures of the released source tree
+in the binaries — which is how you can tell that a prebuilt is not stale.
+
+
 ---
 
 ## 🔒 Safety model
