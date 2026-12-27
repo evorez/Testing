@@ -183,7 +183,7 @@ export function ModelsScreen() {
       void resolveMissingSizes(
         found.filter(d => !curated.has(d.repo)),
         (repo, file, sizeBytes) => {
-        if (!alive.current || token !== syncToken.current) return;
+          if (!alive.current || token !== syncToken.current) return;
           setDiscoveries(prev =>
             prev.map(d =>
               d.repo === repo && !d.sizeBytes

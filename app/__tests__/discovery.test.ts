@@ -84,13 +84,19 @@ describe('the model catalogue', () => {
 
   it('gives a curated build the popularity of its repository', () => {
     const merged = mergeCatalog([
-      discovery({ repo: CURATED_REPO, likes: 777, file: 'something-else.gguf' }),
+      discovery({
+        repo: CURATED_REPO,
+        likes: 777,
+        file: 'something-else.gguf',
+      }),
     ]);
 
     const curated = merged.find(m => m.repo === CURATED_REPO);
     expect(curated?.likes).toBe(777);
     // The curated file is the one that was verified, so it stays.
-    expect(curated?.file).toBe(CATALOG.find(m => m.repo === CURATED_REPO)?.file);
+    expect(curated?.file).toBe(
+      CATALOG.find(m => m.repo === CURATED_REPO)?.file,
+    );
     // And it is not listed twice.
     expect(merged.filter(m => m.repo === CURATED_REPO).length).toBe(1);
   });

@@ -76,7 +76,10 @@ export function discoveryFromRepo(repo: HfModel): Discovery {
  */
 export function nameForRepo(repo: string): string {
   const tail = repo.split('/').pop() ?? repo;
-  const cleaned = tail.replace(/-?GGUF$/i, '').replace(/[-_]+/g, ' ').trim();
+  const cleaned = tail
+    .replace(/-?GGUF$/i, '')
+    .replace(/[-_]+/g, ' ')
+    .trim();
   return cleaned || tail;
 }
 
