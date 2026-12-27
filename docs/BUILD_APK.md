@@ -255,9 +255,12 @@ Pushing a `v*` tag builds the release APK on GitHub and attaches it to the
 release:
 
 ```bash
-git tag v0.3.0
-git push origin v0.3.0
+git tag v0.4.0
+git push origin v0.4.0
 ```
+
+> Pick a version that is not taken: `gh release list` shows what is
+> already published, and a published tag is never moved.
 
 The workflow compiles llama.cpp from source with the same variant list as
 the local build, so the APK it produces matches what you get here. When the
