@@ -9,10 +9,9 @@
  * Kept free of React so it can be unit tested directly.
  */
 
-import { estimateRamMb } from '../theme';
 import type { ModelEntry } from '../types';
 
-export type ModelSort = 'ram-asc' | 'ram-desc' | 'name' | 'downloaded';
+export type ModelSort = 'likes' | 'size-asc' | 'size-desc' | 'name';
 
 export type SortOption = {
   key: ModelSort;
@@ -23,24 +22,24 @@ export type SortOption = {
 
 export const MODEL_SORTS: SortOption[] = [
   {
-    key: 'ram-asc',
-    label: 'Low RAM first',
-    hint: 'Smallest models first — they fit anywhere',
+    key: 'likes',
+    label: 'Most liked',
+    hint: 'The community’s favourites first',
   },
   {
-    key: 'ram-desc',
-    label: 'High RAM first',
-    hint: 'Biggest models first — the best answers',
+    key: 'size-asc',
+    label: 'Size ↑',
+    hint: 'Smallest first — they fit on any phone',
+  },
+  {
+    key: 'size-desc',
+    label: 'Size ↓',
+    hint: 'Largest first — the best answers',
   },
   {
     key: 'name',
     label: 'Name A–Z',
     hint: 'Alphabetical',
-  },
-  {
-    key: 'downloaded',
-    label: 'Downloaded first',
-    hint: 'What is on this device, then the rest',
   },
 ];
 
@@ -53,56 +52,49 @@ export function sortLabel(sort: ModelSort): string {
  * Sort a list of models.
  *
  * Models whose size is unknown (the HuggingFace lookup failed) sort last in
- * the RAM orders rather than pretending to be zero bytes.
+ * the size orders rather than pretending to be zero bytes.
  *
  * @param models    the models to sort
  * @param sort      which order to use
  * @param sizeOf    resolves a model's size in bytes (0 when unknown)
- * @param isDownloaded tells whether the model is already on the device
  */
 export function sortModels(
   models: ModelEntry[],
   sort: ModelSort,
   sizeOf: (model: ModelEntry) => number,
-  isDownloaded: (model: ModelEntry) => boolean,
 ): ModelEntry[] {
   const copy = [...models];
 
-  /**
-   * The estimated RAM a model needs. A GGUF is memory-mapped, so the weight
-   * file is roughly the working set plus the KV cache — about 1.5x the file
-   * size. It is an estimate, but it is the number the "Low RAM first" order
-   * is about.
-   */
-  const ramOf = (m: ModelEntry) => estimateRamMb(sizeOf(m));
-
   /** Models whose size could not be looked up go last, not first. */
-  const byRam = (a: ModelEntry, b: ModelEntry, direction: 1 | -1) => {
-    const ra = ramOf(a);
-    const rb = ramOf(b);
-    if (!ra && rb) return 1;
-    if (ra && !rb) return -1;
-    if (ra === rb) return a.name.localeCompare(b.name);
-    return (ra - rb) * direction;
+  const bySize = (a: ModelEntry, b: ModelEntry, direction: 1 | -1) => {
+    const sa = sizeOf(a);
+    const sb = sizeOf(b);
+    if (!sa && sb) return 1;
+    if (sa && !sb) return -1;
+    if (sa === sb) return a.name.localeCompare(b.name);
+    return (sa - sb) * direction;
+  };
+
+  /** The community's favourites first; the size breaks a tie. */
+  const byLikes = (a: ModelEntry, b: ModelEntry) => {
+    const la = a.likes ?? 0;
+    const lb = b.likes ?? 0;
+    if (la !== lb) return lb - la;
+    return bySize(a, b, 1);
   };
 
   switch (sort) {
-    case 'ram-asc':
-      return copy.sort((a, b) => byRam(a, b, 1));
+    case 'likes':
+      return copy.sort(byLikes);
 
-    case 'ram-desc':
-      return copy.sort((a, b) => byRam(a, b, -1));
+    case 'size-asc':
+      return copy.sort((a, b) => bySize(a, b, 1));
+
+    case 'size-desc':
+      return copy.sort((a, b) => bySize(a, b, -1));
 
     case 'name':
       return copy.sort((a, b) => a.name.localeCompare(b.name));
-
-    case 'downloaded':
-      return copy.sort((a, b) => {
-        const da = isDownloaded(a) ? 0 : 1;
-        const db = isDownloaded(b) ? 0 : 1;
-        if (da !== db) return da - db;
-        return byRam(a, b, -1);
-      });
 
     default:
       return copy;

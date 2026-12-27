@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
-import { spacing, typography } from '../theme';
+import { glassBar, spacing, typography } from '../theme';
 import { Icon, type IconName } from './Icon';
 
 /**
@@ -36,9 +36,8 @@ export function TabBar({
       accessibilityRole="tablist"
       style={[
         styles.bar,
+        glassBar(theme, 'top'),
         {
-          backgroundColor: theme.canvas,
-          borderTopColor: theme.border,
           // The bar sits on the home indicator's inset.
           paddingBottom: Math.max(insets.bottom, spacing.sm),
         },
@@ -82,7 +81,6 @@ export function TabBar({
 const styles = StyleSheet.create({
   bar: {
     flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: spacing.sm,
   },
   tab: {

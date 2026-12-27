@@ -194,9 +194,15 @@ export function downloadModel(
       return destination;
     }
 
-    const startedAt = Date.now();
+    // `lastAt` is zero until the first progress event arrives. The
+    // download is *started* here, but the time between starting it and
+    // the first event is the time the native module spent opening the
+    // connection — not the time the bytes took to arrive. Measuring
+    // against it made the first reading of the speed wildly wrong (a
+    // hundred bytes over a millisecond reads as 100 kB/s), and the
+    // readout is what people watch to decide whether to cancel.
     let lastBytes = 0;
-    let lastAt = startedAt;
+    let lastAt = 0;
 
     const handle = fs.downloadFile(url, partial, {
       onProgress: (received, total) => {
@@ -206,7 +212,7 @@ export function downloadModel(
         // the number drift downwards for the whole download and settle at
         // the average, which is not what a speed readout should do.
         const now = Date.now();
-        const seconds = (now - lastAt) / 1000;
+        const seconds = lastAt ? (now - lastAt) / 1000 : 0;
         const speed = seconds > 0 ? (received - lastBytes) / seconds : 0;
         lastBytes = received;
         lastAt = now;

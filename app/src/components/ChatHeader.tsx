@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme';
+import { glassBar, radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 
 /**
@@ -45,7 +45,7 @@ export function ChatHeader({
   const theme = useTheme();
 
   return (
-    <View style={[styles.header, { borderBottomColor: theme.border }]}>
+    <View style={[styles.header, glassBar(theme, 'bottom')]}>
       {showMenu ? (
         <Pressable
           onPress={onMenu}
@@ -100,7 +100,6 @@ const styles = StyleSheet.create({
     // Atomic Chat's page header is 3rem; a touch taller than the old 44
     // because the pill inside it is 32 tall plus its padding.
     height: 48,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   spacer: { flex: 1 },
   pill: {

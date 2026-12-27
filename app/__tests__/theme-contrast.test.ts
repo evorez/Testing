@@ -6,7 +6,12 @@
  * this fails rather than quietly shipping unreadable text.
  */
 
-import { darkTheme, lightTheme } from '../src/theme';
+import {
+  darkTheme,
+  glassTheme,
+  lightTheme,
+  type Theme,
+} from '../src/theme';
 
 type Rgb = { r: number; g: number; b: number };
 
@@ -61,6 +66,28 @@ function luminance({ r, g, b }: Rgb): number {
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
+function toHex({ r, g, b }: Rgb): string {
+  return (
+    '#' +
+    [r, g, b]
+      .map(v => Math.round(v).toString(16).padStart(2, '0'))
+      .join('')
+  );
+}
+
+/**
+ * The colour a surface actually reads as.
+ *
+ * The glass material makes the chrome translucent, so a surface is only
+ * a colour once it is on the page: a 74%-opaque white panel over the
+ * light canvas is not white, it is whatever the two make together.
+ */
+function effective(surface: string, canvas: string): string {
+  const fg = parse(surface) as Rgb & { a?: number };
+  if (fg.a === undefined || fg.a >= 1) return surface;
+  return toHex(flatten(surface, canvas));
+}
+
 function contrast(foreground: string, background: string): number {
   const fg = luminance(flatten(foreground, background));
   const bg = luminance(flatten(background, background));
@@ -75,17 +102,28 @@ describe('theme contrast', () => {
   describe.each([
     ['light', lightTheme],
     ['dark', darkTheme],
-  ])('%s theme', (_name, theme) => {
+    ['light glass', glassTheme(lightTheme)],
+    ['dark glass', glassTheme(darkTheme)],
+  ] as Array<[string, Theme]>)('%s theme', (_name, theme) => {
     it('keeps body text above the 4.5:1 floor on every surface', () => {
       const surfaces = [theme.canvas, theme.grouped, theme.surface, theme.surfaceRaised];
       for (const surface of surfaces) {
-        expect({ surface, ratio: contrast(theme.ink, surface) }).toMatchObject({
+        // A translucent surface is read against the page it sits on.
+        const on = effective(surface, theme.canvas);
+        expect({ surface, ratio: contrast(theme.ink, on) }).toMatchObject({
           ratio: expect.any(Number),
         });
-        expect(contrast(theme.ink, surface)).toBeGreaterThanOrEqual(AA);
-        expect(contrast(theme.inkSoft, surface)).toBeGreaterThanOrEqual(AA);
-        expect(contrast(theme.inkFaint, surface)).toBeGreaterThanOrEqual(AA);
+        expect(contrast(theme.ink, on)).toBeGreaterThanOrEqual(AA);
+        expect(contrast(theme.inkSoft, on)).toBeGreaterThanOrEqual(AA);
+        expect(contrast(theme.inkFaint, on)).toBeGreaterThanOrEqual(AA);
       }
+    });
+
+    it('keeps the sunken field readable too', () => {
+      const on = effective(theme.surfaceSunken, theme.canvas);
+      expect(contrast(theme.ink, on)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(theme.inkSoft, on)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(theme.inkFaint, on)).toBeGreaterThanOrEqual(AA);
     });
 
     it('keeps text on filled accent surfaces above the 4.5:1 floor', () => {
@@ -93,10 +131,17 @@ describe('theme contrast', () => {
     });
 
     it('keeps accent text on canvas above the 4.5:1 floor', () => {
-      expect(contrast(theme.accent, theme.canvas)).toBeGreaterThanOrEqual(AA);
-      expect(contrast(theme.accent, theme.grouped)).toBeGreaterThanOrEqual(AA);
-      expect(contrast(theme.accent, theme.surface)).toBeGreaterThanOrEqual(AA);
-      expect(contrast(theme.accent, theme.surfaceRaised)).toBeGreaterThanOrEqual(AA);
+      const canvas = theme.canvas;
+      expect(contrast(theme.accent, canvas)).toBeGreaterThanOrEqual(AA);
+      expect(
+        contrast(theme.accent, effective(theme.grouped, canvas)),
+      ).toBeGreaterThanOrEqual(AA);
+      expect(
+        contrast(theme.accent, effective(theme.surface, canvas)),
+      ).toBeGreaterThanOrEqual(AA);
+      expect(
+        contrast(theme.accent, effective(theme.surfaceRaised, canvas)),
+      ).toBeGreaterThanOrEqual(AA);
     });
   });
 
@@ -108,14 +153,44 @@ describe('theme contrast', () => {
     expect(darkTheme.accent).toBe('#E5E5E5');
     expect(darkTheme.accentFill).toBe('#E5E5E5');
 
-    // The surfaces, converted from the OKLCH values in Atomic Chat's
-    // own stylesheet.
+    // The light surfaces, converted from the OKLCH values in Atomic
+    // Chat's own stylesheet.
     expect(lightTheme.canvas).toBe('#F8F8F8');
     expect(lightTheme.grouped).toBe('#FFFFFF');
-    expect(darkTheme.canvas).toBe('#1C1C1E');
-    expect(darkTheme.grouped).toBe('#121212');
     expect(lightTheme.drawer).toBe('#F2F2F2');
-    expect(darkTheme.drawer).toBe('#1B1B1B');
+  });
+
+  it('makes the dark appearance AMOLED', () => {
+    // True black: on an OLED panel a black pixel draws no light at all,
+    // so the page uses no power where it shows nothing.
+    expect(darkTheme.canvas).toBe('#000000');
+    expect(darkTheme.grouped).toBe('#000000');
+    expect(darkTheme.drawer).toBe('#000000');
+  });
+
+  it('makes the glass material translucent, and only the chrome', () => {
+    const glass = glassTheme(lightTheme);
+    expect(glass.glass).toBe(true);
+    expect(glass.material).toBe('glass');
+
+    // Apple's rule: the blur belongs on the floating functional layer and
+    // never in the content. The chrome — the bars, the composer, the
+    // sheets, the drawer — is translucent; the cards the content sits on
+    // are not.
+    expect(glass.surfaceRaised).toMatch(/rgba\(/);
+    expect(glass.drawer).toMatch(/rgba\(/);
+    expect(glass.surface).not.toMatch(/rgba\(/);
+    expect(glass.surfaceSunken).not.toMatch(/rgba\(/);
+
+    // The canvas behind it is opaque, so the translucency has something
+    // to composite against.
+    expect(glass.canvas).not.toMatch(/rgba\(/);
+  });
+
+  it('keeps the dark glass appearance AMOLED', () => {
+    const glass = glassTheme(darkTheme);
+    expect(glass.canvas).toBe('#000000');
+    expect(glass.grouped).toBe('#000000');
   });
 
   it('keeps the semantic colours readable as text', () => {

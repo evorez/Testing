@@ -10,7 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme';
+import { glassPanel, radius, spacing, typography } from '../theme';
 import { BrandTile } from './BrandMark';
 import { Icon } from './Icon';
 
@@ -62,9 +62,17 @@ export function Drawer({
     <View
       style={[
         styles.panel,
+        theme.glass
+          ? {
+              ...glassPanel(theme, 0),
+              backgroundColor: theme.drawer,
+              borderRightColor: theme.glassEdge,
+            }
+          : {
+              backgroundColor: theme.drawer,
+              borderRightColor: theme.border,
+            },
         {
-          backgroundColor: theme.drawer,
-          borderRightColor: theme.border,
           paddingTop: insets.top + spacing.md,
           paddingBottom: insets.bottom + spacing.md,
           width: wide ? 280 : Math.min(width * 0.86, 340),

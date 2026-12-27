@@ -12,7 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
-import type { ThemePreference } from '../store/settings';
+import type { MaterialPreference, ThemePreference } from '../store/settings';
 import { LargeTitle } from '../components/NavBar';
 import { ListRow, ListSection } from '../components/ListSection';
 
@@ -74,10 +74,15 @@ export function SettingsScreen() {
   const { settings, updateSettings, device, releaseModel, engineStatus } =
     useApp();
 
-  const themes: Array<{ key: ThemePreference; label: string }> = [
-    { key: 'system', label: 'System' },
-    { key: 'light', label: 'Light' },
-    { key: 'dark', label: 'Dark' },
+  const themes: Array<{ key: ThemePreference; label: string; hint: string }> = [
+    { key: 'system', label: 'System', hint: 'Follow the phone' },
+    { key: 'light', label: 'Light', hint: 'Paper' },
+    { key: 'dark', label: 'Dark', hint: 'AMOLED — true black' },
+  ];
+
+  const materials: Array<{ key: MaterialPreference; label: string; hint: string }> = [
+    { key: 'solid', label: 'Solid', hint: 'Plain surfaces' },
+    { key: 'glass', label: 'Glass', hint: 'Translucent iOS material' },
   ];
 
   return (
@@ -88,7 +93,10 @@ export function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <LargeTitle>Settings</LargeTitle>
 
-        <ListSection header="Appearance">
+        <ListSection
+          header="Appearance"
+          footer="Dark is AMOLED: the canvas is true black, so the pixels that are off use no power."
+        >
           <View style={styles.segmented}>
             {themes.map(option => {
               const active = settings.theme === option.key;
@@ -97,7 +105,7 @@ export function SettingsScreen() {
                   key={option.key}
                   onPress={() => updateSettings({ theme: option.key })}
                   accessibilityRole="button"
-                  accessibilityLabel={`${option.label} theme`}
+                  accessibilityLabel={`${option.label} theme. ${option.hint}`}
                   accessibilityState={{ selected: active }}
                   style={[
                     styles.segment,
@@ -117,6 +125,48 @@ export function SettingsScreen() {
               );
             })}
           </View>
+
+          <Text style={[styles.segmentCaption, { color: theme.inkFaint }]}>
+            {themes.find(o => o.key === settings.theme)?.hint}
+          </Text>
+        </ListSection>
+
+        <ListSection
+          header="Material"
+          footer="Glass is the iOS 26/27 material: the bar, the sheets and the composer float translucently over the content."
+        >
+          <View style={styles.segmented}>
+            {materials.map(option => {
+              const active = settings.material === option.key;
+              return (
+                <Pressable
+                  key={option.key}
+                  onPress={() => updateSettings({ material: option.key })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${option.label} material. ${option.hint}`}
+                  accessibilityState={{ selected: active }}
+                  style={[
+                    styles.segment,
+                    active && { backgroundColor: theme.accentFill },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.segmentText,
+                      { color: active ? theme.onAccent : theme.inkSoft },
+                      typography.footnote,
+                    ]}
+                  >
+                    {option.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.segmentCaption, { color: theme.inkFaint }]}>
+            {materials.find(o => o.key === settings.material)?.hint}
+          </Text>
         </ListSection>
 
         <ListSection header="Persona">
@@ -273,7 +323,7 @@ export function SettingsScreen() {
           header="About"
           footer="Evorez Ai runs every token on this device via llama.cpp (llama.rn). No account, no API key, no usage meter. Models are downloaded from HuggingFace under their own licences — check them before you redistribute anything."
         >
-          <ListRow title="Version" value="0.3.0" last />
+          <ListRow title="Version" value="0.4.0" last />
         </ListSection>
       </ScrollView>
     </SafeAreaView>
@@ -300,6 +350,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.md - 1,
   },
   segmentText: { fontSize: 13 },
+  segmentCaption: {
+    fontSize: 12,
+    lineHeight: 16,
+    paddingHorizontal: spacing.md,
+    paddingBottom: spacing.md,
+  },
 
   textarea: {
     borderWidth: StyleSheet.hairlineWidth,

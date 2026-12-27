@@ -52,7 +52,6 @@ const expected = [
   'Ask anything',
   'Llama 3.2 1B',
   'Chat',
-  'Discover',
   'Models',
   'Settings',
   'Evorez Ai runs on this device',
@@ -86,7 +85,7 @@ for (const [label, expect] of [
   ['Chat home', 'How can I help you today?'],
   ['Model sheet', 'Choose a model'],
   ['Drawer', 'Conversations'],
-  ['Models tab', 'Low RAM first'],
+  ['Models tab', 'Most liked'],
   ['Drive assets', 'Drive assets'],
 ]) {
   if (!click(label)) {

@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme';
+import { glassBar, radius, spacing, typography } from '../theme';
 import { Icon, type IconName } from './Icon';
 
 /**
@@ -37,7 +37,7 @@ export function NavBar({
   const theme = useTheme();
 
   return (
-    <View style={[styles.bar, { borderBottomColor: theme.border }]}>
+    <View style={[styles.bar, glassBar(theme, 'bottom')]}>
       <View style={styles.side}>
         {leading ? (
           <Pressable
@@ -100,7 +100,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     height: BAR_HEIGHT,
     paddingHorizontal: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   side: {
     minWidth: 44,

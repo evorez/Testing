@@ -1,5 +1,5 @@
 /**
- * Design tokens — the Atomic Chat look.
+ * Design tokens — the Atomic Chat look, with an iOS material on top.
  *
  * The brief was "copy the UI from Atomic Chat", so the tokens come from
  * that project rather than from a platform guide. Atomic Chat is a
@@ -24,18 +24,44 @@
  * components are ports rather than copies, but the tokens are the
  * same ones.
  *
- * Three values are not Atomic Chat's verbatim, because Atomic Chat
- * does not hold its own palette to a contrast floor and this project
- * does. Its destructive red is #E7000B (4.19:1 on a field), its
- * secondary grey is #696969 and its success green #34C759 (2.2:1 on
- * white). Each is moved just far enough to clear 4.5:1 on the
- * lightest and darkest surface it can land on.
+ * Two things are layered on top of that palette:
+ *
+ *   **Dark is AMOLED.** The dark canvas is true black, so the pixels
+ *   that are off really are off. It costs the soft greys Atomic Chat
+ *   uses in the dark, and buys the battery.
+ *
+ *   **Glass is the iOS 26/27 material.** Apple's guidance is that the
+ *   blur belongs on the *floating functional layer* — the bar, the
+ *   sheet, the control that sits over the content — and never in the
+ *   content itself. So `material: 'glass'` makes the chrome translucent
+ *   and leaves the content on a solid card.
+ *
+ *   A real backdrop blur needs a native module, and this repository
+ *   cannot build an APK to prove a new one compiles. So the glass is
+ *   built from translucency, a specular edge that catches the light on
+ *   its top side, and a soft shadow: the same cues, in plain React
+ *   Native.
+ *
+ * Three values are not Atomic Chat's verbatim, because Atomic Chat does
+ * not hold its own palette to a contrast floor and this project does.
+ * Its destructive red is #E7000B (4.19:1 on a field), its secondary
+ * grey is #696969 and its success green #34C759 (2.2:1 on white). Each
+ * is moved just far enough to clear 4.5:1 on the lightest and darkest
+ * surface it can land on.
  */
+
+import { StyleSheet } from 'react-native';
 
 export type ThemeMode = 'light' | 'dark';
 
+/** Which material the chrome is made of. */
+export type ThemeMaterial = 'solid' | 'glass';
+
 export type Theme = {
   mode: ThemeMode;
+  material: ThemeMaterial;
+  /** True when the chrome is translucent. */
+  glass: boolean;
 
   /** The page the chat and the lists sit on. */
   canvas: string;
@@ -99,10 +125,23 @@ export type Theme = {
   codeText: string;
 
   shadow: string;
+
+  /**
+   * The bright edge along the top of a glass panel.
+   *
+   * Light falling on a curved surface catches on its upper side; this is
+   * what makes a flat rectangle read as a piece of glass rather than as
+   * a rectangle of a slightly different grey.
+   */
+  glassEdge: string;
+  /** The shadow a glass panel casts. */
+  glassShadow: string;
 };
 
 export const lightTheme: Theme = {
   mode: 'light',
+  material: 'solid',
+  glass: false,
 
   canvas: '#F8F8F8',
   grouped: '#FFFFFF',
@@ -144,17 +183,29 @@ export const lightTheme: Theme = {
   codeText: '#F2F2F7',
 
   shadow: 'rgba(0, 0, 0, 0.10)',
+
+  glassEdge: 'rgba(255, 255, 255, 0.85)',
+  glassShadow: 'rgba(15, 20, 40, 0.16)',
 };
 
+/**
+ * The dark theme, and it is AMOLED.
+ *
+ * The canvas is true black. A phone with an OLED panel draws nothing
+ * for a black pixel, so the screen uses no power where it is showing
+ * nothing — which on a chat app that is most of the page.
+ */
 export const darkTheme: Theme = {
   mode: 'dark',
+  material: 'solid',
+  glass: false,
 
-  canvas: '#1C1C1E',
-  grouped: '#121212',
-  surface: '#171717',
-  surfaceRaised: '#171717',
-  surfaceSunken: '#2E2E30',
-  drawer: '#1B1B1B',
+  canvas: '#000000',
+  grouped: '#000000',
+  surface: '#0A0A0A',
+  surfaceRaised: '#141414',
+  surfaceSunken: '#1C1C1C',
+  drawer: '#000000',
 
   ink: '#FAFAFA',
   inkSoft: '#D4D4D4',
@@ -167,9 +218,9 @@ export const darkTheme: Theme = {
   accentFill: '#E5E5E5',
 
   border: 'rgba(255, 255, 255, 0.14)',
-  borderStrong: 'rgba(255, 255, 255, 0.24)',
+  borderStrong: 'rgba(255, 255, 255, 0.26)',
 
-  userBubble: '#2E2E30',
+  userBubble: '#1C1C1C',
   assistantBubble: 'transparent',
 
   success: '#30D158',
@@ -179,14 +230,84 @@ export const darkTheme: Theme = {
   ember: '#FF9F0A',
   emberWash: 'rgba(255, 159, 10, 0.16)',
 
-  toolSurface: '#171717',
+  toolSurface: '#141414',
   toolBorder: 'rgba(255, 255, 255, 0.14)',
 
   codeSurface: '#000000',
   codeText: '#FAFAFA',
 
-  shadow: 'rgba(0, 0, 0, 0.50)',
+  shadow: 'rgba(0, 0, 0, 0.60)',
+
+  glassEdge: 'rgba(255, 255, 255, 0.22)',
+  glassShadow: 'rgba(0, 0, 0, 0.55)',
 };
+
+/**
+ * The glass material.
+ *
+ * The chrome — the bar, the sheet, the composer — becomes translucent
+ * and picks up a specular edge, while the content stays on a solid
+ * card. Apple's rule is that the blur belongs on the floating
+ * functional layer and never in the content, so that is exactly where
+ * it is applied here.
+ *
+ * The surfaces are translucent white over the canvas in the light
+ * appearance and translucent white over black in the dark one: the same
+ * recipe, because a glass panel is white light scattered by the
+ * surface whichever way the room is lit.
+ */
+export function glassTheme(base: Theme): Theme {
+  const dark = base.mode === 'dark';
+
+  return {
+    ...base,
+    material: 'glass',
+    glass: true,
+
+    // The page behind the glass. In the light appearance it is a soft
+    // blue-grey, so the white panels have something to sit on; in the
+    // dark one it stays true black for the AMOLED panel.
+    canvas: dark ? '#000000' : '#E9ECF3',
+    grouped: dark ? '#000000' : '#E9ECF3',
+
+    // The content stays on a *solid* card. Apple's rule is that the blur
+    // belongs on the floating functional layer and never in the content,
+    // and a card you cannot read is a worse problem than a card that is
+    // not quite glass.
+    surface: dark ? '#0A0A0A' : '#FFFFFF',
+
+    // The chrome is what is made of glass: the tab bar, the header bars,
+    // the composer, the sheets and the drawer. They are translucent, so
+    // the thread behind them shows through.
+    surfaceRaised: dark
+      ? 'rgba(255, 255, 255, 0.13)'
+      : 'rgba(255, 255, 255, 0.78)',
+
+    // A recessed field — the composer's text box, the search box. It
+    // stays a solid fill: it is a hole in the surface, not a pane of
+    // glass, and a translucent hole on a translucent bar is mud.
+    surfaceSunken: dark ? '#141414' : '#F0F0F0',
+    drawer: dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.72)',
+
+    border: dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(10, 10, 10, 0.10)',
+    borderStrong: dark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(10, 10, 10, 0.20)',
+
+    userBubble: dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(10, 10, 10, 0.06)',
+    toolSurface: dark ? '#141414' : '#FFFFFF',
+    toolBorder: dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(10, 10, 10, 0.10)',
+
+    accentWash: dark ? 'rgba(250, 250, 250, 0.12)' : 'rgba(10, 10, 10, 0.06)',
+
+    glassEdge: dark ? 'rgba(255, 255, 255, 0.26)' : 'rgba(255, 255, 255, 0.92)',
+    glassShadow: dark ? 'rgba(0, 0, 0, 0.60)' : 'rgba(15, 20, 40, 0.18)',
+  };
+}
+
+/** The theme for a mode and a material. */
+export function themeFor(mode: ThemeMode, material: ThemeMaterial): Theme {
+  const base = mode === 'light' ? lightTheme : darkTheme;
+  return material === 'glass' ? glassTheme(base) : base;
+}
 
 /** Spacing scale (4pt grid). */
 export const spacing = {
@@ -273,9 +394,6 @@ export const typography = {
   monoSm: { fontSize: 11.5, lineHeight: 16, fontFamily: 'monospace' as const },
 
   // Aliases for the names the screens already use.
-  // The greeting. Atomic Chat sizes its home headline at 1.5x the base
-  // on a phone (24px) and 1.75x on a desktop (28px), weight 500, with
-  // -0.038em of tracking.
   display: {
     fontSize: 24,
     lineHeight: 29,
@@ -305,6 +423,74 @@ export const motion = {
   base: 220,
   slow: 320,
 };
+
+/**
+ * The style of a floating glass panel.
+ *
+ * A panel is translucent, has a hairline border, and catches the light
+ * along its top edge. The shadow is what separates it from whatever it
+ * floats over — without it, a translucent rectangle on a similar
+ * background disappears.
+ */
+export function glassPanel(theme: Theme, cornerRadius: number = radius.lg) {
+  if (!theme.glass) {
+    return {
+      backgroundColor: theme.surface,
+      borderRadius: cornerRadius,
+    };
+  }
+
+  return {
+    backgroundColor: theme.surfaceRaised,
+    borderRadius: cornerRadius,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: theme.border,
+    borderTopColor: theme.glassEdge,
+    shadowColor: theme.glassShadow,
+    shadowOpacity: 1,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  };
+}
+
+/**
+ * The style of a full-bleed glass bar — a header or a tab bar.
+ *
+ * `edge` is the side that faces the content. Light catches the upper
+ * side of a rounded edge, so a bar under the content takes its
+ * specular line on top, and a bar over the content takes it underneath.
+ */
+export function glassBar(
+  theme: Theme,
+  edge: 'top' | 'bottom' = 'bottom',
+) {
+  const line = {
+    borderBottomWidth: edge === 'bottom' ? StyleSheet.hairlineWidth : 0,
+    borderTopWidth: edge === 'top' ? StyleSheet.hairlineWidth : 0,
+  };
+
+  if (!theme.glass) {
+    return {
+      backgroundColor: theme.canvas,
+      ...line,
+      borderBottomColor: theme.border,
+      borderTopColor: theme.border,
+    };
+  }
+
+  return {
+    backgroundColor: theme.surfaceRaised,
+    ...line,
+    borderBottomColor: edge === 'bottom' ? theme.glassEdge : theme.border,
+    borderTopColor: edge === 'top' ? theme.glassEdge : theme.border,
+    shadowColor: theme.glassShadow,
+    shadowOpacity: 1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: edge === 'top' ? 6 : -6 },
+    elevation: 12,
+  };
+}
 
 /** Human-readable byte size. */
 export function formatBytes(bytes?: number): string {

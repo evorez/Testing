@@ -2,13 +2,12 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FlatList,
   KeyboardAvoidingView,
-  Platform,
   StyleSheet,
   Text,
   View,
   useWindowDimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { MessageBubble } from '../components/MessageBubble';
@@ -27,11 +26,13 @@ import { modelLocalPath } from '../llama/downloader';
 import { getContext } from '../llama/engine';
 
 export function ChatScreen({
-  onOpenDiscover,
+  onOpenModels,
 }: {
-  onOpenDiscover?: () => void;
+  /** Opens the Models section, where the Hub is browsed. */
+  onOpenModels?: () => void;
 }) {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const wide = width >= 760;
 
@@ -289,7 +290,7 @@ export function ChatScreen({
         downloadedIds={downloadedIds}
         onSelect={handlePickModel}
         onClose={() => setPickerOpen(false)}
-        onBrowse={onOpenDiscover}
+        onBrowse={onOpenModels}
       />
     </SafeAreaView>
   );
@@ -303,7 +304,7 @@ export function ChatScreen({
           showMenu={!wide}
           onMenu={() => setDrawerOpen(true)}
           onPressTitle={() => setPickerOpen(true)}
-          onSearch={onOpenDiscover}
+          onSearch={onOpenModels}
         />
 
         {statusLine ? (
@@ -342,9 +343,29 @@ export function ChatScreen({
           }
         />
 
+        {/*
+          The composer has to sit above the keyboard on Android too.
+
+          The app draws edge to edge (`edgeToEdgeEnabled=true`, target
+          SDK 36), and in edge-to-edge mode Android no longer resizes the
+          window for the keyboard — `adjustResize` is ignored and the IME
+          arrives as an inset instead. React Native 0.87 reports that
+          inset as `keyboardDidShow`, so the way to stay above the
+          keyboard is to pad, not to hope the window shrinks.
+
+          `keyboardVerticalOffset` is the top safe-area inset, and it is
+          not a fudge: this view's origin is *below* the status bar (the
+          screen's SafeAreaView pads the top), while the keyboard's
+          `screenY` is measured from the top of the screen. Subtracting
+          the inset puts the two in the same coordinate space. Without it
+          the composer sat a status bar's height too low, and on a device
+          where the window genuinely does resize — `adjustResize` still
+          works below Android 15 — the same arithmetic lands on zero and
+          nothing is padded twice.
+        */}
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          keyboardVerticalOffset={0}
+          behavior="padding"
+          keyboardVerticalOffset={insets.top}
         >
           <Composer
             value={input}

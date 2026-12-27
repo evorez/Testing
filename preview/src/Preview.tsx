@@ -28,16 +28,19 @@ const SCREENS: Array<{ key: Screen; label: string }> = [
 export function Preview() {
   const [screen, setScreen] = useState<Screen>('chat');
   const [mode, setMode] = useState<'light' | 'dark'>('light');
-  const [sort, setSort] = useState<ModelSort>('ram-asc');
+  const [material, setMaterial] = useState<'solid' | 'glass'>('solid');
+  const [sort, setSort] = useState<ModelSort>('likes');
   const [input, setInput] = useState('');
 
   return (
-    <ThemeProvider override={mode}>
+    <ThemeProvider override={mode} material={material}>
       <Shell
         screen={screen}
         setScreen={setScreen}
         mode={mode}
         setMode={setMode}
+        material={material}
+        setMaterial={setMaterial}
       >
         <Phone>
           {screen === 'models' ? (
@@ -93,12 +96,16 @@ function Shell({
   setScreen,
   mode,
   setMode,
+  material,
+  setMaterial,
 }: {
   children: React.ReactNode;
   screen: Screen;
   setScreen: (s: Screen) => void;
   mode: 'light' | 'dark';
   setMode: (m: 'light' | 'dark') => void;
+  material: 'solid' | 'glass';
+  setMaterial: (m: 'solid' | 'glass') => void;
 }) {
   const theme = useTheme();
 
@@ -127,6 +134,24 @@ function Shell({
                 ]}
               >
                 {m === 'light' ? 'Light' : 'Dark'}
+              </Text>
+            ))}
+          </View>
+
+          <View style={[styles.segment, { backgroundColor: theme.surfaceSunken }]}>
+            {(['solid', 'glass'] as const).map(m => (
+              <Text
+                key={m}
+                onPress={() => setMaterial(m)}
+                style={[
+                  styles.segmentText,
+                  {
+                    color: material === m ? theme.ink : theme.inkFaint,
+                    fontWeight: material === m ? '700' : '500',
+                  },
+                ]}
+              >
+                {m === 'solid' ? 'Solid' : 'Glass'}
               </Text>
             ))}
           </View>
@@ -294,7 +319,6 @@ function ChatScreen({
       <View style={[styles.tabBar, { borderTopColor: theme.border }]}>
         {[
           { label: 'Chat', icon: 'chat' as const },
-          { label: 'Discover', icon: 'compass' as const },
           { label: 'Models', icon: 'layers' as const },
           { label: 'Settings', icon: 'sliders' as const },
         ].map(t => (
@@ -331,12 +355,7 @@ function ModelsTab({
 }) {
   const theme = useTheme();
 
-  const sorted = sortModels(
-    MODELS,
-    sort,
-    m => m.sizeBytes ?? 0,
-    m => DOWNLOADED_IDS.includes(m.id),
-  );
+  const sorted = sortModels(MODELS, sort, m => m.sizeBytes ?? 0);
 
   return (
     <View style={styles.fill}>
@@ -349,7 +368,7 @@ function ModelsTab({
           Models
         </Text>
         <Text style={[styles.modelsSub, { color: theme.inkFaint }, typography.bodySm]}>
-          Everything you have downloaded, and everything you could.
+          Synced with HuggingFace · {MODELS.length} models
         </Text>
 
         <View style={styles.modelsFilter}>
@@ -425,7 +444,7 @@ const styles = StyleSheet.create({
   },
   brand: { fontSize: 20, fontWeight: '700' },
   sub: { fontSize: 12.5, marginTop: 2 },
-  headerRight: { flexDirection: 'row', gap: 8 },
+  headerRight: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
   segment: { flexDirection: 'row', borderRadius: 999, padding: 3, gap: 2 },
   segmentText: { fontSize: 12.5, paddingHorizontal: 12, paddingVertical: 6 },
 

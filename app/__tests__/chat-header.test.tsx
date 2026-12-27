@@ -51,12 +51,12 @@ describe('the chat header', () => {
   });
 
   it('has a search button that opens the model browser', async () => {
-    const onOpenDiscover = jest.fn();
+    const onOpenModels = jest.fn();
 
     const { json } = await render(
       <AppProvider>
         <ThemeProvider>
-          <ChatScreen onOpenDiscover={onOpenDiscover} />
+          <ChatScreen onOpenModels={onOpenModels} />
         </ThemeProvider>
       </AppProvider>,
     );
@@ -66,7 +66,7 @@ describe('the chat header', () => {
 
     await press(button);
 
-    expect(onOpenDiscover).toHaveBeenCalled();
+    expect(onOpenModels).toHaveBeenCalled();
   });
 
   it('shows the model name in the middle, and it opens the picker', async () => {

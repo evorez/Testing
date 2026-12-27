@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -13,6 +14,14 @@ import { pick, keepLocalCopy } from '@react-native-documents/picker';
 import * as fs from '../llama/fs';
 import { CATALOG } from '../llama/catalog';
 import { listRepoFiles } from '../llama/hf';
+import {
+  discoveryToEntry,
+  knownSize,
+  mergeCatalog,
+  resolveMissingSizes,
+  syncDiscoveries,
+  type Discovery,
+} from '../llama/discovery';
 import {
   downloadModel,
   freeDiskBytes,
@@ -40,21 +49,26 @@ import { radius, spacing, typography } from '../theme';
 import type { ModelEntry } from '../types';
 
 /**
- * Models screen.
+ * Models — and Discover, merged into one place.
  *
- * Three ways to get a model:
- *   1. Download one of the curated builds.
- *   2. Discover any GGUF on HuggingFace (the Discover tab).
- *   3. Import a .gguf you already have — we read its real metadata out of
- *      the file header, so it shows up with its true name, family, quant and
- *      parameter count. That's what makes *any* model work, not just the
- *      ones we happened to list.
+ * There used to be two screens: a curated list of builds, and a
+ * Discover tab that showed nothing at all until you typed a search.
+ * That second behaviour was the problem. Somebody opening the app wants
+ * to see the good models, not to be told what to type.
+ *
+ * So this screen syncs the Hub's most-liked GGUF repositories the moment
+ * it opens, puts them in one list with the curated builds, and sorts
+ * that list by the community's favourites. The search box is still here,
+ * but it filters a list that is already full — nothing depends on it.
+ *
+ * The size orders are there because the first question with a local
+ * model is "will this fit on my phone", and the answer needs the real
+ * byte size, which is read from the Hub rather than guessed.
+ *
+ * Every card can be downloaded and then loaded without leaving the
+ * screen.
  */
-export function ModelsScreen({
-  onOpenDiscover,
-}: {
-  onOpenDiscover?: () => void;
-}) {
+export function ModelsScreen() {
   const theme = useTheme();
   const {
     device,
@@ -73,20 +87,39 @@ export function ModelsScreen({
   const [diskUsage, setDiskUsage] = useState(0);
   const [freeSpace, setFreeSpace] = useState<number | undefined>();
   const [showUncensored, setShowUncensored] = useState(true);
-  const [sort, setSort] = useState<ModelSort>('ram-asc');
+  const [sort, setSort] = useState<ModelSort>('likes');
+  const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
+
+  /** What the Hub offered us the last time we synced. */
+  const [discoveries, setDiscoveries] = useState<Discovery[]>([]);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   /** The running download for each model, so it can be cancelled. */
   const handles = useRef<Record<string, DownloadHandle | undefined>>({});
   /** Models the user stopped, so the message says so. */
   const cancelled = useRef<Set<string>>(new Set());
+  /** Bumped on every sync so a stale one cannot overwrite a newer one. */
+  const syncToken = useRef(0);
+  /** Whether the screen is still mounted, so no state is set after it goes. */
+  const alive = useRef(true);
+
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
 
   const refreshLocal = useCallback(async () => {
     const next: Record<string, boolean> = {};
     for (const m of [...customModels, ...CATALOG]) {
       next[m.id] = await fs.exists(modelLocalPath(m));
     }
-    setDownloaded(next);
+    // Merged, not replaced: the synced models are checked separately, and
+    // a wholesale replacement would wipe their state out.
+    setDownloaded(prev => ({ ...prev, ...next }));
     setDiskUsage(await modelsDiskUsage());
     setFreeSpace(await freeDiskBytes());
   }, [customModels]);
@@ -95,7 +128,7 @@ export function ModelsScreen({
     refreshLocal();
   }, [refreshLocal]);
 
-  // Pull real byte sizes from the HuggingFace API.
+  // Pull real byte sizes for the curated builds from the HuggingFace API.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -117,33 +150,130 @@ export function ModelsScreen({
     };
   }, []);
 
-  const visible = useMemo(() => {
-    const all = [...customModels, ...CATALOG];
-    return showUncensored ? all : all.filter(m => !m.uncensored);
-  }, [showUncensored, customModels]);
+  /**
+   * Sync the Hub.
+   *
+   * This runs the moment the screen opens, so the list is never empty
+   * and the user never has to search for anything. The curated builds
+   * stay on screen while it happens, so the screen is useful
+   * immediately even offline.
+   */
+  const sync = useCallback(async () => {
+    const token = ++syncToken.current;
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      const found = await syncDiscoveries();
+      if (!alive.current || token !== syncToken.current) return;
+      // A repository whose size was resolved earlier does not have to
+      // wait for the file tree again.
+      setDiscoveries(
+        found.map(d => {
+          const known = knownSize(d.repo);
+          if (!known || d.sizeBytes) return d;
+          return { ...d, file: d.file ?? known.file, sizeBytes: known.sizeBytes };
+        }),
+      );
+
+      // The listing carries the file names but not always their sizes, so
+      // the file tree is asked for what is missing — a few repositories
+      // at a time, and the cards update as the answers land. The curated
+      // builds are left out: their file is already being resolved.
+      const curated = new Set(CATALOG.map(m => m.repo));
+      void resolveMissingSizes(
+        found.filter(d => !curated.has(d.repo)),
+        (repo, file, sizeBytes) => {
+        if (!alive.current || token !== syncToken.current) return;
+          setDiscoveries(prev =>
+            prev.map(d =>
+              d.repo === repo && !d.sizeBytes
+                ? { ...d, file: d.file ?? file, sizeBytes }
+                : d,
+            ),
+          );
+        },
+      );
+    } catch (err) {
+      if (!alive.current || token !== syncToken.current) return;
+      setSyncError((err as Error).message);
+    } finally {
+      if (alive.current && token === syncToken.current) setSyncing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    sync();
+  }, [sync]);
 
   /**
-   * The order of the list.
+   * Are the synced models on this device?
    *
-   * Sizes come from the HuggingFace API for the curated models and from the
-   * file on disk for imported ones, so the sort works on a resolver rather
-   * than on a field.
+   * A model the user downloaded from the Hub has to offer to load itself
+   * afterwards, and it has to be findable by the model picker in the
+   * chat. The check runs again whenever the sync resolves a file, because
+   * the file is half of the path the model is stored under.
    */
-  const sizeOf = useCallback(
-    (model: ModelEntry) => sizes[model.id] ?? model.sizeBytes ?? 0,
-    [sizes],
+  useEffect(() => {
+    if (!discoveries.length) return;
+    let cancelled = false;
+    (async () => {
+      const next: Record<string, boolean> = {};
+      for (const d of discoveries) {
+        if (!d.file) continue;
+        const entry = discoveryToEntry(d);
+        next[entry.id] = await fs.exists(modelLocalPath(entry));
+      }
+      if (!cancelled) setDownloaded(prev => ({ ...prev, ...next }));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [discoveries]);
+
+  /** The whole catalogue: the curated builds plus everything the Hub offered. */
+  const catalogue = useMemo(
+    () => mergeCatalog(discoveries, sizes),
+    [discoveries, sizes],
   );
 
+  /** The curated builds whose file we already know the size of. */
+  const sizeOf = useCallback((model: ModelEntry) => model.sizeBytes ?? 0, []);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return catalogue.filter(model => {
+      if (!showUncensored && model.uncensored) return false;
+      if (!q) return true;
+      return (
+        model.name.toLowerCase().includes(q) ||
+        model.repo.toLowerCase().includes(q) ||
+        model.family.toLowerCase().includes(q) ||
+        (model.params ?? '').toLowerCase().includes(q)
+      );
+    });
+  }, [catalogue, showUncensored, query]);
+
   const sorted = useMemo(
-    () =>
-      sortModels(
-        visible,
-        sort,
-        sizeOf,
-        model => !!downloaded[model.id],
-      ),
-    [visible, sort, sizeOf, downloaded],
+    () => sortModels(filtered, sort, sizeOf),
+    [filtered, sort, sizeOf],
   );
+
+  /** The models that are already on this device. */
+  const onDevice = useMemo(() => {
+    const seen = new Set<string>();
+    const models: ModelEntry[] = [];
+    // A model fetched from the Hub is both remembered *and* in the
+    // catalogue, so it is listed once.
+    for (const model of [
+      ...customModels,
+      ...catalogue.filter(m => downloaded[m.id]),
+    ]) {
+      if (seen.has(model.id)) continue;
+      seen.add(model.id);
+      models.push(model);
+    }
+    return models;
+  }, [customModels, catalogue, downloaded]);
 
   const handleDownload = useCallback(
     async (model: ModelEntry) => {
@@ -159,7 +289,16 @@ export function ModelsScreen({
         return;
       }
 
-      const size = sizes[model.id];
+      if (!model.file) {
+        Alert.alert(
+          'Still syncing',
+          'The Hub has not told us which file to fetch yet. Try again in ' +
+            'a moment.',
+        );
+        return;
+      }
+
+      const size = model.sizeBytes;
       if (freeSpace && size && freeSpace < size * 1.2) {
         Alert.alert(
           'Not enough storage',
@@ -199,6 +338,19 @@ export function ModelsScreen({
         handles.current[model.id] = handle;
         await handle.promise;
         handles.current[model.id] = undefined;
+
+        // A model fetched from the Hub is remembered, so the model picker
+        // in the chat can offer it on the next launch. The curated builds
+        // are already in the app, so they are not registered twice.
+        const curated = CATALOG.some(m => m.repo === model.repo);
+        if (!curated) {
+          await registerCustomModel({
+            ...model,
+            sizeBytes: model.sizeBytes,
+          });
+        }
+        setDownloaded(prev => ({ ...prev, [model.id]: true }));
+
         await selectModel(model);
         await ensureModelLoaded(model);
       } catch (err) {
@@ -220,7 +372,13 @@ export function ModelsScreen({
         await refreshLocal();
       }
     },
-    [sizes, freeSpace, refreshLocal, selectModel, ensureModelLoaded],
+    [
+      freeSpace,
+      refreshLocal,
+      selectModel,
+      ensureModelLoaded,
+      registerCustomModel,
+    ],
   );
 
   /** Stop a download that is already running. */
@@ -228,6 +386,15 @@ export function ModelsScreen({
     cancelled.current.add(model.id);
     handles.current[model.id]?.cancel();
   }, []);
+
+  /** Load a model that is already on the device. */
+  const handleLoad = useCallback(
+    async (model: ModelEntry) => {
+      await selectModel(model);
+      await ensureModelLoaded(model);
+    },
+    [selectModel, ensureModelLoaded],
+  );
 
   /**
    * Import a .gguf from the device and read its real metadata.
@@ -335,17 +502,83 @@ export function ModelsScreen({
     [removeCustomModel, refreshLocal],
   );
 
-  const uncensoredCount = visible.filter(m => m.uncensored).length;
+  const uncensoredCount = catalogue.filter(m => m.uncensored).length;
 
   return (
     <SafeAreaView
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+      >
         <LargeTitle>Models</LargeTitle>
 
-        <ListSection header="This device">
+        {/*
+          The sync row. It says what the list is and what it is doing, so
+          the list is never a mystery: "synced, 24 models" or "offline".
+        */}
+        <View style={styles.syncRow}>
+          <View style={styles.syncTextWrap}>
+            <Text style={[styles.syncTitle, { color: theme.ink }, typography.body]}>
+              {syncing
+                ? 'Syncing with HuggingFace…'
+                : syncError
+                  ? 'Could not sync with HuggingFace'
+                  : `Synced with HuggingFace · ${catalogue.length} models`}
+            </Text>
+            <Text style={[styles.syncSub, { color: theme.inkFaint }, typography.caption1]}>
+              {syncError
+                ? syncError
+                : 'The most-liked builds on the Hub, already downloaded or one tap away.'}
+            </Text>
+          </View>
+          <Pressable
+            onPress={sync}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Sync models with HuggingFace"
+            style={[styles.refreshButton, { borderColor: theme.border }]}
+          >
+            {syncing ? (
+              <ActivityIndicator size="small" color={theme.inkSoft} />
+            ) : (
+              <Icon name="refresh" size={16} color={theme.inkSoft} />
+            )}
+          </Pressable>
+        </View>
+
+        <View style={[styles.searchField, { backgroundColor: theme.surfaceSunken }]}>
+          <Icon name="search" size={17} color={theme.inkFaint} />
+          <TextInput
+            style={[styles.searchInput, { color: theme.ink }, typography.body]}
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Filter models…"
+            placeholderTextColor={theme.inkFaint}
+            autoCapitalize="none"
+            autoCorrect={false}
+            returnKeyType="search"
+            accessibilityLabel="Filter models"
+          />
+          {query ? (
+            <Pressable
+              onPress={() => setQuery('')}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel="Clear filter"
+            >
+              <Icon name="close" size={15} color={theme.inkFaint} />
+            </Pressable>
+          ) : null}
+        </View>
+
+        <View style={styles.sortWrap}>
+          <SortChips value={sort} onChange={setSort} />
+        </View>
+
+        <ListSection header="Device">
           <ListRow
             title="Memory"
             value={
@@ -365,38 +598,79 @@ export function ModelsScreen({
             detail={`${formatBytes(diskUsage)} used${
               freeSpace ? ` · ${formatBytes(freeSpace)} free` : ''
             }`}
+            last
           />
         </ListSection>
 
-        {onOpenDiscover ? (
-          <ListSection>
-            <ListRow
-              title="Browse HuggingFace"
-              detail="Find any GGUF model, including abliterated builds"
-              icon="compass"
-              onPress={onOpenDiscover}
-            />
-            <ListRow
-              title="Import a .gguf"
-              detail={
-                busy
-                  ? 'Reading the file…'
-                  : 'Read a model file already on this device'
-              }
-              icon="plus"
-              onPress={handleImport}
-              accessory={
-                busy ? <ActivityIndicator color={theme.inkFaint} /> : undefined
-              }
-              last
-            />
+        <ListSection>
+          <ListRow
+            title="Import a .gguf"
+            detail={
+              busy
+                ? 'Reading the file…'
+                : 'Read a model file already on this device'
+            }
+            icon="plus"
+            onPress={handleImport}
+            accessory={
+              busy ? <ActivityIndicator color={theme.inkFaint} /> : undefined
+            }
+            last
+          />
+        </ListSection>
+
+        {onDevice.length ? (
+          <ListSection header="On this device">
+            {onDevice.map(model => (
+              <ModelCard
+                key={`local:${model.id}`}
+                model={model}
+                theme={theme}
+                sizeBytes={model.sizeBytes}
+                downloaded
+                progress={progress[model.id]}
+                active={selectedModel?.id === model.id && selectedModelReady}
+                isActive={selectedModel?.id === model.id}
+                onLoad={() => handleLoad(model)}
+                onDownload={() => handleDownload(model)}
+                onCancel={() => cancelDownload(model)}
+                onDelete={
+                  isImportedModel(model) ? () => handleDelete(model) : undefined
+                }
+              />
+            ))}
           </ListSection>
         ) : null}
 
-        <ListSection header="Order">
-          <View style={styles.sortWrap}>
-            <SortChips value={sort} onChange={setSort} />
-          </View>
+        <ListSection header="HuggingFace">
+          {sorted.length ? (
+            sorted.map(model => (
+              <ModelCard
+                key={model.id}
+                model={model}
+                theme={theme}
+                sizeBytes={model.sizeBytes}
+                downloaded={!!downloaded[model.id]}
+                progress={progress[model.id]}
+                active={selectedModel?.id === model.id && selectedModelReady}
+                isActive={selectedModel?.id === model.id}
+                onLoad={() => handleLoad(model)}
+                onDownload={() => handleDownload(model)}
+                onCancel={() => cancelDownload(model)}
+              />
+            ))
+          ) : (
+            <Text style={[styles.empty, { color: theme.inkFaint }]}>
+              {query
+                ? `No models matched “${query}”.`
+                : syncing
+                  ? 'Syncing with HuggingFace…'
+                  : 'Nothing to show yet. Pull to sync, or check your connection.'}
+            </Text>
+          )}
+        </ListSection>
+
+        <ListSection>
           <ListRow
             title="Show uncensored builds"
             value={`${uncensoredCount}`}
@@ -421,180 +695,193 @@ export function ModelsScreen({
           />
         </ListSection>
 
-        {sorted.map(model => {
-          const size = sizes[model.id] ?? model.sizeBytes;
-          const ramNeeded = Math.round(((size ?? 0) / (1024 * 1024)) * 1.5);
-          const fits =
-            device && ramNeeded ? ramNeeded <= device.usableRamMb : null;
-          const isDownloaded = !!downloaded[model.id];
-          const imported = isImportedModel(model);
-          const isActive =
-            selectedModel?.id === model.id && selectedModelReady;
-
-          return (
-            <View
-              key={model.id}
-              style={[
-                styles.card,
-                {
-                  backgroundColor: isActive ? theme.surface : theme.surfaceSunken,
-                  borderColor: isActive ? theme.ink : theme.border,
-                },
-              ]}
-            >
-              <View style={styles.cardHeader}>
-                <Text style={[styles.cardName, { color: theme.ink }, typography.body]}>
-                  {model.name}
-                </Text>
-                {model.uncensored ? (
-                  <View style={[styles.badge, { backgroundColor: theme.emberWash }]}>
-                    <Text style={[styles.badgeText, { color: theme.ember }]}>
-                      UNCENSORED
-                    </Text>
-                  </View>
-                ) : null}
-                {model.vision ? (
-                  <View
-                    style={[styles.badge, { backgroundColor: theme.accentWash }]}
-                  >
-                    <Text style={[styles.badgeText, { color: theme.inkSoft }]}>
-                      VISION
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-
-              <Text style={[styles.cardMeta, { color: theme.inkFaint }]}>
-                {model.params ? `${model.params} · ` : ''}
-                {model.quant ? `${model.quant} · ` : ''}
-                {model.family} · {model.license}
-              </Text>
-
-              {model.notes ? (
-                <Text style={[styles.cardNotes, { color: theme.inkSoft }]}>
-                  {model.notes}
-                </Text>
-              ) : null}
-
-              <View style={styles.statsRow}>
-                <Text style={[styles.stat, { color: theme.inkFaint }]}>
-                  {isDownloaded ? '✓ downloaded' : formatBytes(size)}
-                </Text>
-                {ramNeeded > 0 ? (
-                  <Text
-                    style={[
-                      styles.stat,
-                      { color: fits === false ? theme.danger : theme.inkFaint },
-                    ]}
-                  >
-                    ~{ramNeeded} MB RAM
-                    {fits === false && device
-                      ? ` (you have ~${device.usableRamMb} MB)`
-                      : ''}
-                  </Text>
-                ) : null}
-              </View>
-
-              {fits === false ? (
-                <Text style={[styles.warn, { color: theme.warning }]}>
-                  ⚠ Likely too big for this device — Android may kill the app
-                  while loading. Try a smaller quant.
-                </Text>
-              ) : null}
-
-              {progress[model.id] ? (
-                <View style={styles.progressWrap}>
-                  <View
-                    style={[styles.progressTrack, { backgroundColor: theme.border }]}
-                  >
-                    <View
-                      style={[
-                        styles.progressFill,
-                        {
-                          backgroundColor: theme.accent,
-                          width: `${Math.round(
-                            (progress[model.id].fraction ?? 0) * 100,
-                          )}%`,
-                        },
-                      ]}
-                    />
-                  </View>
-                  <Text style={[styles.progressText, { color: theme.inkFaint }]}>
-                    {describeProgress(progress[model.id])}
-                  </Text>
-                </View>
-              ) : null}
-
-              <View style={styles.actions}>
-                {progress[model.id] ? (
-                  <>
-                    <ActivityIndicator color={theme.ink} />
-                    <Pressable
-                      onPress={() => cancelDownload(model)}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Cancel the download of ${model.name}`}
-                    >
-                      <Text style={[styles.deleteText, { color: theme.inkSoft }]}>
-                        Cancel
-                      </Text>
-                    </Pressable>
-                  </>
-                ) : isDownloaded ? (
-                  <Pressable
-                    onPress={async () => {
-                      await selectModel(model);
-                      await ensureModelLoaded(model);
-                    }}
-                    style={[styles.button, { backgroundColor: theme.accentFill }]}
-                  >
-                    <Text style={[styles.buttonText, { color: theme.onAccent }]}>
-                      {selectedModel?.id === model.id ? 'Loaded' : 'Load'}
-                    </Text>
-                  </Pressable>
-                ) : imported ? (
-                  // The file was imported and then removed from the
-                  // device. There is nowhere to fetch it from, so all that
-                  // is left is to delete the entry and import it again.
-                  <Text style={[styles.missingText, { color: theme.inkFaint }]}>
-                    File is missing
-                  </Text>
-                ) : (
-                  <Pressable
-                    onPress={() => handleDownload(model)}
-                    style={[styles.button, { backgroundColor: theme.accentFill }]}
-                  >
-                    <Text style={[styles.buttonText, { color: theme.onAccent }]}>
-                      Download
-                    </Text>
-                  </Pressable>
-                )}
-
-                {imported ? (
-                  <Pressable
-                    onPress={() => handleDelete(model)}
-                    hitSlop={8}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Delete ${model.name}`}
-                  >
-                    <Text style={[styles.deleteText, { color: theme.danger }]}>
-                      Delete
-                    </Text>
-                  </Pressable>
-                ) : null}
-              </View>
-            </View>
-          );
-        })}
-
         <Text style={[styles.footnote, { color: theme.inkFaint }]}>
-          Imported files are read directly: the app parses the GGUF header to
-          show the real name, family and quantisation. Sizes for the built-in
-          models come live from the HuggingFace Hub. Never bundle a GGUF in
-          the APK — download it on first run instead.
+          Sizes come live from the HuggingFace Hub, and the order is by the
+          community's likes unless you change it. Imported files are read
+          directly: the app parses the GGUF header to show the real name,
+          family and quantisation. Never bundle a GGUF in the APK — download
+          it on first run instead.
         </Text>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * One model, and the action that applies to it right now.
+ *
+ * A model on the device offers Load; one that is not offers Download.
+ * The card never asks the user to go and look for it somewhere else.
+ */
+function ModelCard({
+  model,
+  theme,
+  sizeBytes,
+  downloaded,
+  progress,
+  active,
+  isActive,
+  onLoad,
+  onDownload,
+  onCancel,
+  onDelete,
+}: {
+  model: ModelEntry;
+  theme: ReturnType<typeof useTheme>;
+  sizeBytes?: number;
+  downloaded: boolean;
+  progress?: DownloadProgress;
+  active: boolean;
+  isActive: boolean;
+  onLoad: () => void;
+  onDownload: () => void;
+  onCancel: () => void;
+  onDelete?: () => void;
+}) {
+  const ramNeeded = Math.round(((sizeBytes ?? 0) / (1024 * 1024)) * 1.5);
+  const imported = isImportedModel(model);
+
+  return (
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: active ? theme.surface : theme.surfaceSunken,
+          borderColor: active ? theme.ink : theme.border,
+        },
+      ]}
+    >
+      <View style={styles.cardHeader}>
+        <Text style={[styles.cardName, { color: theme.ink }, typography.body]}>
+          {model.name}
+        </Text>
+        {model.uncensored ? (
+          <View style={[styles.badge, { backgroundColor: theme.emberWash }]}>
+            <Text style={[styles.badgeText, { color: theme.ember }]}>
+              UNCENSORED
+            </Text>
+          </View>
+        ) : null}
+        {model.vision ? (
+          <View style={[styles.badge, { backgroundColor: theme.accentWash }]}>
+            <Text style={[styles.badgeText, { color: theme.inkSoft }]}>
+              VISION
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      <Text style={[styles.cardMeta, { color: theme.inkFaint }]}>
+        {model.params ? `${model.params} · ` : ''}
+        {model.quant ? `${model.quant} · ` : ''}
+        {model.family} · {model.license}
+      </Text>
+
+      <Text style={[styles.repo, { color: theme.inkFaint }]} numberOfLines={1}>
+        {model.repo}
+      </Text>
+
+      {model.notes ? (
+        <Text style={[styles.cardNotes, { color: theme.inkSoft }]}>
+          {model.notes}
+        </Text>
+      ) : null}
+
+      <View style={styles.statsRow}>
+        <Text style={[styles.stat, { color: theme.inkFaint }]}>
+          {downloaded ? '✓ downloaded' : formatBytes(sizeBytes)}
+        </Text>
+        {ramNeeded > 0 ? (
+          <Text style={[styles.stat, { color: theme.inkFaint }]}>
+            ~{ramNeeded} MB RAM
+          </Text>
+        ) : null}
+        {model.likes ? (
+          <Text style={[styles.stat, { color: theme.inkFaint }]}>
+            ♥ {model.likes.toLocaleString()}
+          </Text>
+        ) : null}
+      </View>
+
+      {progress ? (
+        <View style={styles.progressWrap}>
+          <View style={[styles.progressTrack, { backgroundColor: theme.border }]}>
+            <View
+              style={[
+                styles.progressFill,
+                {
+                  backgroundColor: theme.accent,
+                  width: `${Math.round((progress.fraction ?? 0) * 100)}%`,
+                },
+              ]}
+            />
+          </View>
+          <Text style={[styles.progressText, { color: theme.inkFaint }]}>
+            {describeProgress(progress)}
+          </Text>
+        </View>
+      ) : null}
+
+      <View style={styles.actions}>
+        {progress ? (
+          <>
+            <ActivityIndicator color={theme.ink} />
+            <Pressable
+              onPress={onCancel}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`Cancel the download of ${model.name}`}
+            >
+              <Text style={[styles.deleteText, { color: theme.inkSoft }]}>
+                Cancel
+              </Text>
+            </Pressable>
+          </>
+        ) : downloaded ? (
+          <Pressable
+            onPress={onLoad}
+            style={[styles.button, { backgroundColor: theme.accentFill }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Load ${model.name}`}
+          >
+            <Text style={[styles.buttonText, { color: theme.onAccent }]}>
+              {isActive ? 'Loaded' : 'Load'}
+            </Text>
+          </Pressable>
+        ) : imported ? (
+          // The file was imported and then removed from the device. There
+          // is nowhere to fetch it from, so all that is left is to delete
+          // the entry and import it again.
+          <Text style={[styles.missingText, { color: theme.inkFaint }]}>
+            File is missing
+          </Text>
+        ) : (
+          <Pressable
+            onPress={onDownload}
+            style={[styles.button, { backgroundColor: theme.accentFill }]}
+            accessibilityRole="button"
+            accessibilityLabel={`Download ${model.name}`}
+          >
+            <Text style={[styles.buttonText, { color: theme.onAccent }]}>
+              Download
+            </Text>
+          </Pressable>
+        )}
+
+        {onDelete ? (
+          <Pressable
+            onPress={onDelete}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Delete ${model.name}`}
+          >
+            <Text style={[styles.deleteText, { color: theme.danger }]}>
+              Delete
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
   );
 }
 
@@ -633,21 +920,35 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
 
-  title: { marginBottom: spacing.md },
+  syncRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.md,
+    gap: spacing.md,
+  },
+  syncTextWrap: { flex: 1 },
+  syncTitle: { fontWeight: '500' },
+  syncSub: { marginTop: 2 },
+  refreshButton: {
+    width: 36,
+    height: 36,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
-  deviceCard: {
+  searchField: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderRadius: radius.md,
-    borderWidth: 1,
-    padding: spacing.md,
+    paddingHorizontal: spacing.md,
+    height: 36,
     marginBottom: spacing.md,
   },
-  deviceTitle: {
-    fontSize: 10.5,
-    letterSpacing: 1,
-    fontWeight: '800',
-    marginBottom: 4,
-  },
-  deviceLine: { lineHeight: 19 },
+  searchInput: { flex: 1, padding: 0, marginLeft: spacing.sm },
+
+  sortWrap: { marginBottom: spacing.md },
 
   checkbox: {
     width: 20,
@@ -657,8 +958,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sortWrap: { padding: spacing.md, paddingBottom: spacing.md },
 
+  empty: { fontSize: 13.5, paddingVertical: spacing.lg, textAlign: 'center' },
 
   card: {
     borderRadius: radius.lg,
@@ -671,12 +972,11 @@ const styles = StyleSheet.create({
   badge: { borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2, marginRight: 4 },
   badgeText: { fontSize: 9.5, fontWeight: '600', letterSpacing: 0.4 },
   cardMeta: { fontSize: 12, marginTop: 4 },
+  repo: { fontSize: 11, marginTop: 2 },
   cardNotes: { fontSize: 12, lineHeight: 17, marginTop: 6 },
 
   statsRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.sm },
   stat: { fontSize: 11, marginRight: spacing.md, fontVariant: ['tabular-nums'] },
-
-  warn: { fontSize: 11, marginTop: spacing.sm, lineHeight: 16 },
 
   progressWrap: { flexDirection: 'row', alignItems: 'center', marginTop: spacing.sm },
   progressTrack: { flex: 1, height: 5, borderRadius: 3, overflow: 'hidden' },

@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme';
+import { glassBar, radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 
 /**
@@ -59,7 +59,18 @@ export function Composer({
   const canSend = !!value.trim() && !busy && !disabled;
 
   return (
-    <View style={[styles.wrap, { backgroundColor: theme.canvas }]}>
+    <View
+      style={[
+        styles.wrap,
+        // The composer's own field carries the border. The bar behind it
+        // only draws the line that separates it from the thread — and
+        // only when it is glass; in the solid material the composer sits
+        // straight on the canvas, the way Atomic Chat draws it.
+        theme.glass
+          ? glassBar(theme, 'top')
+          : { backgroundColor: theme.canvas },
+      ]}
+    >
       <View
         style={[
           styles.field,

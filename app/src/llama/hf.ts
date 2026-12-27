@@ -86,7 +86,34 @@ export type HfModel = {
   tags: string[];
   pipelineTag?: string;
   license?: string;
+  /** Present when the listing was asked for the full model record. */
+  siblings?: HfSibling[];
 };
+
+/**
+ * One file inside a repo, as the listing endpoint reports it.
+ *
+ * The list endpoint can be asked for the whole model record, which
+ * carries the file names. Whether it also carries their byte sizes
+ * depends on the Hub, so the size is read from whichever field is
+ * present and the file tree is used as the fallback.
+ */
+export type HfSibling = {
+  rfilename: string;
+  size?: number;
+  blobId?: string;
+  lfs?: { oid: string; size: number; pointerSize: number };
+};
+
+/** Turns the listing's file list into the same shape the tree gives. */
+export function siblingFiles(siblings?: HfSibling[]): HfFile[] {
+  if (!siblings?.length) return [];
+  return siblings.map(s => ({
+    path: s.rfilename,
+    size: s.size ?? s.lfs?.size ?? 0,
+    type: 'file',
+  }));
+}
 
 /**
  * Search the Hub for any GGUF model.
@@ -102,18 +129,33 @@ export async function searchModels(
     ggufOnly?: boolean;
     limit?: number;
     sort?: 'downloads' | 'likes' | 'createdAt';
+    /**
+     * Ask for the whole model record, which carries the file names.
+     * Off by default: it makes the response several times larger.
+     */
+    full?: boolean;
   },
 ): Promise<HfModel[]> {
   const {
     ggufOnly = true,
     limit = 40,
     sort = 'downloads',
+    full = false,
   } = options ?? {};
 
   const params = new URLSearchParams();
-  params.set('search', query);
+  // An empty search means "the whole Hub, sorted" — which is exactly
+  // what the Models screen wants on entry. Sending `search=` instead
+  // would ask the Hub for the empty string.
+  const trimmed = query.trim();
+  if (trimmed) params.set('search', trimmed);
   params.set('limit', String(limit));
   if (ggufOnly) params.set('filter', 'gguf');
+  if (full) {
+    params.set('full', 'true');
+    // `blobs` is what asks the Hub to include the LFS file sizes.
+    params.set('blobs', 'true');
+  }
   if (sort === 'downloads') {
     params.set('sort', 'downloads');
     params.set('direction', '-1');
@@ -144,6 +186,17 @@ export function isUncensoredRepo(model: HfModel): boolean {
 export function licenseOf(model: HfModel): string | undefined {
   const tag = model.tags.find(t => t.startsWith('license:'));
   return tag ? tag.slice('license:'.length) : undefined;
+}
+
+/**
+ * The models the Hub itself would put in front of somebody.
+ *
+ * This is what the Models screen syncs on entry: the most-liked GGUF
+ * repositories on the Hub, without the user having to search for
+ * anything.
+ */
+export async function topGgufModels(limit = 20): Promise<HfModel[]> {
+  return searchModels('', { sort: 'likes', limit, full: true });
 }
 
 /**

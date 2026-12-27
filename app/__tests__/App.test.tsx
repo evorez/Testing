@@ -52,9 +52,16 @@ test('renders the app shell without crashing', async () => {
   expect(texts).toContain('How can I help you today?');
   expect(texts).toContain('Choose a model');
   expect(texts).toContain('Chat');
-  expect(texts).toContain('Discover');
   expect(texts).toContain('Models');
   expect(texts).toContain('Settings');
+});
+
+test('keeps Models and Discover as one section', async () => {
+  const texts = collectText(await renderApp());
+
+  // Discover used to be a tab of its own. It is now part of Models, so
+  // the tab bar carries one fewer item and there is no separate screen.
+  expect(texts).not.toContain('Discover');
 });
 
 test('renders without a model selected and without crashing', async () => {

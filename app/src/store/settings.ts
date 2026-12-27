@@ -6,6 +6,15 @@ const SETTINGS_KEY = 'phoneai.settings.v1';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
+/**
+ * Which material the chrome is made of.
+ *
+ * 'solid' is the plain surface. 'glass' is the iOS 26/27 material, where
+ * the bar, the sheet and the composer float translucently over the
+ * content.
+ */
+export type MaterialPreference = 'solid' | 'glass';
+
 export type PersistedSettings = ChatSettings & {
   /** Catalog id of the model the user last used. */
   selectedModelId: string | null;
@@ -13,6 +22,8 @@ export type PersistedSettings = ChatSettings & {
   allowNetworkTools: boolean;
   /** Light / dark / follow the system. */
   theme: ThemePreference;
+  /** Solid surfaces, or the translucent iOS material. */
+  material: MaterialPreference;
   /** Models the user added themselves. */
   customModels: ModelEntry[];
 };
@@ -22,6 +33,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   selectedModelId: null,
   allowNetworkTools: false,
   theme: 'system',
+  material: 'solid',
   customModels: [],
 };
 
@@ -50,6 +62,10 @@ export async function loadSettings(): Promise<PersistedSettings> {
         parsed.theme === 'light' || parsed.theme === 'dark'
           ? parsed.theme
           : 'system',
+      material:
+        parsed.material === 'glass' || parsed.material === 'solid'
+          ? parsed.material
+          : 'solid',
       customModels: Array.isArray(parsed.customModels)
         ? parsed.customModels
         : [],

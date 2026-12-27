@@ -30,7 +30,8 @@ export type IconName =
   | 'check'
   | 'trash'
   | 'download'
-  | 'stop';
+  | 'stop'
+  | 'refresh';
 
 export function Icon({
   name,
@@ -46,6 +47,42 @@ export function Icon({
   const t = Math.max(1.5, Math.round(size * 0.09 * 10) / 10);
 
   switch (name) {
+    case 'refresh': {
+      // A three-quarter ring with the top-right quarter left open, and an
+      // arrowhead over the opening: the universal "go round again" mark.
+      const ring = size * 0.76;
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              width: ring,
+              height: ring,
+              borderRadius: ring / 2,
+              borderWidth: t,
+              borderColor: color,
+              borderTopColor: 'transparent',
+              transform: [{ rotate: '-40deg' }],
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              top: size * 0.04,
+              right: size * 0.04,
+              width: 0,
+              height: 0,
+              borderLeftWidth: t * 1.5,
+              borderRightWidth: t * 1.5,
+              borderBottomWidth: t * 2.8,
+              borderLeftColor: 'transparent',
+              borderRightColor: 'transparent',
+              borderBottomColor: color,
+            }}
+          />
+        </View>
+      );
+    }
+
     case 'menu':
       return (
         <View style={[styles.box, { width: size, height: size }, style]}>

@@ -58,6 +58,10 @@ export type ModelEntry = {
   notes?: string;
   /** Bytes — filled in live from the HuggingFace API when known. */
   sizeBytes?: number;
+  /** How many people gave the model a like on the Hub. */
+  likes?: number;
+  /** How many times the model was downloaded from the Hub. */
+  downloads?: number;
   /** Local file path once downloaded. */
   localPath?: string;
 };

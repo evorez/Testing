@@ -6,12 +6,11 @@ import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
 import { TabBar } from './src/components/TabBar';
 import type { IconName } from './src/components/Icon';
 import { ChatScreen } from './src/screens/ChatScreen';
-import { DiscoverScreen } from './src/screens/DiscoverScreen';
 import { ModelsScreen } from './src/screens/ModelsScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { radius, typography } from './src/theme';
 
-type Tab = 'chat' | 'discover' | 'models' | 'settings';
+type Tab = 'chat' | 'models' | 'settings';
 
 const TABS: Array<{
   key: Tab;
@@ -21,12 +20,11 @@ const TABS: Array<{
 }> = [
   { key: 'chat', label: 'Chat', icon: 'chat', accessibility: 'Chat' },
   {
-    key: 'discover',
-    label: 'Discover',
-    icon: 'compass',
-    accessibility: 'Discover models on HuggingFace',
+    key: 'models',
+    label: 'Models',
+    icon: 'layers',
+    accessibility: 'Models — yours, and everything on HuggingFace',
   },
-  { key: 'models', label: 'Models', icon: 'layers', accessibility: 'Your models' },
   {
     key: 'settings',
     label: 'Settings',
@@ -43,12 +41,9 @@ function Shell() {
     <View style={[styles.root, { backgroundColor: theme.canvas }]}>
       <View style={styles.body}>
         {tab === 'chat' ? (
-          <ChatScreen onOpenDiscover={() => setTab('discover')} />
+          <ChatScreen onOpenModels={() => setTab('models')} />
         ) : null}
-        {tab === 'discover' ? <DiscoverScreen /> : null}
-        {tab === 'models' ? (
-          <ModelsScreen onOpenDiscover={() => setTab('discover')} />
-        ) : null}
+        {tab === 'models' ? <ModelsScreen /> : null}
         {tab === 'settings' ? <SettingsScreen /> : null}
       </View>
 
@@ -60,7 +55,10 @@ function Shell() {
 function Themed() {
   const { settings } = useApp();
   return (
-    <ThemeProvider override={settings.theme === 'system' ? null : settings.theme}>
+    <ThemeProvider
+      override={settings.theme === 'system' ? null : settings.theme}
+      material={settings.material}
+    >
       <Shell />
     </ThemeProvider>
   );

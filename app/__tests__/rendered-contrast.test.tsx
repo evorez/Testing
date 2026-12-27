@@ -18,7 +18,6 @@ import { AppProvider } from '../src/store/AppContext';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { darkTheme, lightTheme } from '../src/theme';
 import { ChatScreen } from '../src/screens/ChatScreen';
-import { DiscoverScreen } from '../src/screens/DiscoverScreen';
 import { ModelsScreen } from '../src/screens/ModelsScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { render } from '../test-utils/render';
@@ -145,7 +144,6 @@ function effectiveBackground(node: Json, root: Json, fallback: string): string {
 
 const SCREENS: Array<[string, () => React.ReactElement]> = [
   ['Chat', () => <ChatScreen />],
-  ['Discover', () => <DiscoverScreen />],
   ['Models', () => <ModelsScreen />],
   ['Settings', () => <SettingsScreen />],
 ];

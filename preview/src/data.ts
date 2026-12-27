@@ -56,6 +56,7 @@ export const MODELS: ModelEntry[] = [
     license: 'llama3.2',
     uncensored: true,
     sizeBytes: 808_922_112,
+    likes: 412,
   },
   {
     id: 'mradermacher/SmolLM2-1.7B-Instruct-abliterated-GGUF@SmolLM2-1.7B-Instruct-abliterated.Q4_K_M.gguf',
@@ -68,6 +69,7 @@ export const MODELS: ModelEntry[] = [
     license: 'apache-2.0',
     uncensored: true,
     sizeBytes: 1_130_496_512,
+    likes: 268,
   },
   {
     id: 'mradermacher/Qwen3-1.7B-abliterated-GGUF@Qwen3-1.7B-abliterated.Q4_K_M.gguf',
@@ -80,6 +82,7 @@ export const MODELS: ModelEntry[] = [
     license: 'apache-2.0',
     uncensored: true,
     sizeBytes: 1_191_655_552,
+    likes: 531,
   },
   {
     id: 'bartowski/Llama-3.2-3B-Instruct-GGUF@Llama-3.2-3B-Instruct-Q4_K_M.gguf',
@@ -92,6 +95,7 @@ export const MODELS: ModelEntry[] = [
     license: 'llama3.2',
     uncensored: false,
     sizeBytes: 2_018_492_160,
+    likes: 1204,
   },
 ];
 

@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
-import { formatBytes, radius, spacing, typography } from '../theme';
+import { formatBytes, glassPanel, radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 import type { ModelEntry } from '../types';
 
@@ -66,8 +66,10 @@ export function ModelPickerSheet({
         <View
           style={[
             styles.sheet,
+            theme.glass
+              ? glassPanel(theme, radius.xl)
+              : { backgroundColor: theme.canvas },
             {
-              backgroundColor: theme.canvas,
               paddingBottom: insets.bottom + spacing.lg,
             },
           ]}

@@ -11,10 +11,10 @@ Built for **Android**.
 | | |
 |---|---|
 | 🧠 **Model** | **Any** GGUF — Llama, Qwen, Gemma, Mistral, Phi, SmolLM, Granite, LFM… including abliterated ("uncensored") builds |
-| 🔎 **Discovery** | Search HuggingFace for *any* GGUF from inside the app. Import a `.gguf` you already have — we read its real metadata out of the file header |
+| 🔎 **Discovery** | The Models section syncs HuggingFace's most-liked GGUF builds the moment it opens — no search required — and lets you sort them by size either way. Import a `.gguf` you already have and we read its real metadata out of the file header |
 | 🔌 **Engine** | llama.cpp compiled for arm64, wrapped as a React Native native module |
 | 🕵️ **Agent** | Tool-calling loop: calculator, file reads, optional web fetch |
-| 🎨 **UI** | ChatGPT-style: neutral palette, one green accent, markdown output, conversation drawer, light + dark |
+| 🎨 **UI** | Atomic-style neutral palette, AMOLED true-black dark mode, an optional iOS 26/27 **glass** material, markdown output, conversation drawer |
 | 📱 **Build** | One `npm install` → one gradle command → installable `.apk` |
 
 Everything runs **on the device**. Your prompts never leave it.
@@ -48,8 +48,7 @@ The bundled catalog is a **starting point, not a limit**. Three ways in:
 
 | Path | What happens |
 |---|---|
-| **Models tab** | Curated builds across 6 families, with live size + RAM-fit checks |
-| **Discover tab** | Searches all of HuggingFace for GGUF models — including abliterated builds published yesterday |
+| **Models section** | One place. It syncs the Hub's most-liked GGUF repositories the moment it opens — no search required — folds the curated builds in, and sorts the whole list by likes or by size, either way. Every card downloads and loads in place |
 | **Import** | Hand it a `.gguf` file. The app parses the GGUF header and shows the real name, family, quant and parameter count |
 
 The catalog ships builds from **Llama, Qwen3, Gemma 3, Gemma 4, SmolLM2, LFM2.5 and Granite 4.1** — six uncensored and five standard. Every repo/file pair was verified against the live HuggingFace API.
@@ -97,9 +96,18 @@ runtime RAM ≈ GGUF file size × 1.5
 ChatGPT-style on purpose: the model output is the thing on screen, so
 everything else gets out of the way.
 
-- **Neutral palette, one accent** — white / near-black canvas, grey ink, a
-  single green (`#10A37F` light, `#19C37D` dark). Light and dark, following
-  the system or forced in Settings.
+- **Neutral palette, one accent** — a greyscale canvas, grey ink, and one
+  ink that does double duty as the accent. Light and dark, following the
+  system or forced in Settings.
+- **The dark appearance is AMOLED** — the canvas is *true black* (`#000000`),
+  so the pixels that are off draw no light at all.
+- **An optional glass material** — Settings has two independent axes:
+  the appearance (System / Light / Dark) and the material (Solid / Glass).
+  Glass turns the floating chrome — the tab bar, the header, the composer,
+  the sheets, the drawer — translucent, with a specular edge along its top
+  and a soft shadow under it. Apple's rule is that the blur belongs on the
+  floating functional layer and never in the content, so the cards the
+  content sits on stay solid.
 - **Assistant text sits on the canvas**, not in a bubble. The user's message
   gets a soft grey bubble so the two sides stay legible without chrome.
 - **Markdown is rendered** — headings, lists, bold/italic, and fenced code
@@ -111,10 +119,12 @@ everything else gets out of the way.
   the conversation drawer, the model name opens the model sheet, and search
   opens the HuggingFace browser.
 - **The model sheet only lists what is on the device.** A model you have not
-  downloaded yet is not a choice you can make — you get it from the Models or
-  Discover tab instead.
-- **Models can be sorted by RAM** — *Low RAM first* puts the models that fit
-  anywhere at the top, *High RAM first* puts the best ones there.
+  downloaded yet is not a choice you can make — you get it from the Models
+  section instead.
+- **Models can be sorted by size, both ways** — *Most liked* is the default
+  (the community's favourites lead), *Size ↑* puts the models that fit
+  anywhere at the top and *Size ↓* puts the best ones there. The sizes are
+  the Hub's real byte counts, not estimates.
 - **Icons are drawn, not typed** — no emoji, no `react-native-svg`
   dependency. `src/components/Icon.tsx` composes each glyph from plain
   views so it tints and scales like everything else.
@@ -152,13 +162,14 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │   │   ├── gguf.ts           GGUF header reader → any model works
 │   │   │   ├── hf.ts             Hub client: search, file trees, quants
 │   │   │   ├── catalog.ts        curated builds across 6 families
+│   │   │   ├── discovery.ts      the Hub catalogue the Models section syncs
 │   │   │   ├── engine.ts         llama.cpp context lifecycle
 │   │   │   └── downloader.ts     resumable downloads, local model dir
 │   │   ├── agent/                tool registry + tool-calling loop
 │   │   ├── components/           Composer, Drawer, Markdown, ModelPicker…
-│   │   ├── screens/              Chat, Discover, Models, Settings
+│   │   ├── screens/              Chat, Models (with Discover in it), Settings
 │   │   ├── store/                AppContext, conversations, settings
-│   │   └── theme/                ChatGPT-style tokens + ThemeProvider
+│   │   └── theme/                Atomic-style tokens, AMOLED + glass, ThemeProvider
 │   ├── android/app/src/main/java/com/phoneai/devmem/
 │   │                             DeviceMemory native module (real RAM)
 │   ├── ios/PhoneAI/DeviceMemory.swift
@@ -199,8 +210,9 @@ npm run dev      # → http://localhost:4173
 It renders the **real** components from `app/src` through
 [react-native-web](https://necolas.github.io/react-native-web/), so it is the
 same code the APK ships — not a mock-up. The header with its three controls,
-the composer, the conversation drawer, the model sheet and the Models tab
-with its RAM sort control are all in there, in light and dark.
+the composer, the conversation drawer, the model sheet and the Models
+section with its sort control are all in there — in light and dark, in
+solid and glass.
 
 The fifth tab, **Drive assets**, is the owner's 14 Google Drive PNGs — the
 *Executing Premium* design renders — as a gallery. They are a different
