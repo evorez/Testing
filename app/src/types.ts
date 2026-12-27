@@ -1,0 +1,104 @@
+/**
+ * Shared types for PhoneAI — a fully offline AI assistant for Android/iOS.
+ */
+
+export type Role = 'system' | 'user' | 'assistant' | 'tool';
+
+export type ChatMessage = {
+  id: string;
+  role: Role;
+  content: string;
+  /** Set when the assistant requested a tool. */
+  toolCalls?: ToolCall[];
+  /** Set on role === 'tool'. */
+  toolCallId?: string;
+  toolName?: string;
+  /** True when a tool returned an error. */
+  isError?: boolean;
+  createdAt: number;
+  /** Tokens/sec measured for this turn (assistant messages only). */
+  tps?: number;
+};
+
+export type ToolCall = {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+};
+
+export type ToolResult = {
+  callId: string;
+  name: string;
+  output: string;
+  isError?: boolean;
+};
+
+export type ModelEntry = {
+  /** Stable id, usually "<repo>@<file>". */
+  id: string;
+  /** Display name. */
+  name: string;
+  /** HuggingFace repo id, e.g. "bartowski/Llama-3.2-3B-Instruct-GGUF". */
+  repo: string;
+  /** Exact file name inside the repo. */
+  file: string;
+  /** Parameter count label, e.g. "3B". */
+  params: string;
+  quant: string;
+  family: string;
+  license: string;
+  /** True for abliterated / refusal-removed builds. */
+  uncensored: boolean;
+  /** Multilingual friendly (good for Indic languages / Urdu). */
+  multilingual?: boolean;
+  /** Vision-capable (needs a separate mmproj file). */
+  vision?: boolean;
+  /** Optional companion file (e.g. mmproj for vision models). */
+  companionFile?: string;
+  notes?: string;
+  /** Bytes — filled in live from the HuggingFace API when known. */
+  sizeBytes?: number;
+  /** Local file path once downloaded. */
+  localPath?: string;
+};
+
+export type DeviceProfile = {
+  /** Total physical RAM in MB (as reported by the OS). */
+  totalRamMb: number;
+  /** How much of that the OS typically keeps free. */
+  usableRamMb: number;
+  /** Number of CPU cores. */
+  cores: number;
+  /** Rough chipset name if detectable. */
+  soc?: string;
+  /** Whether a GPU backend was detected. */
+  hasGpu: boolean;
+};
+
+export type ChatSettings = {
+  systemPrompt: string;
+  temperature: number;
+  topP: number;
+  maxTokens: number;
+  contextSize: number;
+  threads: number;
+  gpuLayers: number;
+  /** Enable the tool-calling agent loop. */
+  agentMode: boolean;
+  /** Enable the "thinking"/reasoning parser for models that support it. */
+  enableThinking: boolean;
+};
+
+export const DEFAULT_SETTINGS: ChatSettings = {
+  systemPrompt:
+    'You are PhoneAI, a helpful assistant running fully offline on the user’s device. ' +
+    'Be concise, accurate and practical. Use the tools available to you when they help.',
+  temperature: 0.7,
+  topP: 0.95,
+  maxTokens: 512,
+  contextSize: 2048,
+  threads: 4,
+  gpuLayers: 0,
+  agentMode: true,
+  enableThinking: false,
+};

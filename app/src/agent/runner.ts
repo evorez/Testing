@@ -1,0 +1,253 @@
+import type { ChatMessage, ChatSettings, ToolCall } from '../types';
+import { toolDefinitions, runTool, type ToolContext } from './tools';
+
+/**
+ * The agent loop.
+ *
+ * A plain chat turn is: prompt → one completion → text.
+ * An agent turn is a loop:
+ *
+ *   model → tool_calls → executor runs them → results appended as
+ *   role:"tool" messages → model again → ... → final text
+ *
+ * The loop is capped so a confused 1B model can't spin forever burning your
+ * battery. Real phones thermal-throttle fast.
+ */
+
+export const MAX_AGENT_TURNS = 5;
+
+/** llama.rn's message shape (extra fields pass straight through to the template). */
+type WireMessage = {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string;
+  tool_call_id?: string;
+  tool_calls?: Array<{
+    type: 'function';
+    function: { name: string; arguments: string };
+  }>;
+};
+
+export type RunEvents = {
+  /** Streamed assistant text. */
+  onDelta?: (text: string) => void;
+  /** A tool is about to run. */
+  onToolStart?: (call: ToolCall) => void;
+  /** A tool finished. */
+  onToolEnd?: (call: ToolCall, output: string, isError: boolean) => void;
+  /** The whole turn is done. */
+  onDone?: (messages: ChatMessage[]) => void;
+};
+
+export type RunOptions = {
+  ctx: any;
+  history: ChatMessage[];
+  userInput: string;
+  settings: ChatSettings;
+  toolCtx: ToolContext;
+  events?: RunEvents;
+};
+
+let turnCounter = 0;
+
+function toWire(history: ChatMessage[], settings: ChatSettings): WireMessage[] {
+  const messages: WireMessage[] = [
+    { role: 'system', content: settings.systemPrompt },
+  ];
+
+  for (const m of history) {
+    if (m.role === 'tool') {
+      messages.push({
+        role: 'tool',
+        content: m.content,
+        ...(m.toolCallId ? { tool_call_id: m.toolCallId } : {}),
+      });
+      continue;
+    }
+    if (m.role === 'assistant' && m.toolCalls?.length) {
+      messages.push({
+        role: 'assistant',
+        content: m.content,
+        tool_calls: m.toolCalls.map(c => ({
+          type: 'function' as const,
+          function: { name: c.name, arguments: JSON.stringify(c.args) },
+        })),
+      });
+      continue;
+    }
+    messages.push({ role: m.role, content: m.content });
+  }
+
+  return messages;
+}
+
+export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
+  const { ctx, history, userInput, settings, toolCtx, events } = options;
+  const startedAt = Date.now();
+
+  const wire = toWire(history, settings);
+  wire.push({ role: 'user', content: userInput });
+
+  const useTools = settings.agentMode;
+  const tools = useTools ? toolDefinitions(toolCtx.allowNetwork) : undefined;
+
+  const produced: ChatMessage[] = [];
+
+  for (let turn = 0; turn < (useTools ? MAX_AGENT_TURNS : 1); turn += 1) {
+    let streamed = '';
+    let result: any;
+
+    try {
+      result = await ctx.completion(
+        {
+          messages: wire,
+          ...(tools ? { tools } : {}),
+          n_predict: settings.maxTokens,
+          temperature: settings.temperature,
+          top_p: settings.topP,
+          stop: ['</s>', '<|im_end|>', '<|eot_id|>'],
+          ...(settings.enableThinking
+            ? { enable_thinking: true, reasoning_format: 'auto' as const }
+            : {}),
+        } as any,
+        (token: any) => {
+          const piece: string = token?.token ?? '';
+          if (piece) {
+            streamed += piece;
+            events?.onDelta?.(piece);
+          }
+        },
+      );
+    } catch (err) {
+      const message = `Generation failed: ${(err as Error).message}`;
+      produced.push({
+        id: `m_${Date.now()}_err`,
+        role: 'assistant',
+        content: message,
+        isError: true,
+        createdAt: Date.now(),
+      });
+      events?.onDone?.(produced);
+      return produced;
+    }
+
+    const toolCalls = (result?.tool_calls ?? []) as Array<{
+      function: { name: string; arguments: string };
+      id?: string;
+    }>;
+
+    const elapsed = (Date.now() - startedAt) / 1000;
+    const predicted = Number(result?.tokens_predicted ?? 0);
+    const tps = elapsed > 0 ? predicted / elapsed : 0;
+
+    // No tool calls (or the model produced empty output) → this turn is done.
+    if (!toolCalls.length) {
+      produced.push({
+        id: `m_${Date.now()}_${turnCounter++}`,
+        role: 'assistant',
+        content: result?.content ?? streamed,
+        createdAt: Date.now(),
+        tps,
+      });
+      events?.onDone?.(produced);
+      return produced;
+    }
+
+    // The model asked for tools. Record the assistant turn and run them.
+    const parsedCalls: ToolCall[] = toolCalls.map((c, i) => {
+      let args: Record<string, unknown> = {};
+      try {
+        args = c.function.arguments ? JSON.parse(c.function.arguments) : {};
+      } catch {
+        args = {};
+      }
+      return {
+        id: c.id ?? `call_${Date.now()}_${i}`,
+        name: c.function.name,
+        args,
+      };
+    });
+
+    wire.push({
+      role: 'assistant',
+      content: result?.content ?? streamed,
+      tool_calls: parsedCalls.map(c => ({
+        type: 'function' as const,
+        function: { name: c.name, arguments: JSON.stringify(c.args) },
+      })),
+    });
+
+    produced.push({
+      id: `m_${Date.now()}_${turnCounter++}`,
+      role: 'assistant',
+      content: result?.content ?? streamed,
+      toolCalls: parsedCalls,
+      createdAt: Date.now(),
+    });
+
+    for (const call of parsedCalls) {
+      events?.onToolStart?.(call);
+      const output = await runTool(call.name, call.args, toolCtx);
+      const isError = output.startsWith('Error:');
+      events?.onToolEnd?.(call, output, isError);
+
+      wire.push({
+        role: 'tool',
+        content: output,
+        tool_call_id: call.id,
+      });
+      produced.push({
+        id: `m_${Date.now()}_${turnCounter++}`,
+        role: 'tool',
+        content: output,
+        toolCallId: call.id,
+        toolName: call.name,
+        isError,
+        createdAt: Date.now(),
+      });
+    }
+
+    // Let the user read what the tool did before the next model turn.
+    if (turn < MAX_AGENT_TURNS - 1) {
+      await new Promise<void>(resolve => setTimeout(resolve, 50));
+    }
+  }
+
+  // Ran out of turns — ask the model to commit to an answer.
+  wire.push({
+    role: 'user',
+    content:
+      'You have used all available tool calls. Answer now using only the ' +
+      'information gathered above.',
+  });
+
+  let finalText = '';
+  try {
+    const final = await ctx.completion(
+      {
+        messages: wire,
+        n_predict: settings.maxTokens,
+        temperature: settings.temperature,
+        top_p: settings.topP,
+      } as any,
+      (token: any) => {
+        const piece: string = token?.token ?? '';
+        if (piece) {
+          finalText += piece;
+          events?.onDelta?.(piece);
+        }
+      },
+    );
+    finalText = final?.content ?? finalText;
+  } catch {
+    // fall back to whatever streamed
+  }
+
+  produced.push({
+    id: `m_${Date.now()}_${turnCounter++}`,
+    role: 'assistant',
+    content: finalText,
+    createdAt: Date.now(),
+  });
+  events?.onDone?.(produced);
+  return produced;
+}
