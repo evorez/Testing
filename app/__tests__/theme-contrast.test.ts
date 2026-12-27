@@ -100,11 +100,29 @@ describe('theme contrast', () => {
     });
   });
 
-  it('uses the iOS system blue family for the accent', () => {
-    // Apple's systemBlue is #007AFF / #0A84FF. The light accent is one
-    // step deeper because Apple's own value only reaches 4.0:1 as text
-    // on white; the dark accent is Apple's value verbatim.
-    expect(lightTheme.accent).toBe('#0068D9');
-    expect(darkTheme.accent).toBe('#0A84FF');
+  it('uses the accent tokens from the Apple design skill', () => {
+    // The skill splits the accent in two: `--accent-text` for blue that
+    // has to be read, `--accent-fill` for the solid fill under white
+    // text. Apple's own #007AFF only reaches 4.0:1 as text on white and
+    // 3.7:1 under white text in dark mode, so neither role can use it.
+    expect(lightTheme.accent).toBe('#0062CE');
+    expect(lightTheme.accentFill).toBe('#0071EC');
+    expect(darkTheme.accent).toBe('#3F9EFF');
+    expect(darkTheme.accentFill).toBe('#0974DF');
+  });
+
+  it('keeps the semantic colours readable as text', () => {
+    // danger, warning and ember are painted as text in the app, so they
+    // have to clear the same floor as everything else.
+    for (const surface of [lightTheme.canvas, lightTheme.grouped, lightTheme.surface]) {
+      expect(contrast(lightTheme.danger, surface)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(lightTheme.warning, surface)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(lightTheme.ember, surface)).toBeGreaterThanOrEqual(AA);
+    }
+    for (const surface of [darkTheme.canvas, darkTheme.surface]) {
+      expect(contrast(darkTheme.danger, surface)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(darkTheme.warning, surface)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(darkTheme.ember, surface)).toBeGreaterThanOrEqual(AA);
+    }
   });
 });

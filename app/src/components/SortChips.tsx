@@ -39,6 +39,10 @@ export function SortChips({
             accessibilityRole="radio"
             accessibilityState={{ selected: active }}
             accessibilityHint={option.hint}
+            // The control is drawn at iOS's 32pt, but Android asks for a
+            // 48dp target. hitSlop grows the target without changing how
+            // the segmented control looks.
+            hitSlop={{ top: 8, bottom: 8 }}
             style={[
               styles.chip,
               index > 0 && {

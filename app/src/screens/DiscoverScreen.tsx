@@ -190,6 +190,8 @@ export function DiscoverScreen() {
               <Pressable
                 key={suggestion}
                 onPress={() => setQuery(suggestion)}
+                // 32pt of chip, 48dp of target.
+                hitSlop={{ top: 8, bottom: 8 }}
                 style={[
                   styles.suggestion,
                   { backgroundColor: theme.accentWash },

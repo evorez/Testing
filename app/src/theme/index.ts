@@ -95,7 +95,7 @@ export const lightTheme: Theme = {
   canvas: '#FFFFFF',
   grouped: '#F2F2F7',
   surface: '#FFFFFF',
-  surfaceRaised: '#FFFFFF',
+  surfaceRaised: '#F2F2F7',
   surfaceSunken: 'rgba(120, 120, 128, 0.12)',
   drawer: '#F2F2F7',
 
@@ -106,13 +106,13 @@ export const lightTheme: Theme = {
   inkFaint: 'rgba(60, 60, 67, 0.75)',
   onAccent: '#FFFFFF',
 
-  accent: '#0068D9',
-  accentWash: 'rgba(0, 104, 217, 0.12)',
-  accentBorder: 'rgba(0, 104, 217, 0.35)',
+  accent: '#0062CE',
+  accentWash: 'rgba(0, 98, 206, 0.12)',
+  accentBorder: 'rgba(0, 98, 206, 0.35)',
   // The solid fill that carries white text. Apple's #007AFF only reaches
   // 4.0:1 against white, so the fill sits one step deeper to keep white
   // text above 4.5:1.
-  accentFill: '#0068D9',
+  accentFill: '#0071EC',
 
   border: 'rgba(60, 60, 67, 0.29)',
   borderStrong: 'rgba(60, 60, 67, 0.45)',
@@ -151,9 +151,9 @@ export const darkTheme: Theme = {
   inkFaint: 'rgba(235, 235, 245, 0.62)',
   onAccent: '#FFFFFF',
 
-  accent: '#0A84FF',
-  accentWash: 'rgba(10, 132, 255, 0.20)',
-  accentBorder: 'rgba(10, 132, 255, 0.40)',
+  accent: '#3F9EFF',
+  accentWash: 'rgba(63, 158, 255, 0.20)',
+  accentBorder: 'rgba(63, 158, 255, 0.40)',
   // Dark mode splits the roles the other way round: the accent is light
   // enough to read as text on a dark card, but white on that same blue
   // would only reach 3.7:1, so filled buttons use this deeper blue.
