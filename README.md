@@ -33,7 +33,7 @@ Release APK (what you'll actually use):
 
 ```bash
 npm run apk:release
-# → app/android/app/build/outputs/apk/release/app-release.apk
+# → app/android/app/build/outputs/apk/release/Evorez Ai.apk
 ```
 
 Full walkthrough with signing, NDK versions and troubleshooting:

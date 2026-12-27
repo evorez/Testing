@@ -206,20 +206,20 @@ npm run apk:release
 The APK lands at:
 
 ```
-app/android/app/build/outputs/apk/release/app-release.apk
+app/android/app/build/outputs/apk/release/Evorez Ai.apk
 ```
 
 Copy it to the phone and install (enable "install from unknown sources"), or:
 
 ```bash
-adb install -r app/android/app/build/outputs/apk/release/app-release.apk
+adb install -r "app/android/app/build/outputs/apk/release/Evorez Ai.apk"
 ```
 
 For an **AAB** (Play Store upload format):
 
 ```bash
 npm run apk:release:bundle
-# → app/android/app/build/outputs/bundle/release/app-release.aab
+# → app/android/app/build/outputs/bundle/release/Evorez Ai.aab
 ```
 
 ### 4e. Or let CI build it

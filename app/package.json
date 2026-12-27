@@ -11,8 +11,8 @@
     "typecheck": "tsc --noEmit",
     "postinstall": "patch-package",
     "apk:debug": "cd android && ./gradlew assembleDebug",
-    "apk:release": "cd android && ./gradlew assembleRelease",
-    "apk:release:bundle": "cd android && ./gradlew bundleRelease",
+    "apk:release": "cd android && ./gradlew assembleRelease && cd app/build/outputs/apk/release && mv -f ./*.apk \"Evorez Ai.apk\"",
+    "apk:release:bundle": "cd android && ./gradlew bundleRelease && cd app/build/outputs/bundle/release && mv -f ./*.aab \"Evorez Ai.aab\"",
     "verify:native-artifacts": "node scripts/verify-native-artifacts.js"
   },
   "dependencies": {
