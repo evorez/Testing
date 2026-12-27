@@ -96,6 +96,10 @@ export default defineConfig({
     strictPort: true,
     // The preview is served from a sandbox hostname, not localhost.
     allowedHosts: true,
+    fs: {
+      // The Drive assets live in design/ — one level above the preview.
+      allow: ['..'],
+    },
   },
 
   preview: {

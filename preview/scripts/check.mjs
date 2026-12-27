@@ -86,6 +86,7 @@ for (const [label, expect] of [
   ['Model sheet', 'Your models'],
   ['Drawer', 'CONVERSATIONS'],
   ['Models tab', 'Low RAM first'],
+  ['Drive assets', 'Drive assets'],
 ]) {
   if (!click(label)) {
     console.error(`Could not find the "${label}" button`);
@@ -102,4 +103,20 @@ for (const [label, expect] of [
   await new Promise(resolve => setTimeout(resolve, 80));
 }
 
-console.log('\nAll four screens render.');
+// The Drive gallery has to show all 14 of the owner's images.
+click('Drive assets');
+await new Promise(resolve => setTimeout(resolve, 150));
+const gallery = dom.window.document.body.innerHTML;
+const images = [...dom.window.document.querySelectorAll('img')];
+if (images.length < 14) {
+  console.error(`The gallery shows ${images.length} images, expected 14`);
+  process.exit(1);
+}
+const broken = images.filter(img => !img.getAttribute('src'));
+if (broken.length) {
+  console.error(`${broken.length} gallery images have no source`);
+  process.exit(1);
+}
+console.log(`OK — the Drive gallery shows ${images.length} images`);
+
+console.log('\nAll five screens render.');

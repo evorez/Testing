@@ -202,6 +202,11 @@ same code the APK ships — not a mock-up. The header with its three controls,
 the composer, the conversation drawer, the model sheet and the Models tab
 with its RAM sort control are all in there, in light and dark.
 
+The fifth tab, **Drive assets**, is the owner's 14 Google Drive PNGs — the
+*Executing Premium* design renders — as a gallery. They are a different
+Evorez Labs product, so they live in `design/executing-premium/` and are
+deliberately not in the APK.
+
 `npm run check` builds that bundle, runs it in a DOM and asserts that every
 screen renders and that the buttons change screens — a screenshot is not
 proof that the components mount.

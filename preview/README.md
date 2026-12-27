@@ -20,6 +20,7 @@ npm run check    # renders the built bundle in a DOM and asserts on it
 | **Model sheet** | The model picker — only the models that are on the device |
 | **Drawer** | The conversation sidebar |
 | **Models tab** | The list and the RAM sort control |
+| **Drive assets** | The owner's 14 Google Drive PNGs, as a gallery — click for full size |
 
 Light and dark are both there; the toggle is in the top right.
 
@@ -38,6 +39,18 @@ Two details worth knowing if you change it:
 - `scripts/check.mjs` builds the bundle and runs it in a DOM, then asserts
   that every screen renders and that the buttons actually change screens.
   A screenshot is not proof that the components mount; this is.
+
+## The Drive assets
+
+The **Drive assets** tab shows the 14 PNGs from the owner's Google Drive —
+the *Executing Premium* design renders. They are imported straight from
+`design/executing-premium/`, so the preview shows the real files rather
+than copies.
+
+They are for a different Evorez Labs product (Executing), so they are not
+part of the Evorez Ai APK. See
+[`design/executing-premium/README.md`](../design/executing-premium/README.md)
+for why.
 
 ## It is not the app
 

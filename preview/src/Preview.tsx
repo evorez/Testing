@@ -10,15 +10,17 @@ import { ModelPickerSheet } from '../../app/src/components/ModelPickerSheet';
 import { SortChips } from '../../app/src/components/SortChips';
 import { Icon } from '../../app/src/components/Icon';
 import { MODEL_SORTS, sortModels, type ModelSort } from '../../app/src/llama/sort';
+import { DriveGallery } from './DriveGallery';
 import { CONVERSATIONS, DOWNLOADED_IDS, MESSAGES, MODELS } from './data';
 
-type Screen = 'chat' | 'sheet' | 'drawer' | 'models';
+type Screen = 'chat' | 'sheet' | 'drawer' | 'models' | 'drive';
 
 const SCREENS: Array<{ key: Screen; label: string }> = [
   { key: 'chat', label: 'Chat' },
   { key: 'sheet', label: 'Model sheet' },
   { key: 'drawer', label: 'Drawer' },
   { key: 'models', label: 'Models tab' },
+  { key: 'drive', label: 'Drive assets' },
 ];
 
 export function Preview() {
@@ -147,7 +149,7 @@ function Shell({
         ))}
       </View>
 
-      {children}
+      {screen === 'drive' ? <DriveGallery /> : children}
     </View>
   );
 }
