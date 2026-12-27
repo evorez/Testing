@@ -68,6 +68,38 @@ export async function flush(rounds = 4): Promise<void> {
 }
 
 /**
+ * Wait until a condition holds.
+ *
+ * A fixed sleep is a race: on a loaded machine — a CI runner under
+ * pressure — the work being waited for may not have finished when the
+ * sleep ends, and the test then asserts against a tree that is not
+ * ready. Polling for the condition removes the race.
+ *
+ * @param condition what to wait for
+ * @param timeout   how long to wait before giving up
+ * @param interval  how long to wait between checks
+ */
+export async function waitFor(
+  condition: () => boolean,
+  {
+    timeout = 4000,
+    interval = 5,
+  }: { timeout?: number; interval?: number } = {},
+): Promise<void> {
+  const deadline = Date.now() + timeout;
+
+  while (Date.now() < deadline) {
+    if (condition()) return;
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise<void>(resolve => setTimeout(resolve, interval));
+  }
+
+  if (!condition()) {
+    throw new Error('waitFor: the condition was not met in time');
+  }
+}
+
+/**
  * A cheap fingerprint of the committed tree.
  *
  * The JSON tree carries React context objects, which are circular, so

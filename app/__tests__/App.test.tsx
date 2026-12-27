@@ -3,9 +3,8 @@
  */
 
 import React from 'react';
-import ReactTestRenderer from 'react-test-renderer';
 import App from '../App';
-import { mount } from '../test-utils/render';
+import { mount, waitFor } from '../test-utils/render';
 
 /** Collect every string rendered anywhere in the tree. */
 function collectText(node: any): string[] {
@@ -38,10 +37,13 @@ function collectLabels(node: any): string[] {
 async function renderApp() {
   const tree = await mount(<App />);
 
-  // Let the async bootstrap (settings + conversations + device probe) settle.
-  await ReactTestRenderer.act(async () => {
-    await new Promise<void>(resolve => setTimeout(resolve, 50));
-  });
+  // Let the async bootstrap (settings + conversations + device probe)
+  // settle. It is polled for rather than slept through: on a loaded
+  // machine a fixed wait ends before the bootstrap has, and the test
+  // then asserts against a tree that is not ready.
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes('How can I help you today?'),
+  );
 
   return tree.toJSON();
 }

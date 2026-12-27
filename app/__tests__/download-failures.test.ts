@@ -219,17 +219,24 @@ describe('download progress', () => {
     // Two updates: the first one has no previous sample to compare with,
     // the second is a real rate over the interval between them.
     emit?.({ bytesWritten: 100, contentLength: 300 });
+    const atFirst = Date.now();
     await new Promise(r => setTimeout(r, 20));
     emit?.({ bytesWritten: 300, contentLength: 300 });
+    const atSecond = Date.now();
     await handle.promise;
 
     expect(seen.length).toBeGreaterThanOrEqual(2);
     expect(seen[0]).toBe(0);
 
-    // The last sample must be a rate over the interval, not the average
-    // since the start: 200 bytes in ~20ms is far above 300 bytes in the
-    // whole run.
-    expect(seen[seen.length - 1]).toBeGreaterThan(300);
+    // The last sample must be a rate over the *interval* between the two
+    // samples — 200 bytes in that time. The interval is measured rather
+    // than assumed to be 20ms: on a loaded machine the sleep takes
+    // longer, and a fixed number of bytes per second would then be the
+    // wrong expectation.
+    const intervalSeconds = Math.max((atSecond - atFirst) / 1000, 0.001);
+    const expected = 200 / intervalSeconds;
+    expect(seen[seen.length - 1]).toBeGreaterThan(expected * 0.8);
+    expect(seen[seen.length - 1]).toBeLessThan(expected * 1.5);
   });
 
   it('keeps the total at zero when the server does not say how big the file is', async () => {

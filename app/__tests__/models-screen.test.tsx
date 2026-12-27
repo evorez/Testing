@@ -21,10 +21,10 @@ import {
   collectText,
   findByLabel,
   findPressableByText,
-  flush,
   isSelected,
   press,
   render,
+  waitFor,
 } from '../test-utils/render';
 
 function screen() {
@@ -126,7 +126,7 @@ describe('the Models section', () => {
     expect(button).not.toBeNull();
 
     await press(button);
-    await flush();
+    await waitFor(() => RNFS.downloadFile.mock.calls.length > 0);
 
     // The card pressed is the one that fetched the file.
     const calls = RNFS.downloadFile.mock.calls;
