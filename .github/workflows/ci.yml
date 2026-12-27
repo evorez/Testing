@@ -58,19 +58,36 @@ jobs:
           set -uo pipefail
           APK=$(ls /tmp/apk/*.apk | head -1)
           TOTAL=$(stat -c %s "$APK")
-          unzip -l "$APK" | awk '$1 ~ /^[0-9]+$/ && $4 ~ /^lib\// {print $1, $4}' | sort -rn > /tmp/libs.txt
+          unzip -l "$APK" | awk '$1 ~ /^[0-9]+$/ {print $1, $4}' | sort -rn > /tmp/all.txt
           {
             echo "### APK size breakdown"
             echo
             echo "Total: $(awk -v s="$TOTAL" 'BEGIN{printf "%.1f MiB", s/1048576}')"
             echo
-            echo "| Library | Size |"
-            echo "|---|---|"
-            while read -r size name; do
-              echo "| \`$name\` | $(awk -v s="$size" 'BEGIN{printf "%.1f MiB", s/1048576}') |"
-            done < /tmp/libs.txt
+            echo "#### Largest files"
             echo
-            echo "| Rest of the APK | $(awk -v t="$TOTAL" -v l="$(awk '{s+=$1} END{print s}' /tmp/libs.txt)" 'BEGIN{printf "%.1f MiB", (t-l)/1048576}') |"
+            echo "| File | Size |"
+            echo "|---|---|"
+            head -25 /tmp/all.txt | while read -r size name; do
+              echo "| \`$name\` | $(awk -v s="$size" 'BEGIN{printf "%.1f MiB", s/1048576}') |"
+            done
+            echo
+            echo "#### By area"
+            echo
+            echo "| Area | Size |"
+            echo "|---|---|"
+            awk '{n=$2; if (n ~ /^lib\//) a="lib (native .so)"; else if (n ~ /^assets\//) a="assets"; else if (n ~ /^classes[0-9]*\.dex$/) a="classes.dex"; else if (n ~ /^res\//) a="res"; else a="other"; s[a]+=$1} END{for(k in s) printf "%d %s\n", s[k], k}' /tmp/all.txt \
+              | sort -rn | while read -r size name; do
+                echo "| $name | $(awk -v s="$size" 'BEGIN{printf "%.1f MiB", s/1048576}') |"
+              done
+            echo
+            echo "#### Everything under assets/"
+            echo
+            echo '```'
+            grep ' assets/' /tmp/all.txt | head -30 | while read -r size name; do
+              echo "$(awk -v s="$size" 'BEGIN{printf "%8.2f MiB", s/1048576}')  $name"
+            done
+            echo '```'
           } > /tmp/breakdown.md
           cat /tmp/breakdown.md
           {
