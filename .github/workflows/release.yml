@@ -286,6 +286,91 @@ jobs:
             Models are downloaded from HuggingFace on first run; none are
             bundled in the APK.
 
+      # Check the APK that is about to be published: the native libraries it
+      # carries and the patch that was supposed to end up in it. The report
+      # is attached to the release and posted as a comment, so it can be read
+      # without downloading the APK.
+      - name: Verify the APK
+        if: success() && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+
+          APK=$(ls app/android/app/build/outputs/apk/release/*.apk | head -1)
+          REPORT="$RUNNER_TEMP/apk-verification.md"
+
+          LIBRARIES=$(unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sort)
+
+          # The SoC pattern of our patch lives in RNLlama.java, so it ends up
+          # in classes.dex. The unpatched pattern ends the model list with
+          # "SM8850)\b"; the patched one allows a trailing letter.
+          #
+          # The dex is unpacked to a file first: grepping a pipe would stop
+          # unzip early, and with pipefail that reads as "not found".
+          rm -rf "$RUNNER_TEMP/apk-dex"
+          mkdir -p "$RUNNER_TEMP/apk-dex"
+          unzip -o -q "$APK" 'classes*.dex' -d "$RUNNER_TEMP/apk-dex"
+          if grep -a -q -F 'SM8850)[A-Z]?' "$RUNNER_TEMP/apk-dex"/*.dex; then
+            PATCHED="yes — the Qualcomm SoC pattern in the APK allows a trailing letter"
+          else
+            PATCHED="**no** — the Qualcomm SoC pattern is the unpatched one"
+          fi
+
+          MISSING=""
+          for library in \
+            lib/arm64-v8a/librnllama.so \
+            lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so \
+            lib/arm64-v8a/librnllama_jni.so \
+            lib/arm64-v8a/librnllama_jni_v8_2_dotprod_i8mm.so \
+            lib/x86_64/librnllama_x86_64.so \
+            lib/x86_64/librnllama_jni_x86_64.so; do
+            COUNT=$(printf '%s\n' "$LIBRARIES" | grep -cxF "$library" || true)
+            if [ "${COUNT:-0}" = "0" ]; then
+              MISSING="${MISSING} ${library}"
+            fi
+          done
+
+          {
+            echo "### APK verification"
+            echo
+            echo "- APK: \`$(basename "$APK")\` ($(stat -c %s "$APK") bytes)"
+            echo "- llama.rn patch in the APK: ${PATCHED}"
+            if [ -n "$MISSING" ]; then
+              echo "- Missing native libraries:${MISSING}"
+            else
+              echo "- All expected native libraries are present."
+            fi
+            echo
+            echo "#### Native libraries"
+            echo
+            echo '```'
+            printf '%s\n' "$LIBRARIES"
+            echo '```'
+          } > "$REPORT"
+
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+
+          gh release upload "${GITHUB_REF_NAME}" "$REPORT" \
+            --clobber \
+            || echo "::warning::Could not attach the verification report"
+
+          # A comment on the release is readable without downloading either
+          # the APK or the report.
+          gh api -X POST \
+            "repos/${GITHUB_REPOSITORY}/releases/${GITHUB_REF_NAME}/comments" \
+            -f body="$(cat "$REPORT")" > /dev/null \
+            || echo "::warning::Could not comment on the release"
+
+          if [ -n "$MISSING" ]; then
+            echo "::error::The APK is missing native libraries:${MISSING}"
+            exit 1
+          fi
+          if [ "${PATCHED%% *}" = "**no**" ]; then
+            echo "::error::The APK does not contain the llama.rn patch"
+            exit 1
+          fi
+
   verify-native-artifacts:
     name: Verify published native artifacts
     runs-on: ubuntu-latest
