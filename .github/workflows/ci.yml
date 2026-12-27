@@ -46,7 +46,11 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p /tmp/apk
-          gh release download "${TAG:-v0.2.0}" --pattern '*.apk' --dir /tmp/apk --clobber
+          gh release download "${TAG:-v0.2.0}" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --pattern '*.apk' \
+            --dir /tmp/apk \
+            --clobber
           ls -la /tmp/apk
 
       - name: Report
