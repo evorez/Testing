@@ -38,7 +38,6 @@ jobs:
 
   apk-size:
     name: Report the APK size breakdown
-    if: github.event_name == 'workflow_dispatch' || github.actor == 'arena-ai-coding-agent'
     runs-on: ubuntu-latest
     steps:
       - name: Download the published APK
