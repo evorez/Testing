@@ -3,7 +3,7 @@ import * as fs from './fs';
 /**
  * GGUF metadata reader.
  *
- * This is what makes PhoneAI model-agnostic: instead of a hardcoded list of
+ * This is what makes Evorez Ai model-agnostic: instead of a hardcoded list of
  * "Llama this, Qwen that", we read the real metadata out of the file itself
  * and show the user the true name, architecture, parameter count and
  * quantisation. A model nobody has heard of, published yesterday, works

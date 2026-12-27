@@ -260,10 +260,17 @@ jobs:
               || echo "::warning::Could not attach the diagnostics to the release"
           fi
 
+      - name: Name the APK
+        run: |
+          set -euo pipefail
+          cd app/android/app/build/outputs/apk/release
+          mv -f ./*.apk "Evorez Ai.apk"
+          ls -la
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: phoneai-apk
+          name: evorez-ai-apk
           path: app/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
@@ -274,9 +281,9 @@ jobs:
           files: app/android/app/build/outputs/apk/release/*.apk
           fail_on_unmatched_files: true
           body: |
-            ## PhoneAI release APK
+            ## Evorez Ai release APK
 
-            Install with `adb install -r app-release.apk`, or copy it to the
+            Install with `adb install -r "Evorez Ai.apk"`, or copy it to the
             phone and open it (enable "install from unknown sources").
 
             This is signed with the **debug** keystore so it is installable

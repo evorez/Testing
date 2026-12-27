@@ -1,5 +1,5 @@
 /**
- * Shared types for PhoneAI — a fully offline AI assistant for Android/iOS.
+ * Shared types for Evorez Ai — a fully offline AI assistant for Android/iOS.
  */
 
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
@@ -91,7 +91,7 @@ export type ChatSettings = {
 
 export const DEFAULT_SETTINGS: ChatSettings = {
   systemPrompt:
-    'You are PhoneAI, a helpful assistant running fully offline on the user’s device. ' +
+    'You are Evorez Ai, a helpful assistant running fully offline on the user’s device. ' +
     'Be concise, accurate and practical. Use the tools available to you when they help.',
   temperature: 0.7,
   topP: 0.95,

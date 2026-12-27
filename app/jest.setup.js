@@ -1,5 +1,5 @@
 /**
- * Jest mocks for the native modules PhoneAI depends on.
+ * Jest mocks for the native modules Evorez Ai depends on.
  *
  * llama.rn, the filesystem module and the document picker are native
  * modules — they don't exist in the Node test environment, so we stub the

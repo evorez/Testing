@@ -201,7 +201,7 @@ export function SettingsScreen() {
         />
         <Text style={[styles.hint, { color: theme.inkFaint }]}>
           Android GPU backends are device-specific and crash with flash
-          attention, so PhoneAI keeps Android on CPU. On iOS, 99 offloads
+          attention, so Evorez Ai keeps Android on CPU. On iOS, 99 offloads
           everything to Metal.
         </Text>
 
@@ -272,7 +272,7 @@ export function SettingsScreen() {
 
         <Text style={[styles.section, { color: theme.accent }]}>ABOUT</Text>
         <Text style={[styles.hint, { color: theme.inkFaint }]}>
-          PhoneAI runs every token on this device via llama.cpp (llama.rn). No
+          Evorez Ai runs every token on this device via llama.cpp (llama.rn). No
           account, no API key, no usage meter. Models are downloaded from
           HuggingFace under their own licences — check them before you
           redistribute anything.

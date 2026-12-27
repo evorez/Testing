@@ -1,6 +1,6 @@
 # Building for iOS
 
-PhoneAI runs on iOS as well as Android. The inference engine is the same
+Evorez Ai runs on iOS as well as Android. The inference engine is the same
 (llama.cpp via llama.rn); the differences are the native memory module, Metal
 GPU offload, and how you sign the build.
 

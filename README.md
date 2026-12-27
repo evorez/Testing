@@ -1,8 +1,8 @@
-# PhoneAI — your own AI, on your own phone
+# Evorez Ai — your own AI, on your own phone
 
 **Runs any GGUF model fully offline. No account. No API key. No per-token cost.**
 React Native + [llama.rn](https://github.com/mybigday/llama.rn) (llama.cpp over JSI).
-Android **and** iOS.
+Built for **Android**.
 
 ---
 
@@ -15,7 +15,7 @@ Android **and** iOS.
 | 🔌 **Engine** | llama.cpp compiled for arm64, wrapped as a React Native native module |
 | 🕵️ **Agent** | Tool-calling loop: calculator, file reads, optional web fetch |
 | 🎨 **UI** | Claude-style: quiet warm palette, markdown output, conversation drawer, light + dark |
-| 📱 **Build** | One `npm install` → one gradle command → installable `.apk` (or an iOS build) |
+| 📱 **Build** | One `npm install` → one gradle command → installable `.apk` |
 
 Everything runs **on the device**. Your prompts never leave it.
 
@@ -39,7 +39,6 @@ npm run apk:release
 Full walkthrough with signing, NDK versions and troubleshooting:
 **[`docs/BUILD_APK.md`](docs/BUILD_APK.md)**
 
-iOS: **`docs/BUILD_IOS.md`**
 
 ---
 
@@ -212,8 +211,7 @@ the Android build.
 | Workflow | What it does |
 |---|---|
 | `ci.yml` | typecheck, lint, tests — on every push and pull request |
-| `ios.yml` | builds the app for the iOS simulator against llama.rn's prebuilt XCFramework and uploads the `.app` |
-| `release.yml` | on a `v*` tag: tests, then a **release** APK built from source, attached to the GitHub release |
+| `release.yml` | on a `v*` tag: tests, then a **release** APK built from source, attached to the GitHub release as `Evorez Ai.apk` |
 
 The release workflow also verifies llama.rn's published native artifacts
 (`npm run verify:native-artifacts`): it downloads the Android archive from

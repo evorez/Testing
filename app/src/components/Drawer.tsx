@@ -63,7 +63,7 @@ export function Drawer({
     >
       <View style={styles.headerRow}>
         <Text style={[styles.brand, { color: theme.ink }, typography.title]}>
-          PhoneAI
+          Evorez Ai
         </Text>
         {!wide ? (
           <Pressable onPress={onClose} hitSlop={12}>

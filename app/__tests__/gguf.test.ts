@@ -1,7 +1,7 @@
 /**
  * GGUF metadata reader tests.
  *
- * The parser is what makes PhoneAI model-agnostic, so it has to be right
+ * The parser is what makes Evorez Ai model-agnostic, so it has to be right
  * about the container format. These tests build real GGUF headers byte by
  * byte and parse them back.
  */

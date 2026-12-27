@@ -2,7 +2,7 @@
 
 Sometimes you don't want an app — you want a terminal and a model, *now*.
 This is the fastest way to get a working on-device LLM, and it's a great way
-to test a GGUF before committing to it in PhoneAI.
+to test a GGUF before committing to it in Evorez Ai.
 
 > This is the "app-free" path. If you want a real app with a UI, build the
 > APK instead → [`BUILD_APK.md`](BUILD_APK.md)
@@ -78,7 +78,7 @@ Flags worth knowing:
 
 Open `http://localhost:8080` in the phone's browser for the built-in chat UI,
 or point any OpenAI-compatible client at it — including
-[PhoneAI's agent loop](https://github.com/mybigday/llama.rn) if you point it
+[Evorez Ai's agent loop](https://github.com/mybigday/llama.rn) if you point it
 at `http://127.0.0.1:8080/v1`.
 
 > Bind to `127.0.0.1`, never `0.0.0.0`, on public Wi-Fi.
