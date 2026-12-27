@@ -1,0 +1,84 @@
+name: iOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build the iOS app
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # The runner ships several Xcode versions; the default one is the one
+      # that matches the current SDKs, so leave the selection alone.
+      - name: Show the toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+          pod --version
+
+      # llama.rn's postinstall downloads the prebuilt XCFramework, which is
+      # what makes this build quick: only the JSI wrapper is compiled here,
+      # llama.cpp itself comes from the framework. That is the same split as
+      # on Android, and it is why patches/llama.rn+0.13.1.patch applies to
+      # the iOS build as well.
+      - name: Install dependencies
+        working-directory: app
+        run: npm ci
+
+      - name: Install pods
+        working-directory: app/ios
+        run: pod install --repo-update
+
+      - name: Build the app
+        working-directory: app/ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -workspace PhoneAI.xcworkspace \
+            -scheme PhoneAI \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee ../xcode-build.log || {
+              echo "::error title=Build failed::see app/xcode-build.log"
+              grep -E "error:|error " ../xcode-build.log | head -20 | while read -r line; do
+                echo "::error file=app/xcode-build.log::${line}"
+              done
+              exit 1
+            }
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcode-build-log
+          path: app/xcode-build.log
+          if-no-files-found: ignore
+
+      # The simulator build is not installable on a phone, but it proves that
+      # the native code compiles and links against the XCFramework.
+      - name: Upload the app bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: phoneai-ios-app
+          path: app/ios/build/Build/Products/Release-iphonesimulator/PhoneAI.app
+          if-no-files-found: error
