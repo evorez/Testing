@@ -47,8 +47,9 @@ npm install
    compiled for iOS arm64 + simulator). This is why the build is fast and the
    app small.
 2. **our** `postinstall` runs `patch-package`, applying
-   `patches/llama.rn+0.13.1.patch` (a use-after-free fix in llama.rn's
-   context manager, plus a Qualcomm SoC-detection regex).
+   `patches/llama.rn+0.13.1.patch` (a Qualcomm SoC-detection regex, plus a
+   fix for the "thinking" end tag on tokenizers that merge the newline into
+   the preceding token).
 3. Autolinking wires up `llama.rn`, `@dr.pogodin/react-native-fs`,
    `@react-native-documents/picker` and `@react-native-async-storage`.
 

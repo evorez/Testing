@@ -153,8 +153,10 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   ├── ios/PhoneAI/DeviceMemory.swift
 │   │                             DeviceMemory native module for iOS
 │   ├── patches/llama.rn+0.13.1.patch
-│   │                             use-after-free fix + SoC regex fix
-│   └── __tests__/                54 tests
+│   │                             SoC regex fix + thinking-tag fix
+│   ├── scripts/verify-native-artifacts.js
+│   │                             checks the published llama.rn prebuilts
+│   └── __tests__/                61 tests
 │
 ├── skills/                       reusable agent skills (see below)
 ├── docs/
@@ -193,15 +195,17 @@ Reference implementations cloned into `tools/` (gitignored):
 cd app
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm test            # 54 tests
+npm test            # 61 tests
 ```
 
 All green. The test suite covers the parts that actually matter:
 the calculator parser can't be talked into executing JavaScript; file reads
 can't escape the workspace (a real traversal bug the tests caught during
-development — see `resolveWithinRoot` in `src/agent/tools.ts`); and the GGUF
+development — see `resolveWithinRoot` in `src/agent/tools.ts`); the GGUF
 reader correctly parses real container headers, including skipping a
-5000-token vocabulary without decoding it.
+5000-token vocabulary without decoding it; and the llama.rn patch still
+applies to a pristine install, which is the one thing that silently breaks
+the Android build.
 
 ---
 

@@ -12,7 +12,8 @@
     "postinstall": "patch-package",
     "apk:debug": "cd android && ./gradlew assembleDebug",
     "apk:release": "cd android && ./gradlew assembleRelease",
-    "apk:release:bundle": "cd android && ./gradlew bundleRelease"
+    "apk:release:bundle": "cd android && ./gradlew bundleRelease",
+    "verify:native-artifacts": "node scripts/verify-native-artifacts.js"
   },
   "dependencies": {
     "@dr.pogodin/react-native-fs": "^2.40.4",

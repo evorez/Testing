@@ -12,6 +12,13 @@ module.exports = {
       },
     },
     {
+      // Build and verification scripts run under plain Node.
+      files: ['scripts/**/*.js'],
+      env: {
+        node: true,
+      },
+    },
+    {
       // Binary container formats (GGUF) are read with bit twiddling. That's
       // the whole point of the module — the rule has nothing useful to say
       // about it.
