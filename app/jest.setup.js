@@ -58,6 +58,24 @@ jest.mock('@react-native-documents/picker', () => ({
   ]),
 }));
 
+// No test may touch the network.
+//
+// The Models screen asks HuggingFace for the real byte size of every
+// curated model when it mounts. Left alone, the test run makes a dozen
+// live HTTPS requests: it passes on a machine that cannot reach the Hub
+// (the request fails instantly) and fails on one that can (the responses
+// arrive after the test has finished and update a component that is no
+// longer mounted).
+//
+// A canned empty repo tree is enough: the app is built to carry on when a
+// lookup fails, and "we do not know the size" is exactly the case the
+// sorting code has to handle anyway.
+global.fetch = jest.fn(async () => ({
+  ok: true,
+  status: 200,
+  json: async () => [],
+}));
+
 // react-native-safe-area-context reaches for TurboModule feature flags that
 // don't exist under the Node test preset.
 jest.mock('react-native-safe-area-context', () => {

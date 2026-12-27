@@ -167,7 +167,7 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │                             SoC regex fix + thinking-tag fix
 │   ├── scripts/verify-native-artifacts.js
 │   │                             checks the published llama.rn prebuilts
-│   └── __tests__/                98 tests
+│   └── __tests__/                99 tests
 │
 ├── skills/                       reusable agent skills (see below)
 ├── design/executing-premium/     design assets pulled from Google Drive
@@ -209,7 +209,7 @@ Reference implementations cloned into `tools/` (gitignored):
 cd app
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm test            # 98 tests
+npm test            # 99 tests
 ```
 
 All green. The test suite covers the parts that actually matter:

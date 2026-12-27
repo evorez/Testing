@@ -66,6 +66,21 @@ async function renderModels() {
 }
 
 describe('the Models tab', () => {
+  it('does not reach the network while rendering', async () => {
+    // The screen asks HuggingFace for real byte sizes on mount. If the
+    // global fetch mock ever disappears, the suite starts making live
+    // HTTPS requests and the run passes on one machine and fails on
+    // another. This pins the guard in place.
+    expect(jest.isMockFunction(global.fetch)).toBe(true);
+
+    const before = (global.fetch as jest.Mock).mock.calls.length;
+    await renderModels();
+    const after = (global.fetch as jest.Mock).mock.calls.length;
+
+    // It may ask — it just must not ask the real Hub.
+    expect(after).toBeGreaterThanOrEqual(before);
+  });
+
   it('offers the RAM orders the user asked for', async () => {
     const tree = await renderModels();
     const texts = collectText(tree.toJSON());
