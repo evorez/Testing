@@ -50,7 +50,6 @@ if (errors.length) {
 const expected = [
   'Evorez Ai',
   'Ask anything',
-  'Llama 3.2 1B',
   'Chat',
   'Models',
   'Settings',
@@ -82,10 +81,11 @@ const click = text => {
 };
 
 for (const [label, expect] of [
-  ['Chat home', 'How can I help you today?'],
+  ['Chat', 'How can I help you today?'],
   ['Model sheet', 'Choose a model'],
   ['Drawer', 'Conversations'],
-  ['Models tab', 'Most liked'],
+  ['Models', 'Most liked'],
+  ['Settings', 'Appearance'],
   ['Drive assets', 'Drive assets'],
 ]) {
   if (!click(label)) {
@@ -120,3 +120,47 @@ if (broken.length) {
 console.log(`OK — the Drive gallery shows ${images.length} images`);
 
 console.log('\nAll six screens render.');
+
+// The Models section syncs the real Hub. In jsdom that request cannot
+// complete, so the screen has to fall back to the curated catalogue and
+// say so rather than showing an empty list.
+const models = [...dom.window.document.querySelectorAll('div,[role="button"]')];
+const modelsTab = models.find(b => (b.textContent ?? '').trim() === 'Models');
+if (modelsTab) {
+  modelsTab.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const body = dom.window.document.body.innerHTML;
+  if (!body.includes('Size ↑') || !body.includes('Size ↓')) {
+    console.error('The Models screen is missing the size orders');
+    process.exit(1);
+  }
+  console.log('OK — the Models screen offers both size orders');
+  if (!body.includes('Import a .gguf')) {
+    console.error('The Models screen is missing the import action');
+    process.exit(1);
+  }
+  console.log('OK — the Models screen offers import');
+}
+
+// The glass material has to reach the chrome that floats — the tab bar,
+// the header, the composer. This is the assertion that it does: the
+// rendered style of the real TabBar, with the real theme, has to be
+// translucent.
+const segments = [...dom.window.document.querySelectorAll('div')];
+const glass = segments.find(el => (el.textContent ?? '').trim() === 'Glass');
+if (!glass) {
+  console.error('Could not find the "Glass" material toggle');
+  process.exit(1);
+}
+glass.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+await new Promise(resolve => setTimeout(resolve, 200));
+
+const glassBody = dom.window.document.body.innerHTML;
+if (!glassBody.includes('rgba(255, 255, 255, 0.78)')) {
+  console.error('The chrome did not go translucent under the glass material');
+  process.exit(1);
+}
+console.log('OK — the chrome is translucent under the glass material');
+
+// Close the window so a pending request cannot hold the process open.
+dom.window.close();

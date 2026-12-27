@@ -1,88 +1,127 @@
+/**
+ * The preview is the app.
+ *
+ * Until now this file drew its own imitation of the chat — the same
+ * components, wired to made-up data, in a hand-written shell. That was
+ * good enough to show what a card looks like, and not much more: the
+ * thing it could not show was the *app*, because the app's own screens
+ * were not the ones being rendered.
+ *
+ * They are now. `ChatScreen`, `ModelsScreen` and `SettingsScreen` are
+ * imported from `app/src` exactly as the APK imports them, inside the
+ * same providers the APK uses. The only things stubbed are the native
+ * modules a browser has no answer for — the filesystem, the inference
+ * engine, the document picker.
+ *
+ * The upshot: the Models section here syncs the real HuggingFace Hub,
+ * because the browser really does fetch it. What you see in this preview
+ * is what the phone draws.
+ */
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ThemeProvider, useTheme } from '../../app/src/theme/ThemeProvider';
-import { radius, spacing, typography } from '../../app/src/theme';
-import { ChatHeader } from '../../app/src/components/ChatHeader';
-import { Composer } from '../../app/src/components/Composer';
-import { Drawer } from '../../app/src/components/Drawer';
-import { MessageBubble } from '../../app/src/components/MessageBubble';
+import { AppProvider } from '../../app/src/store/AppContext';
+import { ChatScreen } from '../../app/src/screens/ChatScreen';
+import { ModelsScreen } from '../../app/src/screens/ModelsScreen';
+import { SettingsScreen } from '../../app/src/screens/SettingsScreen';
 import { ModelPickerSheet } from '../../app/src/components/ModelPickerSheet';
-import { SortChips } from '../../app/src/components/SortChips';
-import { ChatIntro } from '../../app/src/components/ChatIntro';
-import { Icon } from '../../app/src/components/Icon';
-import { MODEL_SORTS, sortModels, type ModelSort } from '../../app/src/llama/sort';
+import { Drawer } from '../../app/src/components/Drawer';
+import { TabBar } from '../../app/src/components/TabBar';
+import type { IconName } from '../../app/src/components/Icon';
 import { DriveGallery } from './DriveGallery';
-import { CONVERSATIONS, DOWNLOADED_IDS, MESSAGES, MODELS } from './data';
+import { CONVERSATIONS, DOWNLOADED_IDS, MODELS } from './data';
 
-type Screen = 'home' | 'chat' | 'sheet' | 'drawer' | 'models' | 'drive';
+type Screen = 'chat' | 'models' | 'settings' | 'sheet' | 'drawer' | 'drive';
 
 const SCREENS: Array<{ key: Screen; label: string }> = [
-  { key: 'home', label: 'Chat home' },
   { key: 'chat', label: 'Chat' },
+  { key: 'models', label: 'Models' },
+  { key: 'settings', label: 'Settings' },
   { key: 'sheet', label: 'Model sheet' },
   { key: 'drawer', label: 'Drawer' },
-  { key: 'models', label: 'Models tab' },
   { key: 'drive', label: 'Drive assets' },
+];
+
+/** The tabs the app itself has. */
+const TABS: Array<{
+  key: 'chat' | 'models' | 'settings';
+  label: string;
+  icon: IconName;
+  accessibility: string;
+}> = [
+  { key: 'chat', label: 'Chat', icon: 'chat', accessibility: 'Chat' },
+  {
+    key: 'models',
+    label: 'Models',
+    icon: 'layers',
+    accessibility: 'Models — yours, and everything on HuggingFace',
+  },
+  { key: 'settings', label: 'Settings', icon: 'sliders', accessibility: 'Settings' },
 ];
 
 export function Preview() {
   const [screen, setScreen] = useState<Screen>('chat');
   const [mode, setMode] = useState<'light' | 'dark'>('light');
   const [material, setMaterial] = useState<'solid' | 'glass'>('solid');
-  const [sort, setSort] = useState<ModelSort>('likes');
-  const [input, setInput] = useState('');
 
   return (
-    <ThemeProvider override={mode} material={material}>
-      <Shell
-        screen={screen}
-        setScreen={setScreen}
-        mode={mode}
-        setMode={setMode}
-        material={material}
-        setMaterial={setMaterial}
-      >
-        <Phone>
-          {screen === 'models' ? (
-            <ModelsTab sort={sort} setSort={setSort} />
-          ) : screen === 'home' ? (
-            <ChatHome
-              input={input}
-              setInput={setInput}
-              onOpenSheet={() => setScreen('sheet')}
-            />
-          ) : (
-            <ChatScreen
-              input={input}
-              setInput={setInput}
-              onOpenSheet={() => setScreen('sheet')}
-            />
-          )}
+    <AppProvider>
+      <ThemeProvider override={mode} material={material}>
+        <Shell
+          screen={screen}
+          setScreen={setScreen}
+          mode={mode}
+          setMode={setMode}
+          material={material}
+          setMaterial={setMaterial}
+        >
+          <Phone>
+            <View style={styles.fill}>
+              {screen === 'models' ? (
+                <ModelsScreen />
+              ) : screen === 'settings' ? (
+                <SettingsScreen />
+              ) : screen === 'drive' ? (
+                <DriveGallery />
+              ) : (
+                <ChatScreen onOpenModels={() => setScreen('models')} />
+              )}
+            </View>
 
-          {/* The sheet and the drawer are modals — they render over the
-              chat, exactly as they do on the phone. */}
-          <ModelPickerSheet
-            visible={screen === 'sheet'}
-            models={MODELS}
-            activeId={MODELS[0].id}
-            downloadedIds={DOWNLOADED_IDS}
-            onSelect={() => setScreen('chat')}
-            onClose={() => setScreen('chat')}
-            onBrowse={() => setScreen('models')}
-          />
+            {/* The app's own tab bar, with the glass material on it. */}
+            {screen === 'chat' || screen === 'models' || screen === 'settings' ? (
+              <TabBar
+                tabs={TABS}
+                value={screen === 'models' || screen === 'settings' ? screen : 'chat'}
+                onChange={key => setScreen(key)}
+              />
+            ) : null}
 
-          <Drawer
-            visible={screen === 'drawer'}
-            conversations={CONVERSATIONS}
-            activeId={CONVERSATIONS[0].id}
-            onSelect={() => setScreen('chat')}
-            onClose={() => setScreen('chat')}
-            onNewChat={() => setScreen('chat')}
-            onDelete={() => {}}
-          />
-        </Phone>
-      </Shell>
-    </ThemeProvider>
+            {/* The sheet and the drawer are modals — they render over the
+                chat, exactly as they do on the phone. */}
+            <ModelPickerSheet
+              visible={screen === 'sheet'}
+              models={MODELS}
+              activeId={MODELS[0].id}
+              downloadedIds={DOWNLOADED_IDS}
+              onSelect={() => setScreen('chat')}
+              onClose={() => setScreen('chat')}
+              onBrowse={() => setScreen('models')}
+            />
+
+            <Drawer
+              visible={screen === 'drawer'}
+              conversations={CONVERSATIONS}
+              activeId={CONVERSATIONS[0].id}
+              onSelect={() => setScreen('chat')}
+              onClose={() => setScreen('chat')}
+              onNewChat={() => setScreen('chat')}
+              onDelete={() => {}}
+            />
+          </Phone>
+        </Shell>
+      </ThemeProvider>
+    </AppProvider>
   );
 }
 
@@ -110,12 +149,17 @@ function Shell({
   const theme = useTheme();
 
   return (
-    <View style={[styles.page, { backgroundColor: theme.mode === 'dark' ? '#0B0B0C' : '#EDEDED' }]}>
+    <View
+      style={[
+        styles.page,
+        { backgroundColor: theme.mode === 'dark' ? '#0B0B0C' : '#EDEDED' },
+      ]}
+    >
       <View style={styles.header}>
         <View>
           <Text style={[styles.brand, { color: theme.ink }]}>Evorez Ai</Text>
           <Text style={[styles.sub, { color: theme.inkFaint }]}>
-            Interface preview — the real components, rendered in a browser
+            The real app — the same screens the APK renders
           </Text>
         </View>
 
@@ -165,9 +209,7 @@ function Shell({
             onPress={() => setScreen(s.key)}
             style={[
               styles.tab,
-              screen === s.key
-                ? { backgroundColor: theme.ink }
-                : { backgroundColor: theme.surface },
+              { backgroundColor: screen === s.key ? theme.ink : theme.surface },
             ]}
           >
             <Text
@@ -182,7 +224,7 @@ function Shell({
         ))}
       </View>
 
-      {screen === 'drive' ? <DriveGallery /> : children}
+      {children}
     </View>
   );
 }
@@ -203,8 +245,12 @@ function Phone({ children }: { children: React.ReactNode }) {
           <Text style={[styles.statusTime, { color: theme.ink }]}>9:41</Text>
           <View style={styles.statusIcons}>
             <View style={[styles.signal, { backgroundColor: theme.inkFaint }]} />
-            <View style={[styles.signal, { backgroundColor: theme.inkFaint, opacity: 0.7 }]} />
-            <View style={[styles.signal, { backgroundColor: theme.inkFaint, opacity: 0.4 }]} />
+            <View
+              style={[styles.signal, { backgroundColor: theme.inkFaint, opacity: 0.7 }]}
+            />
+            <View
+              style={[styles.signal, { backgroundColor: theme.inkFaint, opacity: 0.4 }]}
+            />
             <View style={[styles.battery, { borderColor: theme.inkFaint }]}>
               <View style={[styles.batteryFill, { backgroundColor: theme.ink }]} />
             </View>
@@ -215,214 +261,6 @@ function Phone({ children }: { children: React.ReactNode }) {
 
         <View style={[styles.homeBar, { backgroundColor: theme.ink }]} />
       </View>
-    </View>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* The screens                                                         */
-/* ------------------------------------------------------------------ */
-
-/**
- * The home screen: a mark, a question, and an empty composer.
- *
- * This is the screen Atomic Chat opens on, and the one that carries
- * most of its character, so it gets a screen of its own here.
- */
-function ChatHome({
-  input,
-  setInput,
-  onOpenSheet,
-}: {
-  input: string;
-  setInput: (t: string) => void;
-  onOpenSheet: () => void;
-}) {
-  const theme = useTheme();
-
-  return (
-    <View style={styles.fill}>
-      <ChatHeader
-        title="Llama 3.2 1B — Abliterated"
-        titleLabel="Model: Llama 3.2 1B — Abliterated. Change model"
-        showMenu
-        onMenu={() => {}}
-        onPressTitle={onOpenSheet}
-        onSearch={() => {}}
-      />
-
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={styles.homeContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <ChatIntro />
-      </ScrollView>
-
-      <Composer
-        value={input}
-        onChangeText={setInput}
-        onSend={() => {}}
-        busy={false}
-        placeholder="Ask me anything…"
-        modelLabel="Llama 3.2 1B — Abliterated"
-        onPressModel={onOpenSheet}
-        onPressNewChat={() => {}}
-      />
-    </View>
-  );
-}
-
-function ChatScreen({
-  input,
-  setInput,
-  onOpenSheet,
-}: {
-  input: string;
-  setInput: (t: string) => void;
-  onOpenSheet: () => void;
-}) {
-  const theme = useTheme();
-
-  return (
-    <View style={styles.fill}>
-      <ChatHeader
-        title="Llama 3.2 1B — Abliterated"
-        titleLabel="Model: Llama 3.2 1B — Abliterated. Change model"
-        showMenu
-        onMenu={() => {}}
-        onPressTitle={onOpenSheet}
-        onSearch={() => {}}
-      />
-
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={styles.messages}
-        showsVerticalScrollIndicator={false}
-      >
-        {MESSAGES.map(m => (
-          <MessageBubble key={m.id} message={m} />
-        ))}
-      </ScrollView>
-
-      <Composer
-        value={input}
-        onChangeText={setInput}
-        onSend={() => {}}
-        busy={false}
-        placeholder="Ask anything…"
-        modelLabel="Llama 3.2 1B — Abliterated"
-        onPressModel={onOpenSheet}
-        onPressNewChat={() => {}}
-      />
-
-      <View style={[styles.tabBar, { borderTopColor: theme.border }]}>
-        {[
-          { label: 'Chat', icon: 'chat' as const },
-          { label: 'Models', icon: 'layers' as const },
-          { label: 'Settings', icon: 'sliders' as const },
-        ].map(t => (
-          <View key={t.label} style={styles.tabBarItem}>
-            <Icon
-              name={t.icon}
-              size={21}
-              color={t.label === 'Chat' ? theme.accent : theme.inkFaint}
-            />
-            <Text
-              style={[
-                styles.tabBarLabel,
-                {
-                  color: t.label === 'Chat' ? theme.accent : theme.inkFaint,
-                  fontWeight: t.label === 'Chat' ? '600' : '500',
-                },
-              ]}
-            >
-              {t.label}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
-function ModelsTab({
-  sort,
-  setSort,
-}: {
-  sort: ModelSort;
-  setSort: (s: ModelSort) => void;
-}) {
-  const theme = useTheme();
-
-  const sorted = sortModels(MODELS, sort, m => m.sizeBytes ?? 0);
-
-  return (
-    <View style={styles.fill}>
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={styles.modelsContent}
-        showsVerticalScrollIndicator={false}
-      >
-        <Text style={[styles.modelsTitle, { color: theme.ink }, typography.display]}>
-          Models
-        </Text>
-        <Text style={[styles.modelsSub, { color: theme.inkFaint }, typography.bodySm]}>
-          Synced with HuggingFace · {MODELS.length} models
-        </Text>
-
-        <View style={styles.modelsFilter}>
-          <View
-            style={[
-              styles.checkbox,
-              { backgroundColor: theme.accent, borderColor: theme.accent },
-            ]}
-          >
-            <Icon name="check" size={11} color="#FFFFFF" />
-          </View>
-          <Text style={[styles.modelsFilterText, { color: theme.ink }, typography.bodySm]}>
-            Show uncensored builds (3)
-          </Text>
-        </View>
-
-        <SortChips value={sort} onChange={setSort} />
-
-        {sorted.map(model => (
-          <View
-            key={model.id}
-            style={[
-              styles.modelCard,
-              { backgroundColor: theme.surface, borderColor: theme.border },
-            ]}
-          >
-            <View style={styles.modelCardHeader}>
-              <Text style={[styles.modelName, { color: theme.ink }, typography.body]}>
-                {model.name}
-              </Text>
-              {model.uncensored ? (
-                <View style={[styles.badge, { backgroundColor: theme.emberWash }]}>
-                  <Text style={[styles.badgeText, { color: theme.ember }]}>
-                    UNCENSORED
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-            <Text style={[styles.modelMeta, { color: theme.inkFaint }]}>
-              {model.params} · {model.quant} · {model.family} · {model.license}
-            </Text>
-            <View style={styles.modelStats}>
-              <Text style={[styles.modelStat, { color: theme.inkFaint }]}>
-                ~{Math.round(((model.sizeBytes ?? 0) / 1048576) * 1.5)} MB RAM
-              </Text>
-              <Text style={[styles.modelStat, { color: theme.inkFaint }]}>
-                {(model.sizeBytes ?? 0) / 1048576 >= 1024
-                  ? `${((model.sizeBytes ?? 0) / 1073741824).toFixed(1)} GB`
-                  : `${Math.round((model.sizeBytes ?? 0) / 1048576)} MB`}
-              </Text>
-            </View>
-          </View>
-        ))}
-      </ScrollView>
     </View>
   );
 }
@@ -499,60 +337,4 @@ const styles = StyleSheet.create({
   },
 
   fill: { flex: 1 },
-  messages: { paddingVertical: spacing.lg },
-  // The greeting sits above the middle of the screen, the way Atomic
-  // Chat's does.
-  homeContent: { flexGrow: 1, justifyContent: 'center' },
-  modelsContent: { padding: spacing.lg },
-
-  tabBar: {
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-    paddingBottom: spacing.sm,
-    paddingTop: spacing.sm,
-  },
-  tabBarItem: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 4,
-    gap: 3,
-    minHeight: 48,
-  },
-  tabBarLabel: { fontSize: 10.5 },
-
-  modelsTitle: { marginBottom: 2 },
-  modelsSub: { marginBottom: spacing.lg },
-  modelsFilter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  checkbox: {
-    width: 18,
-    height: 18,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    marginRight: spacing.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modelsFilterText: { flex: 1 },
-
-  modelCard: {
-    borderWidth: 1,
-    borderRadius: radius.md,
-    padding: spacing.md,
-    marginBottom: spacing.sm,
-  },
-  modelCardHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  modelName: { flexShrink: 1 },
-  badge: { borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2 },
-  badgeText: { fontSize: 9.5, fontWeight: '800', letterSpacing: 0.6 },
-  modelMeta: { fontSize: 11.5, marginTop: 4 },
-  modelStats: { flexDirection: 'row', gap: spacing.md, marginTop: 6 },
-  modelStat: { fontSize: 11.5 },
 });
