@@ -79,7 +79,7 @@ jobs:
       # CMake are NOT part of the runner image, so they have to be installed.
       - name: Install Android SDK packages
         run: |
-          set -euo pipefail
+          set -uo pipefail
 
           SDKMANAGER=""
           for candidate in \
@@ -97,19 +97,61 @@ jobs:
           fi
           echo "Using sdkmanager at $SDKMANAGER"
 
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          # Record what the runner offers, so a missing package can be told
+          # apart from a package that could never be installed.
+          for kind in "platforms;android-3" "build-tools;3" "ndk;2" "cmake;"; do
+            echo "::warning::available $kind: $("$SDKMANAGER" --list 2>/dev/null \
+              | grep -F "$kind" | awk '{print $1}' | sort -u | tr '\n' ' ')"
+          done
 
-          "$SDKMANAGER" \
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+
+          # Install one package at a time. sdkmanager reports a non-zero exit
+          # code when a single package cannot be installed, and that used to
+          # abort the whole build with nothing but an exit code to go on.
+          for package in \
             "platform-tools" \
             "platforms;android-37" \
             "build-tools;37.0.0" \
             "ndk;27.1.12297006" \
-            "cmake;3.22.1"
+            "cmake;3.22.1"; do
+            echo "::group::Installing $package"
+            if ! yes | "$SDKMANAGER" "$package" 2>&1 | tee "/tmp/sdkmanager-$package.log"; then
+              echo "::warning::sdkmanager could not install $package"
+              tail -5 "/tmp/sdkmanager-$package.log" | while read -r line; do
+                echo "::error file=/tmp/sdkmanager-$package.log::${line}"
+              done
+            fi
+            echo "::endgroup::"
+          done
 
           # Accept licenses for anything the install pulled in.
-          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
 
-          echo "Installed Android packages:"
+          # The build fails much later with a confusing message when one of
+          # these is missing, so check them here and say which one it is.
+          MISSING=""
+          for package in \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
+            "ndk;27.1.12297006" \
+            "cmake;3.22.1"; do
+            if ! "$SDKMANAGER" --list_installed 2>/dev/null | grep -qF "$package"; then
+              MISSING="${MISSING} ${package}"
+            fi
+          done
+
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing Android SDK packages:${MISSING}"
+            "$SDKMANAGER" --list_installed 2>/dev/null \
+              | grep -E "platforms;|build-tools;|ndk;|cmake;" \
+              | while read -r line; do
+                echo "::error::installed: ${line}"
+              done
+            exit 1
+          fi
+
+          echo "All required Android SDK packages are installed."
           "$SDKMANAGER" --list_installed | grep -E "platforms;|build-tools;|ndk;|cmake;" || true
 
       # The llama.rn native build compiles llama.cpp from source, which needs
