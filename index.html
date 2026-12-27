@@ -1,0 +1,579 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Replica Skill: eleven Claude skills that clone any app, clean-room style. Installed in this workspace under .claude/skills/.">
+<meta name="color-scheme" content="dark">
+<title>Replica Skill - Clone any app, clean-room | Installed in this workspace</title>
+<style>
+  :root{
+    --bg:#040714;
+    --ink:#eef2ff;
+    --muted:#aebadd;
+    --faint:#7c8ab3;
+    --cyan:#22d3ee;
+    --violet:#a78bfa;
+    --pink:#f472b6;
+    --amber:#fbbf24;
+    --card:rgba(255,255,255,.055);
+    --card-border:rgba(255,255,255,.12);
+    --radius:20px;
+    --max:1120px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  @media (prefers-reduced-motion: reduce){ html{scroll-behavior:auto} }
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:ui-sans-system,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,Helvetica,Arial,sans-serif;
+    line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden;
+  }
+  ::selection{background:rgba(167,139,250,.45)}
+  a{color:var(--cyan)}
+  :focus-visible{outline:3px solid var(--cyan);outline-offset:3px;border-radius:8px}
+
+  /* ---------- particle sky ---------- */
+  #particles{position:fixed;inset:0;width:100%;height:100%;z-index:0;pointer-events:none}
+  .glow{position:fixed;border-radius:50%;filter:blur(90px);z-index:0;pointer-events:none;opacity:.55}
+  .glow-a{width:560px;height:560px;left:-160px;top:-180px;background:radial-gradient(circle,#2563eb,transparent 65%)}
+  .glow-b{width:640px;height:640px;right:-220px;top:12%;background:radial-gradient(circle,#7c3aed,transparent 65%)}
+  .glow-c{width:520px;height:520px;left:32%;bottom:-260px;background:radial-gradient(circle,#db2777,transparent 65%);opacity:.35}
+  .wrap{position:relative;z-index:1;max-width:var(--max);margin:0 auto;padding:0 22px}
+
+  /* ---------- nav ---------- */
+  header{
+    position:sticky;top:14px;z-index:20;margin-top:14px;
+    display:flex;align-items:center;gap:18px;justify-content:space-between;
+    background:rgba(8,12,30,.62);border:1px solid var(--card-border);border-radius:999px;
+    padding:10px 12px 10px 20px;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+    box-shadow:0 18px 50px rgba(0,0,0,.35);
+  }
+  .brand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none;font-weight:800;letter-spacing:-.02em}
+  .brand .orb{width:26px;height:26px;border-radius:50%;flex:none;
+    background:conic-gradient(from 210deg,var(--cyan),var(--violet),var(--pink),var(--cyan));
+    box-shadow:0 0 18px rgba(167,139,250,.8);animation:spin 9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion: reduce){ .brand .orb{animation:none} }
+  nav.main{display:flex;gap:4px;flex-wrap:wrap}
+  nav.main a{color:var(--muted);text-decoration:none;font-size:.92rem;font-weight:600;padding:8px 13px;border-radius:999px}
+  nav.main a:hover{color:var(--ink);background:rgba(255,255,255,.08)}
+  @media (max-width:760px){ nav.main{display:none} }
+  .btn{
+    display:inline-flex;align-items:center;gap:8px;border:0;cursor:pointer;text-decoration:none;
+    font:inherit;font-weight:700;font-size:.95rem;border-radius:999px;padding:12px 22px;
+    transition:transform .18s ease,box-shadow .18s ease,background .18s ease;
+  }
+  .btn:active{transform:translateY(1px) scale(.99)}
+  .btn-primary{color:#06121f;background:linear-gradient(92deg,var(--cyan),var(--violet) 55%,var(--pink));background-size:160% 100%;box-shadow:0 10px 34px rgba(124,58,237,.45)}
+  .btn-primary:hover{transform:translateY(-2px);box-shadow:0 16px 40px rgba(124,58,237,.55);background-position:90% 0}
+  .btn-ghost{color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--card-border);backdrop-filter:blur(10px)}
+  .btn-ghost:hover{background:rgba(255,255,255,.13);transform:translateY(-2px)}
+  .btn-small{padding:8px 16px;font-size:.86rem;color:var(--ink);background:rgba(255,255,255,.08);border:1px solid var(--card-border)}
+  .btn-small:hover{background:rgba(255,255,255,.15)}
+
+  /* ---------- hero ---------- */
+  .hero{padding:96px 0 70px;text-align:center}
+  .badge{
+    display:inline-flex;align-items:center;gap:9px;font-size:.86rem;font-weight:700;color:#c4f1fd;
+    background:rgba(34,211,238,.10);border:1px solid rgba(34,211,238,.35);border-radius:999px;padding:8px 18px;
+  }
+  .badge .dot{width:8px;height:8px;border-radius:50%;background:#34d399;box-shadow:0 0 12px #34d399;animation:pulse 2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+  @media (prefers-reduced-motion: reduce){ .badge .dot{animation:none} }
+  h1{font-size:clamp(2.7rem,7.5vw,5.2rem);line-height:1.04;letter-spacing:-.035em;margin:26px 0 18px;font-weight:900}
+  h1 .grad{background:linear-gradient(92deg,var(--cyan),var(--violet) 52%,var(--pink));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .lede{max-width:720px;margin:0 auto;color:var(--muted);font-size:clamp(1.05rem,2.2vw,1.3rem)}
+  .lede strong{color:var(--ink)}
+  .cta{display:flex;gap:14px;justify-content:center;flex-wrap:wrap;margin-top:36px}
+  .hint{margin-top:16px;font-size:.9rem;color:var(--faint)}
+  .hint kbd,code.inline{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:rgba(255,255,255,.09);border:1px solid var(--card-border);border-radius:7px;padding:1px 8px;font-size:.85em;color:#c4f1fd}
+
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:64px 0 0;text-align:center}
+  @media (max-width:760px){ .stats{grid-template-columns:repeat(2,1fr)} }
+  .stat{background:var(--card);border:1px solid var(--card-border);border-radius:var(--radius);padding:22px 14px;backdrop-filter:blur(14px)}
+  .stat b{display:block;font-size:clamp(1.6rem,3.4vw,2.3rem);letter-spacing:-.03em;line-height:1.1;
+    background:linear-gradient(92deg,#fff,#bcd8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .stat span{color:var(--muted);font-size:.9rem;font-weight:600}
+
+  /* ---------- sections ---------- */
+  section{padding:78px 0 8px}
+  .kicker{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--cyan);font-size:.85rem;letter-spacing:.18em;text-transform:uppercase;font-weight:700;margin:0 0 10px}
+  h2{font-size:clamp(1.9rem,4.4vw,3rem);letter-spacing:-.03em;line-height:1.12;margin:0 0 14px;font-weight:850}
+  .sub{color:var(--muted);max-width:700px;margin:0 0 34px;font-size:1.05rem}
+
+  /* pipeline */
+  .pipe{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  .step{display:inline-flex;align-items:center;gap:9px;background:var(--card);border:1px solid var(--card-border);
+    border-radius:999px;padding:10px 18px 10px 12px;font-weight:750;backdrop-filter:blur(12px);transition:transform .18s ease,border-color .18s ease}
+  .step:hover{transform:translateY(-3px);border-color:rgba(34,211,238,.6)}
+  .step i{font-style:normal;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.75rem;color:#06121f;border-radius:999px;padding:3px 9px;font-weight:800}
+  .c0 i{background:var(--cyan)} .c1 i{background:#67e8f9} .c2 i{background:#a5b4fc} .c3 i{background:var(--violet);color:#fff}
+  .c4 i{background:#c4b5fd} .c5 i{background:var(--pink);color:#fff} .c6 i{background:#f9a8d4} .c7 i{background:#fbbf24}
+  .c8 i{background:#fcd34d} .c9 i{background:#6ee7b7} .c10 i{background:#34d399}
+  .arrow{color:var(--faint);font-weight:800}
+
+  /* skill cards */
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media (max-width:1020px){ .grid{grid-template-columns:repeat(2,1fr)} }
+  @media (max-width:640px){ .grid{grid-template-columns:1fr} }
+  .card{
+    position:relative;background:var(--card);border:1px solid var(--card-border);border-radius:var(--radius);
+    padding:26px 24px;backdrop-filter:blur(14px);overflow:hidden;
+    transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease;
+  }
+  .card::before{content:"";position:absolute;inset:0 0 auto 0;height:3px;
+    background:linear-gradient(90deg,transparent,var(--accent,var(--cyan)),transparent);opacity:.75}
+  .card:hover{transform:translateY(-6px);border-color:rgba(255,255,255,.28);box-shadow:0 22px 50px rgba(0,0,0,.4)}
+  .card .num{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--faint);font-size:.8rem;font-weight:700;letter-spacing:.14em}
+  .card h3{margin:8px 0 6px;font-size:1.28rem;letter-spacing:-.02em}
+  .card h3 code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:1.05rem;color:#c4f1fd}
+  .card p{margin:0 0 16px;color:var(--muted);font-size:.97rem}
+  .meta{display:grid;gap:6px;font-size:.85rem}
+  .meta div{display:flex;gap:8px;align-items:baseline}
+  .meta dt{color:var(--faint);font-weight:800;text-transform:uppercase;font-size:.68rem;letter-spacing:.12em;min-width:52px}
+  .meta dd{margin:0;color:#dbe4ff;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.82rem}
+  .tag{display:inline-block;margin-top:14px;font-size:.78rem;font-weight:800;color:#06121f;background:linear-gradient(92deg,var(--cyan),#67e8f9);border-radius:999px;padding:5px 12px;font-family:ui-monospace,Menlo,Consolas,monospace}
+
+  /* code blocks */
+  .codeblock{background:rgba(3,6,18,.78);border:1px solid var(--card-border);border-radius:16px;overflow:hidden}
+  .codeblock .bar{display:flex;justify-content:space-between;align-items:center;padding:9px 14px;background:rgba(255,255,255,.05);border-bottom:1px solid var(--card-border)}
+  .codeblock .bar span{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.8rem;color:var(--muted)}
+  .codeblock pre{margin:0;padding:18px;overflow-x:auto;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.88rem;line-height:1.65;color:#dbeafe}
+  .copy{border:1px solid var(--card-border);background:rgba(255,255,255,.07);color:var(--ink);border-radius:999px;font:inherit;font-size:.8rem;font-weight:700;padding:6px 14px;cursor:pointer}
+  .copy:hover{background:rgba(255,255,255,.16)}
+
+  .tools{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  @media (max-width:760px){ .tools{grid-template-columns:1fr} }
+  .tool .gate{color:var(--amber);font-weight:800}
+
+  .install-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media (max-width:1020px){ .install-grid{grid-template-columns:1fr} }
+  .install-grid .card h3{font-size:1.15rem}
+  .here{position:absolute;top:16px;right:16px;font-size:.72rem;font-weight:800;letter-spacing:.06em;color:#06121f;background:#34d399;border-radius:999px;padding:4px 11px}
+  .card.featured{border-color:rgba(52,211,153,.55);box-shadow:0 0 0 1px rgba(52,211,153,.25),0 22px 50px rgba(0,0,0,.35)}
+
+  /* how it works / safety */
+  .levels{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  @media (max-width:760px){ .levels{grid-template-columns:1fr} }
+  .level b.lvl{font-family:ui-monospace,Menlo,Consolas,monospace;color:var(--cyan)}
+  table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--card-border);border-radius:16px;overflow:hidden;font-size:.95rem}
+  th,td{padding:13px 16px;text-align:left;border-bottom:1px solid rgba(255,255,255,.07);vertical-align:top}
+  th{color:var(--ink);background:rgba(255,255,255,.05)}
+  td{color:var(--muted)}
+  td code{font-family:ui-monospace,Menlo,Consolas,monospace;color:#c4f1fd;font-size:.86rem}
+  tr:last-child td{border-bottom:0}
+  .checks{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+  .checks li{display:flex;gap:13px;background:var(--card);border:1px solid var(--card-border);border-radius:16px;padding:17px 20px;backdrop-filter:blur(12px)}
+  .checks .tick{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:900;font-size:.85rem;color:#06121f;
+    background:linear-gradient(135deg,var(--cyan),var(--violet));margin-top:2px}
+  .checks li div{color:var(--muted)} .checks li strong{color:var(--ink)}
+
+  footer{padding:90px 0 46px;text-align:center;color:var(--faint);font-size:.92rem}
+  footer .sources{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:22px 0}
+  footer .sources a{color:var(--muted);text-decoration:none;border:1px solid var(--card-border);background:rgba(255,255,255,.05);border-radius:999px;padding:8px 16px;font-weight:650}
+  footer .sources a:hover{color:var(--ink);background:rgba(255,255,255,.11)}
+
+  .reveal{opacity:0;transform:translateY(26px);transition:opacity .7s ease,transform .7s ease}
+  .reveal.in{opacity:1;transform:none}
+  @media (prefers-reduced-motion: reduce){ .reveal{opacity:1;transform:none;transition:none} }
+</style>
+</head>
+<body>
+<canvas id="particles" aria-hidden="true"></canvas>
+<div class="glow glow-a" aria-hidden="true"></div>
+<div class="glow glow-b" aria-hidden="true"></div>
+<div class="glow glow-c" aria-hidden="true"></div>
+
+<div class="wrap">
+  <header>
+    <a class="brand" href="#top"><span class="orb" aria-hidden="true"></span>Replica&nbsp;Skill</a>
+    <nav class="main" aria-label="Sections">
+      <a href="#pipeline">Pipeline</a><a href="#skills">11 skills</a><a href="#tools">Tools</a>
+      <a href="#install">Install</a><a href="#how">How skills work</a><a href="#safety">Safety</a>
+    </nav>
+    <button class="btn btn-small" id="pauseBtn" type="button" aria-pressed="false">Pause particles</button>
+  </header>
+
+  <main id="top">
+    <!-- HERO -->
+    <div class="hero reveal">
+      <span class="badge"><span class="dot" aria-hidden="true"></span>Installed in this workspace &middot; <code class="inline">.claude/skills/</code></span>
+      <h1>Clone any app.<br><span class="grad">Clean-room.</span></h1>
+      <p class="lede">Eleven Claude skills that reverse-engineer an app, rebuild it, test it for bugs - then read what its users hate and fix it in yours. <strong>It rebuilds what an app does, never what it owns.</strong> Free, MIT, no signup, no API key.</p>
+      <div class="cta">
+        <a class="btn btn-primary" href="#skills">Explore the 11 skills</a>
+        <a class="btn btn-ghost" href="#install">See how it was installed</a>
+      </div>
+      <p class="hint">Move your mouse through the stars &middot; click anywhere for a burst &middot; start with <code class="inline">/replica-recon</code> plus an app URL</p>
+      <div class="stats" aria-label="Replica Skill facts">
+        <div class="stat"><b>11</b><span>skills, recon to deploy</span></div>
+        <div class="stat"><b>6</b><span>Python tools, stdlib only</span></div>
+        <div class="stat"><b>57 / 57</b><span>tests passing here</span></div>
+        <div class="stat"><b>13k+</b><span>GitHub stars (checked 27 Dec 2026)</span></div>
+      </div>
+    </div>
+
+    <!-- PIPELINE -->
+    <section id="pipeline" class="reveal">
+      <p class="kicker">The pipeline</p>
+      <h2>Run them in order. Each reads what the last one wrote.</h2>
+      <p class="sub">Everything lands in a <code class="inline">replica/</code> folder in your project. Any skill can run alone, but later ones expect earlier files - for example <code class="inline">/replica-architect</code> stops if there is no recon map.</p>
+      <div class="pipe" aria-label="Pipeline order: recon, architect, design, build, backend, test, diff, entrepreneur, brand, launch, deploy">
+        <span class="step c0"><i>01</i>recon</span><span class="arrow" aria-hidden="true">&rarr;</span>
+        <span class="step c1"><i>02</i>architect</span><span class="arrow" aria-hidden="true">&rarr;</span>
+        <span class="step c2"><i>03</i>design</span><span class="arrow" aria-hidden="true">&rarr;</span>
+        <span class="step c3"><i>04</i>build</span><span class="arrow" aria-hidden="true">&rarr;</span>
+        <span class="step c4"><i>05</i>backend</span><span class="arrow" aria-hidden="true">&rarr;</span>
+        <span class="step c5"><i>06</i>test</span><span class="arrow" aria-hidden="true">&rarr;</span>
+        <span class="step c6"><i>07</i>diff</span><span class="arrow" aria-hidden="true">&rarr;</span>
+        <span class="step c7"><i>08</i>entrepreneur</span><span class="arrow" aria-hidden="true">&rarr;</span>
+        <span class="step c8"><i>09</i>brand</span><span class="arrow" aria-hidden="true">&rarr;</span>
+        <span class="step c9"><i>10</i>launch</span><span class="arrow" aria-hidden="true">&rarr;</span>
+        <span class="step c10"><i>11</i>deploy</span>
+      </div>
+    </section>
+
+    <!-- SKILLS -->
+    <section id="skills" class="reveal">
+      <p class="kicker">The eleven skills</p>
+      <h2>One skill per stage, soup to nuts.</h2>
+      <p class="sub">Reads and writes below are from each skill's own <code class="inline">SKILL.md</code> in <code class="inline">.claude/skills/</code>. Supporting files (templates, tools) live in the same folder as the skill.</p>
+      <div class="grid">
+
+        <article class="card" style="--accent:var(--cyan)">
+          <span class="num">01 / 11</span><h3><code>/replica-recon</code></h3>
+          <p>Reverse-engineers any app into a recon map: screen inventory, user flows, components, an inferred data model and a feature matrix - from public pages, screenshots, store listings, help docs and your own account.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>the app URL</dd></div><div><dt>Writes</dt><dd>recon.md &middot; features.csv &middot; screens/</dd></div></dl>
+        </article>
+
+        <article class="card" style="--accent:#67e8f9">
+          <span class="num">02 / 11</span><h3><code>/replica-architect</code></h3>
+          <p>Plans the stack, database schema and API for your clone. Picks boring, managed tech, turns the inferred data model into real SQL with indexes and access rules, and orders the build as a thin vertical slice first.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>recon.md &middot; features.csv</dd></div><div><dt>Writes</dt><dd>architecture.md &middot; schema.sql</dd></div></dl>
+        </article>
+
+        <article class="card" style="--accent:#a5b4fc">
+          <span class="num">03 / 11</span><h3><code>/replica-design</code></h3>
+          <p>Rebuilds the design system - colours, type, spacing, radius, shadows and every component with its states - as design tokens plus specs, with original assets instead of the target's logos or fonts.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>recon.md &middot; screens/</dd></div><div><dt>Writes</dt><dd>design/tokens.json &middot; tokens.css &middot; components.md</dd></div></dl>
+          <span class="tag">tool: contrast.py</span>
+        </article>
+
+        <article class="card" style="--accent:var(--violet)">
+          <span class="num">04 / 11</span><h3><code>/replica-build</code></h3>
+          <p>Rebuilds the app screen by screen from the recon map: app shell first, then the core flow end to end, then every screen with all its states - ticking off the feature matrix as it goes. Every line written fresh.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>recon &middot; architecture &middot; design/</dd></div><div><dt>Writes</dt><dd>features.csv (clone) &middot; build-log.md</dd></div></dl>
+        </article>
+
+        <article class="card" style="--accent:#c4b5fd">
+          <span class="num">05 / 11</span><h3><code>/replica-backend</code></h3>
+          <p>Builds the backend: auth, database migrations and access rules, payments with Stripe, email, background jobs and third-party integrations through official APIs only, with your own keys - plus a security checklist.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>architecture.md</dd></div><div><dt>Writes</dt><dd>migrations &middot; backend.md &middot; .env.example</dd></div></dl>
+        </article>
+
+        <article class="card" style="--accent:var(--pink)">
+          <span class="num">06 / 11</span><h3><code>/replica-test</code></h3>
+          <p>Clicks through every flow and tests it for bugs: a test plan generated from the recon flows, Playwright end-to-end specs where possible, and bug reports in a fixed format, ranked by severity S1 to S4.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>flows in recon.md</dd></div><div><dt>Writes</dt><dd>test-plan.md &middot; bugs.md &middot; e2e/</dd></div></dl>
+        </article>
+
+        <article class="card" style="--accent:#f9a8d4">
+          <span class="num">07 / 11</span><h3><code>/replica-diff</code></h3>
+          <p>Compares your clone against the original: a weighted feature parity score (must 3, should 2, could 1; partial counts half) plus a screenshot layout diff that ignores colour, so a rebrand does not count against you.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>features.csv &middot; screenshots</dd></div><div><dt>Writes</dt><dd>parity.md &middot; diffs/</dd></div></dl>
+          <span class="tag">tools: parity.py &middot; imgdiff.py</span>
+        </article>
+
+        <article class="card" style="--accent:var(--amber)">
+          <span class="num">08 / 11</span><h3><code>/replica-entrepreneur</code></h3>
+          <p>The differentiator. Reads what the original's real users say in public reviews (App Store, G2, Capterra, Reddit...), ranks what they hate with a link for every quote, and turns it into a fix plan and a positioning angle you can sell.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>public reviews &middot; features.csv</dd></div><div><dt>Writes</dt><dd>reviews.csv &middot; feedback.md &middot; fixes.md</dd></div></dl>
+          <span class="tag">tool: reviews.py</span>
+        </article>
+
+        <article class="card" style="--accent:#fcd34d">
+          <span class="num">09 / 11</span><h3><code>/replica-brand</code></h3>
+          <p>Names and rebrands your version so it is yours: name candidates with the trademark, domain and store checks to run, a new palette, a logo brief, a voice guide - then a sweep that finds anything of the original left in your code.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>fixes.md</dd></div><div><dt>Writes</dt><dd>brand.md &middot; brand.json</dd></div></dl>
+          <span class="tag">tool: sweep.py</span>
+        </article>
+
+        <article class="card" style="--accent:#6ee7b7">
+          <span class="num">10 / 11</span><h3><code>/replica-launch</code></h3>
+          <p>Writes the launch: the landing page built on the positioning angle, pricing set against the original's public pricing and its users' complaints, and the App Store / Google Play listing linted against store limits and copycat rules.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>fixes.md &middot; brand.md &middot; brand.json</dd></div><div><dt>Writes</dt><dd>launch/landing.md &middot; pricing.md &middot; listing.json</dd></div></dl>
+          <span class="tag">tool: listing.py</span>
+        </article>
+
+        <article class="card" style="--accent:#34d399">
+          <span class="num">11 / 11</span><h3><code>/replica-deploy</code></h3>
+          <p>Ships your clone live on your own domain: a preflight gate (tests green, parity must-haves done, rebrand sweep clean, listing linted), production env and database, DNS records, monitoring - and only with your go.</p>
+          <dl class="meta"><div><dt>Reads</dt><dd>everything in replica/</dd></div><div><dt>Writes</dt><dd>deploy.md (filled preflight)</dd></div></dl>
+        </article>
+
+      </div>
+    </section>
+
+    <!-- TOOLS -->
+    <section id="tools" class="reveal">
+      <p class="kicker">The tools</p>
+      <h2>Six small Python scripts. No pip, no network.</h2>
+      <p class="sub">Standard-library Python 3.8+. Several act as gates: they exit non-zero on failure so a build or deploy can be blocked automatically. Paths below are as installed in this workspace.</p>
+      <div class="tools">
+        <div class="codeblock tool"><div class="bar"><span>replica-diff/parity.py</span><button class="copy" type="button" data-copy="python3 .claude/skills/replica-diff/parity.py replica/features.csv">Copy</button></div>
+          <pre>python3 .claude/skills/replica-diff/parity.py replica/features.csv
+# weighted score + missing list, must-haves first
+# gate: --fail-under N</pre></div>
+        <div class="codeblock tool"><div class="bar"><span>replica-diff/imgdiff.py</span><button class="copy" type="button" data-copy="python3 .claude/skills/replica-diff/imgdiff.py original.png clone.png --out diff.png">Copy</button></div>
+          <pre>python3 .claude/skills/replica-diff/imgdiff.py original.png clone.png --out diff.png
+# edge-map layout diff - ignores colour, finds moved regions
+# gate: --fail-under N</pre></div>
+        <div class="codeblock tool"><div class="bar"><span>replica-entrepreneur/reviews.py</span><button class="copy" type="button" data-copy="python3 .claude/skills/replica-entrepreneur/reviews.py replica/reviews.csv">Copy</button></div>
+          <pre>python3 .claude/skills/replica-entrepreneur/reviews.py replica/reviews.csv
+# complaints ranked; rows without a URL are dropped
+# gate: none - report only</pre></div>
+        <div class="codeblock tool"><div class="bar"><span>replica-design/contrast.py</span><button class="copy" type="button" data-copy="python3 .claude/skills/replica-design/contrast.py replica/design/tokens.json">Copy</button></div>
+          <pre>python3 .claude/skills/replica-design/contrast.py replica/design/tokens.json
+# WCAG contrast for every text/background pair in your tokens
+# gate: exit 1 on any AA fail</pre></div>
+        <div class="codeblock tool"><div class="bar"><span>replica-brand/sweep.py</span><button class="copy" type="button" data-copy='python3 .claude/skills/replica-brand/sweep.py . --avoid "Original App"'>Copy</button></div>
+          <pre>python3 .claude/skills/replica-brand/sweep.py . --avoid "Original App"
+# original's name, domains and colours anywhere - even in identifiers
+# gate: exit 1 if anything is found (deploy blocks)</pre></div>
+        <div class="codeblock tool"><div class="bar"><span>replica-launch/listing.py</span><button class="copy" type="button" data-copy="python3 .claude/skills/replica-launch/listing.py replica/launch/listing.json">Copy</button></div>
+          <pre>python3 .claude/skills/replica-launch/listing.py replica/launch/listing.json
+# store limits, ranking claims, wasted keywords, copycat checks
+# gate: exit 1 on errors</pre></div>
+      </div>
+      <p class="sub" style="margin-top:26px;margin-bottom:0">Parity worked example (from the upstream test): weights must 3 / should 2 / could 1, partial = half, <code class="inline">skip</code> rows and your own extras never scored. Score 6.5 / 14 = <strong style="color:var(--ink)">46.4</strong>, 1 of 3 must-haves done - "not shippable", and it says so. With <code class="inline">--visual</code>, layout from imgdiff folds in at 20%.</p>
+    </section>
+
+    <!-- INSTALL -->
+    <section id="install" class="reveal">
+      <p class="kicker">Install</p>
+      <h2>Three ways in. This workspace uses C.</h2>
+      <p class="sub">Upstream: paste the GitHub URL and say "install skill", install as a Claude Code plugin, or copy the folders. Copying folders gives plain <code class="inline">/replica-recon</code> commands; the plugin namespaces them as <code class="inline">/replica-skill:replica-recon</code>.</p>
+      <div class="install-grid">
+        <article class="card">
+          <span class="num">A &middot; PLUGIN</span><h3>Claude Code plugin</h3>
+          <p>Best when you want it on every machine, namespaced.</p>
+          <div class="codeblock"><div class="bar"><span>claude code</span><button class="copy" type="button" data-copy="/plugin marketplace add Jakeschincariol/replica-skill">Copy</button></div>
+            <pre>/plugin marketplace add Jakeschincariol/replica-skill
+/plugin install replica-skill@replica-skill</pre></div>
+        </article>
+        <article class="card">
+          <span class="num">B &middot; GLOBAL COPY</span><h3>Copy to your home folder</h3>
+          <p>Plain commands in every project on this machine.</p>
+          <div class="codeblock"><div class="bar"><span>bash</span><button class="copy" type="button" data-copy="git clone https://github.com/Jakeschincariol/replica-skill.git&#10;mkdir -p ~/.claude/skills&#10;cp -r replica-skill/replica-* ~/.claude/skills/">Copy</button></div>
+            <pre>git clone https://github.com/Jakeschincariol/replica-skill.git
+mkdir -p ~/.claude/skills
+cp -r replica-skill/replica-* ~/.claude/skills/</pre></div>
+        </article>
+        <article class="card featured">
+          <span class="here">YOU ARE HERE</span>
+          <span class="num">C &middot; PROJECT-LOCAL</span><h3>Copy into this repo</h3>
+          <p>Committed with the project, so everyone on the repo gets it. That is exactly this install: <code class="inline">.claude/skills/replica-*/</code>, mirrored at <code class="inline">.agents/skills/</code>.</p>
+          <div class="codeblock"><div class="bar"><span>bash &middot; this workspace</span><button class="copy" type="button" data-copy="mkdir -p .claude/skills&#10;cp -r replica-skill/replica-* .claude/skills/&#10;python3 -m unittest discover -s tests -v">Copy</button></div>
+            <pre>mkdir -p .claude/skills
+cp -r replica-skill/replica-* .claude/skills/
+python3 -m unittest discover -s tests -v   # 57 tests</pre></div>
+        </article>
+      </div>
+      <p class="sub" style="margin-top:26px;margin-bottom:0">No Claude Code? Paste any single <code class="inline">SKILL.md</code> at the top of a chat and it runs as a mode - you lose the Python tools, but the method works.</p>
+    </section>
+
+    <!-- HOW SKILLS WORK -->
+    <section id="how" class="reveal">
+      <p class="kicker">Under the hood</p>
+      <h2>How Agent Skills work.</h2>
+      <p class="sub">Replica is built on the open Agent Skills format: a folder per skill with a <code class="inline">SKILL.md</code> whose YAML frontmatter (name + description) tells the agent when to load it, plus optional scripts and templates. Discovery is progressive, in three levels:</p>
+      <div class="levels">
+        <div class="card"><b class="lvl">LEVEL 1 - Metadata</b><p style="margin-top:10px">At startup the agent sees only each skill's name and description - about 100 tokens per skill. This is why the description must say both <em>what</em> it does and <em>when</em> to use it, in the words a user would actually type.</p></div>
+        <div class="card"><b class="lvl">LEVEL 2 - Instructions</b><p style="margin-top:10px">When a request matches, the full <code class="inline">SKILL.md</code> body loads (guidance keeps it under ~5,000 tokens / 500 lines). Replica's skills are chunky but focused single-job instructions.</p></div>
+        <div class="card"><b class="lvl">LEVEL 3 - Resources</b><p style="margin-top:10px">Scripts, templates and references load only when needed - here, the six Python tools and files like <code class="inline">features.csv</code> and <code class="inline">tokens.json</code>.</p></div>
+      </div>
+      <div style="height:16px"></div>
+      <table aria-label="Where Claude Code loads skills from">
+        <thead><tr><th>Scope</th><th>Path</th><th>Loads in</th></tr></thead>
+        <tbody>
+          <tr><td><strong style="color:var(--ink)">Project</strong> (this install)</td><td><code>.claude/skills/&lt;name&gt;/SKILL.md</code></td><td>Sessions in this repository - commit it so your team gets it too</td></tr>
+          <tr><td>Personal</td><td><code>~/.claude/skills/&lt;name&gt;/SKILL.md</code></td><td>All your projects on this machine</td></tr>
+          <tr><td>Plugin</td><td><code>&lt;plugin&gt;/skills/&lt;name&gt;/SKILL.md</code></td><td>Wherever the plugin is enabled, as <code>/plugin-name:skill-name</code></td></tr>
+        </tbody>
+      </table>
+      <p class="sub" style="margin-top:20px;margin-bottom:0">Spec rules that hold for all eleven here: name is 1-64 lowercase letters, numbers and hyphens and must match its folder; description is 1-1,024 characters and says what + when. Claude Code also accepts a symlinked skill folder - it reads <code class="inline">SKILL.md</code> from the target and loads the skill once.</p>
+    </section>
+
+    <!-- SAFETY -->
+    <section id="safety" class="reveal">
+      <p class="kicker">Fine print &amp; safety</p>
+      <h2>Clean-room rules, and vet before you run.</h2>
+      <p class="sub">Skills are instructions plus local scripts that run on your machine, so treat a new skill pack like code you are about to execute. Replica itself is unusually explicit about its limits:</p>
+      <ul class="checks">
+        <li><span class="tick" aria-hidden="true">1</span><div><strong>Rebuilds function, never ownership.</strong> Features and flows, clean-room style. Not the original's code, logo, copy, content, network or licences. Reference screenshots stay in <code class="inline">replica/screens/</code> and never ship.</div></li>
+        <li><span class="tick" aria-hidden="true">2</span><div><strong>Public sources and your own account only.</strong> No logging into anyone else's account, no paywall or login tricks, no reading the target's JavaScript bundles or private APIs. If your account's terms forbid building a competitor, the skills say so and stick to public sources.</div></li>
+        <li><span class="tick" aria-hidden="true">3</span><div><strong>Read the backend and deploy skills before running them.</strong> They touch auth, payments (Stripe, test mode first), DNS and production - and deploy will not ship until the rebrand sweep is clean and you say go.</div></li>
+        <li><span class="tick" aria-hidden="true">4</span><div><strong>Never put passwords or API keys in chat or project files.</strong> You create the accounts and keys via official APIs; the skills write only <code class="inline">.env.example</code> with names and no values. Try a new pack in a separate project folder first.</div></li>
+        <li><span class="tick" aria-hidden="true">5</span><div><strong>Quotes are verbatim and linked, never invented</strong> - and name checks are marked "to run" until a human runs them. "Clone any app" means features and flow: a booking tool is weeks of work, a spreadsheet engine is not a weekend. <code class="inline">/replica-recon</code> sizes it honestly first.</div></li>
+        <li><span class="tick" aria-hidden="true">6</span><div><strong>Check before you sell.</strong> Run the trademark/domain checks <code class="inline">/replica-brand</code> lists, read the target's terms, and talk to a lawyer if money is on the line. The Playwright specs check flows - they are not a security review of auth or payments. This page is not legal advice.</div></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <p>Installed in this workspace at upstream commit <code class="inline">77c9436</code> (v1.0.0, 3 Oct 2026) &middot; MIT &middot; Python 3.8+ &middot; re-verified 27 Dec 2026 - upstream HEAD is unchanged, no update needed.</p>
+    <div class="sources">
+      <a href="https://github.com/Jakeschincariol/replica-skill" target="_blank" rel="noopener">Upstream on GitHub</a>
+      <a href="https://replicaskill.org/" target="_blank" rel="noopener">Independent guide</a>
+      <a href="https://code.claude.com/docs/en/skills" target="_blank" rel="noopener">Claude Code skills docs</a>
+      <a href="https://agentskills.io/specification" target="_blank" rel="noopener">Agent Skills spec</a>
+      <a href="https://opusjake.ai" target="_blank" rel="noopener">opusjake.ai - siblings: Arena, X, LinkedIn, Instagram</a>
+    </div>
+    <p>Made with a particle sky. Move your mouse - the stars are watching the pipeline.</p>
+  </footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var canvas = document.getElementById("particles");
+  var ctx = canvas.getContext("2d");
+  var pauseBtn = document.getElementById("pauseBtn");
+  var reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2);
+  var particles = [], bursts = [];
+  var mouse = { x: -9999, y: -9999 };
+  var running = true, raf = null;
+  var COLORS = [[34,211,238],[167,139,250],[244,114,182],[96,165,250],[52,211,153]];
+
+  function resize(){
+    W = window.innerWidth; H = window.innerHeight;
+    canvas.width = Math.floor(W * dpr); canvas.height = Math.floor(H * dpr);
+    canvas.style.width = W + "px"; canvas.style.height = H + "px";
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    seed();
+  }
+  function seed(){
+    var count = Math.max(45, Math.min(150, Math.round(W * H / 16000)));
+    particles = [];
+    for (var i = 0; i < count; i++){
+      particles.push({
+        x: Math.random() * W, y: Math.random() * H,
+        vx: (Math.random() - .5) * .45, vy: (Math.random() - .5) * .45,
+        r: Math.random() * 1.9 + .6,
+        c: COLORS[(Math.random() * COLORS.length) | 0],
+        tw: Math.random() * Math.PI * 2
+      });
+    }
+  }
+  function frame(){
+    ctx.clearRect(0, 0, W, H);
+    var i, j, p, q, dx, dy, d2, LINK = 130 * 130;
+    for (i = 0; i < particles.length; i++){
+      p = particles[i];
+      p.tw += .015;
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < -20) p.x = W + 20; if (p.x > W + 20) p.x = -20;
+      if (p.y < -20) p.y = H + 20; if (p.y > H + 20) p.y = -20;
+      dx = p.x - mouse.x; dy = p.y - mouse.y; d2 = dx*dx + dy*dy;
+      if (d2 < 120*120 && d2 > .01){
+        var dist = Math.sqrt(d2), f = (120 - dist) / 120 * .55;
+        p.x += (dx / dist) * f; p.y += (dy / dist) * f;
+      }
+    }
+    ctx.lineWidth = 1;
+    for (i = 0; i < particles.length; i++){
+      p = particles[i];
+      for (j = i + 1; j < particles.length; j++){
+        q = particles[j];
+        dx = p.x - q.x; dy = p.y - q.y; d2 = dx*dx + dy*dy;
+        if (d2 < LINK){
+          var a = (1 - d2 / LINK) * .28;
+          ctx.strokeStyle = "rgba(140,170,255," + a.toFixed(3) + ")";
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); ctx.stroke();
+        }
+      }
+      var alpha = .45 + Math.sin(p.tw) * .3;
+      ctx.fillStyle = "rgba(" + p.c[0] + "," + p.c[1] + "," + p.c[2] + "," + alpha.toFixed(3) + ")";
+      ctx.shadowColor = "rgba(" + p.c[0] + "," + p.c[1] + "," + p.c[2] + ",.9)";
+      ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+    }
+    /* mouse links */
+    if (mouse.x > -9000){
+      for (i = 0; i < particles.length; i++){
+        p = particles[i]; dx = p.x - mouse.x; dy = p.y - mouse.y; d2 = dx*dx + dy*dy;
+        if (d2 < 180*180){
+          ctx.strokeStyle = "rgba(103,232,249," + ((1 - d2/(180*180)) * .5).toFixed(3) + ")";
+          ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(mouse.x, mouse.y); ctx.stroke();
+        }
+      }
+    }
+    /* click bursts */
+    for (i = bursts.length - 1; i >= 0; i--){
+      var b = bursts[i]; b.r += 3.2; b.a -= .016;
+      if (b.a <= 0){ bursts.splice(i, 1); continue; }
+      ctx.strokeStyle = "rgba(" + b.c[0] + "," + b.c[1] + "," + b.c[2] + "," + b.a.toFixed(3) + ")";
+      ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(b.x, b.y, b.r * .6, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (running && !reduced) raf = requestAnimationFrame(frame);
+    else raf = null;
+  }
+  function start(){ if (!raf && !reduced && running) raf = requestAnimationFrame(frame); }
+  window.addEventListener("resize", function(){ resize(); if (reduced) frame(); });
+  window.addEventListener("pointermove", function(e){ mouse.x = e.clientX; mouse.y = e.clientY; }, {passive:true});
+  window.addEventListener("pointerleave", function(){ mouse.x = -9999; mouse.y = -9999; });
+  document.addEventListener("pointerdown", function(e){
+    if (e.target.closest("a,button,pre,.card")) return;
+    bursts.push({ x: e.clientX, y: e.clientY, r: 2, a: .85, c: COLORS[(Math.random()*COLORS.length)|0] });
+    if (reduced) frame();
+  });
+  pauseBtn.addEventListener("click", function(){
+    running = !running;
+    pauseBtn.setAttribute("aria-pressed", String(!running));
+    pauseBtn.textContent = running ? "Pause particles" : "Play particles";
+    if (running) start();
+    else { if (raf) cancelAnimationFrame(raf); raf = null; }
+  });
+  if (reduced){
+    pauseBtn.textContent = "Animations off (motion preference)";
+    pauseBtn.disabled = true;
+  }
+  resize();
+  if (reduced){ frame(); } else { start(); }
+
+  /* scroll reveal */
+  var revealEls = document.querySelectorAll(".reveal");
+  if ("IntersectionObserver" in window && !reduced){
+    var io = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){ if (en.isIntersecting){ en.target.classList.add("in"); io.unobserve(en.target); } });
+    }, { threshold: .12 });
+    revealEls.forEach(function(el){ io.observe(el); });
+  } else {
+    revealEls.forEach(function(el){ el.classList.add("in"); });
+  }
+
+  /* copy buttons */
+  document.querySelectorAll("[data-copy]").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var text = btn.getAttribute("data-copy");
+      function done(){ var old = btn.textContent; btn.textContent = "Copied!"; setTimeout(function(){ btn.textContent = old; }, 1600); }
+      if (navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(done, function(){ fallback(); });
+      } else { fallback(); }
+      function fallback(){
+        var ta = document.createElement("textarea");
+        ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+        document.body.appendChild(ta); ta.select();
+        try { document.execCommand("copy"); } catch(e){}
+        document.body.removeChild(ta); done();
+      }
+    });
+  });
+})();
+</script>
+</body>
+</html>
