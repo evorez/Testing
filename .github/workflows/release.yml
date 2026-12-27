@@ -74,12 +74,12 @@ jobs:
             | while IFS= read -r line; do
                 echo "::error title=Test failure::${line}"
               done
-          # The failing test blocks. "● Console" is a captured console
-          # section, not a failure, so it is skipped.
+          # The failing test blocks, with their stack. "● Console" is a
+          # captured console section, not a failure, so it is skipped.
           awk '
             /^  ● / && $0 !~ /Console/ { show = 1; count = 0 }
-            show { print; count++; if (count > 24) { show = 0 } }
-          ' test-output.txt | head -60 | while IFS= read -r line; do
+            show { print; count++; if (count > 60) { show = 0 } }
+          ' test-output.txt | head -120 | while IFS= read -r line; do
             echo "::error title=Test failure::${line}"
           done
 
