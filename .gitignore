@@ -60,3 +60,7 @@ __pycache__/
 # Staging area for files pulled out of connected apps (Google Drive, …).
 # The reviewed copies live under design/ and are committed from there.
 google_drive/
+
+# Reference screenshots pulled down while researching another app's design.
+# They are look-and-feel references, not assets the app ships.
+image-search/

@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
   segmented: {
     flexDirection: 'row',
     backgroundColor: 'rgba(118, 118, 128, 0.12)',
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     padding: 2,
     margin: spacing.md,
   },
@@ -297,7 +297,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: spacing.sm,
     alignItems: 'center',
-    borderRadius: radius.sm - 1,
+    borderRadius: radius.md - 1,
   },
   segmentText: { fontSize: 13 },
 
@@ -331,7 +331,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: 2,
   },
-  stepperText: { fontSize: 14, fontWeight: '700' },
+  stepperText: { fontSize: 14, fontWeight: '500' },
 
   switchRow: { flexDirection: 'row', alignItems: 'center', marginBottom: spacing.md },
   switchTextWrap: { flex: 1, marginRight: spacing.md },

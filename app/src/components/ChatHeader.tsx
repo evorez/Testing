@@ -1,7 +1,7 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { spacing, typography } from '../theme';
+import { radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 
 /**
@@ -19,10 +19,10 @@ export const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
  *   <model>  opens the model sheet
  *   🔍       opens the HuggingFace browser
  *
- * On iOS the leading and trailing controls are tinted toolbar buttons
- * with no chrome of their own, and the title in the middle is the
- * *compact* title — 17pt semibold, centred, sitting on a hairline under
- * the bar. The 44pt bar height and 44pt buttons are Apple's standards.
+ * The model is a *pill*: a rounded outline with the name inside it and
+ * a chevron, the way Atomic Chat puts its model selector in the corner
+ * of the thread. The bar itself carries no chrome beyond a hairline, so
+ * the pill is the only thing that draws the eye.
  */
 export function ChatHeader({
   title,
@@ -54,7 +54,7 @@ export function ChatHeader({
           accessibilityRole="button"
           accessibilityLabel="Open menu"
         >
-          <Icon name="menu" size={22} color={theme.accent} />
+          <Icon name="menu" size={20} color={theme.ink} />
         </Pressable>
       ) : (
         <View style={styles.menuButton} />
@@ -62,16 +62,18 @@ export function ChatHeader({
 
       <Pressable
         onPress={onPressTitle}
-        style={styles.headerCenter}
+        style={[styles.pill, { borderColor: theme.border }]}
         accessibilityRole="button"
         accessibilityLabel={titleLabel}
         hitSlop={TOUCH_SLOP}
       >
-        <Text style={[styles.headerTitle, { color: theme.ink }]} numberOfLines={1}>
+        <Text style={[styles.pillText, { color: theme.ink }]} numberOfLines={1}>
           {title}
         </Text>
-        <Icon name="chevronDown" size={13} color={theme.inkFaint} />
+        <Icon name="chevronDown" size={12} color={theme.inkFaint} />
       </Pressable>
+
+      <View style={styles.spacer} />
 
       {onSearch ? (
         <Pressable
@@ -81,7 +83,7 @@ export function ChatHeader({
           accessibilityRole="button"
           accessibilityLabel="Search models"
         >
-          <Icon name="search" size={21} color={theme.accent} />
+          <Icon name="search" size={19} color={theme.ink} />
         </Pressable>
       ) : (
         <View style={styles.menuButton} />
@@ -95,19 +97,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.sm,
-    // A 44pt bar, matching Apple's navigation bar.
-    height: 44,
+    // Atomic Chat's page header is 3rem; a touch taller than the old 44
+    // because the pill inside it is 32 tall plus its padding.
+    height: 48,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  headerCenter: {
-    flex: 1,
+  spacer: { flex: 1 },
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: spacing.xs,
-    paddingHorizontal: spacing.xs,
+    maxWidth: '62%',
+    height: 32,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  headerTitle: { ...typography.headline, maxWidth: '80%' },
+  pillText: { ...typography.footnote, fontWeight: '500', flexShrink: 1 },
   menuButton: {
     // 44dp so the icon is an easy target on a phone.
     width: 44,

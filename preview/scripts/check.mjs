@@ -83,7 +83,8 @@ const click = text => {
 };
 
 for (const [label, expect] of [
-  ['Model sheet', 'Your models'],
+  ['Chat home', 'How can I help you today?'],
+  ['Model sheet', 'Choose a model'],
   ['Drawer', 'Conversations'],
   ['Models tab', 'Low RAM first'],
   ['Drive assets', 'Drive assets'],
@@ -119,4 +120,4 @@ if (broken.length) {
 }
 console.log(`OK — the Drive gallery shows ${images.length} images`);
 
-console.log('\nAll five screens render.');
+console.log('\nAll six screens render.');

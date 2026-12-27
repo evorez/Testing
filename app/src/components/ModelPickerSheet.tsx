@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme';
+import { formatBytes, radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 import type { ModelEntry } from '../types';
 
@@ -19,6 +19,11 @@ import type { ModelEntry } from '../types';
  * Only the models that are *on the device* are listed here: picking a model
  * you have to download first is a dead end. Everything else lives in the
  * Models tab, where it can be fetched.
+ *
+ * The layout is Atomic Chat's "Choose a Model" screen: a heading, a line
+ * of explanation, and then one card per model. Each card carries a round
+ * badge, the name, a line about the model, and its size on the right. The
+ * selected card is the one with a border and a check.
  *
  * Uncensored builds are called out because that is the point of the app for
  * many people — it should be visible at a glance, not buried.
@@ -71,18 +76,15 @@ export function ModelPickerSheet({
             <View style={[styles.grabberBar, { backgroundColor: theme.border }]} />
           </View>
 
-          <View style={styles.headerRow}>
-            <Text style={[styles.title, { color: theme.ink }, typography.headline]}>
-              Your models
+          <View style={styles.header}>
+            <Text style={[styles.title, { color: theme.ink }, typography.largeTitle]}>
+              Choose a model
             </Text>
-            <Pressable
-              onPress={onClose}
-              hitSlop={12}
-              accessibilityRole="button"
-              accessibilityLabel="Done"
-            >
-              <Text style={[styles.close, { color: theme.accent }]}>Done</Text>
-            </Pressable>
+            <Text style={[styles.subtitle, { color: theme.inkSoft }, typography.body]}>
+              {available.length === 0
+                ? 'Download one and it will show up here.'
+                : 'These are the models already on this device.'}
+            </Text>
           </View>
 
           <ScrollView
@@ -96,27 +98,18 @@ export function ModelPickerSheet({
                   No models on this device yet
                 </Text>
                 <Text style={[styles.emptyBody, { color: theme.inkSoft }]}>
-                  Download a model and it will show up here. Everything runs
-                  offline — nothing is sent anywhere.
+                  Everything runs offline — nothing is sent anywhere.
                 </Text>
               </View>
             ) : (
-              <View
-                style={[
-                  styles.rowCard,
-                  { backgroundColor: theme.surface, borderColor: theme.border },
-                ]}
-              >
-                {available.map((model, index) => (
-                  <ModelRow
-                    key={model.id}
-                    model={model}
-                    active={model.id === activeId}
-                    onPress={() => onSelect(model)}
-                    last={index === available.length - 1}
-                  />
-                ))}
-              </View>
+              available.map(model => (
+                <ModelCard
+                  key={model.id}
+                  model={model}
+                  active={model.id === activeId}
+                  onPress={() => onSelect(model)}
+                />
+              ))
             )}
 
             {onBrowse ? (
@@ -157,19 +150,24 @@ export function ModelPickerSheet({
   );
 }
 
-function ModelRow({
+function ModelCard({
   model,
   active,
   onPress,
-  last,
 }: {
   model: ModelEntry;
   active: boolean;
   onPress: () => void;
-  /** The last row of the group has no separator under it. */
-  last?: boolean;
 }) {
   const theme = useTheme();
+
+  const details = [
+    model.params,
+    model.quant,
+    model.notes,
+    model.uncensored ? 'No refusals' : undefined,
+    model.vision ? 'Vision' : undefined,
+  ].filter(Boolean).join(' · ');
 
   return (
     <Pressable
@@ -178,32 +176,43 @@ function ModelRow({
       accessibilityLabel={model.name}
       accessibilityState={{ selected: active }}
       style={[
-        styles.row,
+        styles.card,
         {
-          backgroundColor: active ? theme.accentWash : theme.surface,
+          backgroundColor: active ? theme.surface : theme.accentWash,
+          borderColor: active ? theme.ink : 'transparent',
         },
-        !last && styles.rowSeparator,
       ]}
     >
-      <View style={styles.rowText}>
+      <View style={[styles.badge, { borderColor: theme.borderStrong }]}>
+        <Icon name="layers" size={18} color={theme.inkSoft} />
+      </View>
+
+      <View style={styles.cardText}>
         <Text
-          style={[styles.rowTitle, { color: theme.ink }, typography.body]}
+          style={[styles.cardTitle, { color: theme.ink }, typography.headline]}
           numberOfLines={1}
         >
           {model.name}
         </Text>
-        <Text style={[styles.rowMeta, { color: theme.inkFaint }]} numberOfLines={1}>
-          {model.params ? `${model.params} · ` : ''}
-          {model.quant ? `${model.quant} · ` : ''}
-          {model.family}
+        <Text
+          style={[styles.cardDetails, { color: theme.inkSoft }]}
+          numberOfLines={2}
+        >
+          {details}
         </Text>
       </View>
-      {model.uncensored ? (
-        <View style={[styles.emberBadge, { backgroundColor: theme.emberWash }]}>
-          <Text style={[styles.emberText, { color: theme.ember }]}>FREE</Text>
+
+      {model.sizeBytes ? (
+        <Text style={[styles.size, { color: theme.inkFaint }]}>
+          · {formatBytes(model.sizeBytes)}
+        </Text>
+      ) : null}
+
+      {active ? (
+        <View style={[styles.check, { backgroundColor: theme.ink }]}>
+          <Icon name="check" size={13} color={theme.onAccent} />
         </View>
       ) : null}
-      {active ? <Icon name="check" size={16} color={theme.accent} /> : null}
     </Pressable>
   );
 }
@@ -212,34 +221,24 @@ const styles = StyleSheet.create({
   backdrop: { flex: 1, justifyContent: 'flex-end' },
   backdropFill: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.45)' },
   sheet: {
-    maxHeight: '82%',
+    maxHeight: '86%',
     borderTopLeftRadius: radius.xxl,
     borderTopRightRadius: radius.xxl,
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
   },
-  rowCard: {
-    borderRadius: radius.md,
-    overflow: 'hidden',
-    marginBottom: spacing.sm,
-  },
   grabber: { alignItems: 'center', paddingVertical: spacing.sm },
   grabberBar: { width: 36, height: 4, borderRadius: 2 },
 
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: spacing.md,
-  },
-  title: {},
-  close: { fontSize: 15, fontWeight: '600', paddingHorizontal: spacing.sm },
+  header: { marginBottom: spacing.lg },
+  title: { letterSpacing: -0.9 },
+  subtitle: { marginTop: spacing.xs },
 
   scroll: { flexGrow: 0 },
   scrollContent: { paddingBottom: spacing.xl },
 
   emptyWrap: { paddingVertical: spacing.xl, paddingHorizontal: spacing.sm },
-  emptyTitle: { fontWeight: '600', marginBottom: spacing.xs },
+  emptyTitle: { fontWeight: '500', marginBottom: spacing.xs },
   emptyBody: { fontSize: 13.5, lineHeight: 20 },
 
   browseButton: {
@@ -254,26 +253,35 @@ const styles = StyleSheet.create({
   },
   browseText: { fontSize: 14, fontWeight: '500' },
 
-  row: {
+  card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.md,
+    borderRadius: radius.lg,
+    borderWidth: 1,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
-    minHeight: 48,
+    marginBottom: spacing.sm,
+    minHeight: 64,
   },
-  rowSeparator: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(60, 60, 67, 0.18)',
+  badge: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  rowText: { flex: 1 },
-  rowTitle: { flexShrink: 1 },
-  rowMeta: { fontSize: 13, marginTop: 2 },
+  cardText: { flex: 1, minWidth: 0 },
+  cardTitle: {},
+  cardDetails: { fontSize: 13, lineHeight: 18, marginTop: 2 },
+  size: { fontSize: 13, lineHeight: 18 },
 
-  emberBadge: {
-    borderRadius: radius.sm,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+  check: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  emberText: { fontSize: 9.5, fontWeight: '800', letterSpacing: 0.6 },
 });

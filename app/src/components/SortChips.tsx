@@ -11,10 +11,11 @@ import { radius, spacing } from '../theme';
  * first: *Low RAM first* puts the models that fit anywhere at the top,
  * *High RAM first* puts the best ones there.
  *
- * The control is drawn the iOS way: one muted track, the selected
- * segment lifted out of it as a solid fill, and the labels centred. The
- * order itself is in the accessible name, so a screen reader announces
- * "Low RAM first, selected" rather than just the chip's position.
+ * The control is one muted track with the selected segment lifted out of
+ * it, and the labels centred — the same segmented control Atomic Chat
+ * puts above its model list. The order itself is in the accessible name,
+ * so a screen reader announces "Low RAM first, selected" rather than
+ * just the chip's position.
  */
 export function SortChips({
   value,
@@ -53,7 +54,7 @@ export function SortChips({
           >
             {active ? (
               <View
-                style={[styles.selection, { backgroundColor: theme.surface }]}
+                style={[styles.selection, { backgroundColor: theme.canvas }]}
               />
             ) : null}
             <Text
@@ -61,7 +62,7 @@ export function SortChips({
                 styles.chipText,
                 {
                   color: active ? theme.ink : theme.inkSoft,
-                  fontWeight: active ? '600' : '400',
+                  fontWeight: active ? '500' : '400',
                 },
               ]}
               numberOfLines={1}
@@ -78,7 +79,7 @@ export function SortChips({
 const styles = StyleSheet.create({
   track: {
     flexDirection: 'row',
-    borderRadius: radius.sm,
+    borderRadius: radius.md,
     padding: 2,
     overflow: 'hidden',
   },
@@ -98,6 +99,6 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderRadius: radius.sm - 1,
+    borderRadius: radius.md - 1,
   },
 });

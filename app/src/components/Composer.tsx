@@ -11,7 +11,7 @@ import { radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 
 /**
- * The buttons in the composer are drawn small — a 32dp circle inside a
+ * The buttons in the composer are drawn small — a 36dp circle inside a
  * field is the proportion — but the *target* has to be 48dp on Android.
  * hitSlop grows the target without changing how it looks.
  */
@@ -20,13 +20,15 @@ const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 /**
  * The composer.
  *
- * A single rounded field with the send button inside it on the right, the
- * way ChatGPT does it: nothing above the field except the model name, and
- * a small disclaimer below it. The model name is a button — switching
- * models takes one tap.
+ * Atomic Chat draws its composer as one large rounded field with the
+ * controls *inside* it: the text on top, and a row underneath with a
+ * circular button on the left, the model picker and a circular send
+ * button on the right. The field is a soft grey — the foreground at 4%
+ * over the canvas — with no border of its own.
  *
- * On iOS the send control is a filled circle in the accent colour, and
- * the field it sits in is a sunken surface with no border of its own.
+ * The model picker sits in that row rather than above the field,
+ * because a model is a choice about this message, not about the
+ * screen.
  */
 export function Composer({
   value,
@@ -58,41 +60,6 @@ export function Composer({
 
   return (
     <View style={[styles.wrap, { backgroundColor: theme.canvas }]}>
-      <View style={styles.metaRow}>
-        {onPressNewChat ? (
-          <Pressable
-            onPress={onPressNewChat}
-            style={styles.metaButton}
-            accessibilityRole="button"
-            accessibilityLabel="New chat"
-            hitSlop={TOUCH_SLOP}
-          >
-            <Icon name="pencil" size={16} color={theme.accent} />
-            <Text style={[styles.metaText, { color: theme.accent }]}>
-              New chat
-            </Text>
-          </Pressable>
-        ) : null}
-        <View style={styles.spacer} />
-        {onPressModel ? (
-          <Pressable
-            onPress={onPressModel}
-            style={styles.metaButton}
-            accessibilityRole="button"
-            accessibilityLabel={`Model: ${modelLabel ?? 'choose'}. Change model`}
-            hitSlop={TOUCH_SLOP}
-          >
-            <Text
-              style={[styles.metaText, { color: theme.accent }]}
-              numberOfLines={1}
-            >
-              {modelLabel ?? 'Choose a model'}
-            </Text>
-            <Icon name="chevronDown" size={13} color={theme.accent} />
-          </Pressable>
-        ) : null}
-      </View>
-
       <View
         style={[
           styles.field,
@@ -114,37 +81,77 @@ export function Composer({
           blurOnSubmit={false}
         />
 
-        {busy && canStop ? (
-          <Pressable
-            onPress={onStop}
-            style={[styles.sendButton, { backgroundColor: theme.ink }]}
-            accessibilityRole="button"
-            accessibilityLabel="Stop generating"
-            hitSlop={TOUCH_SLOP}
-          >
-            <Icon name="stop" size={14} color={theme.canvas} />
-          </Pressable>
-        ) : (
-          <Pressable
-            onPress={canSend ? onSend : undefined}
-            disabled={!canSend}
-            style={[
-              styles.sendButton,
-              {
-                backgroundColor: canSend ? theme.accentFill : theme.surface,
-              },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Send message"
-            hitSlop={TOUCH_SLOP}
-          >
-            <Icon
-              name="send"
-              size={16}
-              color={canSend ? theme.onAccent : theme.inkFaint}
-            />
-          </Pressable>
-        )}
+        <View style={styles.row}>
+          {onPressNewChat ? (
+            <Pressable
+              onPress={onPressNewChat}
+              style={[styles.circle, { backgroundColor: theme.accentWash }]}
+              accessibilityRole="button"
+              accessibilityLabel="New chat"
+              hitSlop={TOUCH_SLOP}
+            >
+              <Icon name="pencil" size={16} color={theme.inkSoft} />
+            </Pressable>
+          ) : (
+            <View style={styles.circle} />
+          )}
+
+          <View style={styles.spacer} />
+
+          {onPressModel ? (
+            <Pressable
+              onPress={onPressModel}
+              style={[styles.modelPill, { backgroundColor: theme.accentWash }]}
+              accessibilityRole="button"
+              accessibilityLabel={`Model: ${modelLabel ?? 'choose'}. Change model`}
+              hitSlop={TOUCH_SLOP}
+            >
+              <Text
+                style={[styles.modelText, { color: theme.ink }]}
+                numberOfLines={1}
+              >
+                {modelLabel ?? 'Choose a model'}
+              </Text>
+              <Icon name="chevronDown" size={12} color={theme.inkFaint} />
+            </Pressable>
+          ) : null}
+
+          {busy && canStop ? (
+            <Pressable
+              onPress={onStop}
+              style={[styles.circle, styles.sendCircle, { backgroundColor: theme.ink }]}
+              accessibilityRole="button"
+              accessibilityLabel="Stop generating"
+              hitSlop={TOUCH_SLOP}
+            >
+              <Icon name="stop" size={13} color={theme.canvas} />
+            </Pressable>
+          ) : (
+            <Pressable
+              onPress={canSend ? onSend : undefined}
+              disabled={!canSend}
+              style={[
+                styles.circle,
+                styles.sendCircle,
+                {
+                  // Atomic Chat draws the send control as a filled circle
+                  // in ink; when there is nothing to send it greys out
+                  // rather than disappearing.
+                  backgroundColor: canSend ? theme.accentFill : theme.inkFaint,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Send message"
+              hitSlop={TOUCH_SLOP}
+            >
+              <Icon
+                name="send"
+                size={16}
+                color={canSend ? theme.onAccent : theme.canvas}
+              />
+            </Pressable>
+          )}
+        </View>
       </View>
 
       <Text style={[styles.disclaimer, { color: theme.inkFaint }]}>
@@ -160,49 +167,50 @@ const styles = StyleSheet.create({
     paddingTop: spacing.xs,
     paddingBottom: spacing.sm,
   },
-  metaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.xs,
-    paddingHorizontal: spacing.xs,
-  },
-  spacer: { flex: 1 },
-  metaButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    paddingVertical: 6,
-    paddingHorizontal: spacing.xs,
-    // 44dp so the row is easy to hit even on a small phone.
-    minHeight: 44,
-  },
-  metaText: { ...typography.callout, fontWeight: '500' },
 
   field: {
-    flexDirection: 'row',
-    alignItems: 'flex-end',
-    borderRadius: radius.xxl,
+    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingLeft: spacing.lg,
-    paddingRight: spacing.xs,
-    paddingVertical: spacing.sm,
-    minHeight: 44,
+    paddingHorizontal: spacing.md,
+    paddingTop: spacing.sm,
+    paddingBottom: spacing.xs,
   },
   input: {
     flex: 1,
     maxHeight: 140,
-    paddingTop: 2,
-    paddingBottom: 2,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
+    minHeight: 22,
   },
-  sendButton: {
+
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  spacer: { flex: 1 },
+
+  circle: {
     width: 32,
     height: 32,
     borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: spacing.sm,
-    marginBottom: 2,
   },
+  sendCircle: {
+    marginLeft: spacing.xs,
+  },
+
+  modelPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    maxWidth: '58%',
+    height: 32,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+  },
+  modelText: { ...typography.footnote, fontWeight: '500' },
 
   disclaimer: {
     fontSize: 12,

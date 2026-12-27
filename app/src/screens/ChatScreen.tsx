@@ -3,7 +3,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -18,7 +17,8 @@ import { Drawer } from '../components/Drawer';
 import { ChatHeader } from '../components/ChatHeader';
 import { ModelPickerSheet } from '../components/ModelPickerSheet';
 import { ThinkingDots } from '../components/ThinkingIndicator';
-import { radius, spacing, typography } from '../theme';
+import { ChatIntro } from '../components/ChatIntro';
+import { radius, spacing } from '../theme';
 import { runTurn } from '../agent/runner';
 import type { ChatMessage } from '../types';
 import { CATALOG } from '../llama/catalog';
@@ -330,28 +330,10 @@ export function ChatScreen({
           }
           keyboardDismissMode="interactive"
           ListEmptyComponent={
-            <View style={styles.empty}>
-              <Text style={[styles.emptyTitle, { color: theme.ink }, typography.display]}>
-                Your own AI, on your phone
-              </Text>
-              <Text style={[styles.emptyBody, { color: theme.inkSoft }, typography.body]}>
-                Every token is generated on this device. No account, no API key,
-                no usage meter. Pick a model and start talking.
-              </Text>
-              {!selectedModel ? (
-                <Pressable
-                  onPress={() => setPickerOpen(true)}
-                  style={[
-                    styles.emptyButton,
-                    { backgroundColor: theme.accentFill },
-                  ]}
-                >
-                  <Text style={[styles.emptyButtonText, { color: theme.onAccent }]}>
-                    Choose a model
-                  </Text>
-                </Pressable>
-              ) : null}
-            </View>
+            <ChatIntro
+              style={styles.empty}
+              onChooseModel={selectedModel ? undefined : () => setPickerOpen(true)}
+            />
           }
           ListFooterComponent={
             isBusy && !streamingText ? (
@@ -396,9 +378,14 @@ const styles = StyleSheet.create({
 
   listContent: { paddingVertical: spacing.lg, flexGrow: 1 },
 
-  empty: { padding: spacing.xl, alignItems: 'center', marginTop: spacing.xxl },
-  emptyTitle: { textAlign: 'center', marginBottom: spacing.sm },
-  emptyBody: { textAlign: 'center', maxWidth: 340, lineHeight: 22 },
+  // Atomic Chat centres its greeting in the space above the composer
+  // rather than letting it sit at the top of the page.
+  empty: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingBottom: spacing.xxl,
+  },
+
   emptyButton: {
     marginTop: spacing.lg,
     borderRadius: radius.pill,

@@ -266,6 +266,7 @@ const styles = StyleSheet.create({
     height: 36,
     marginBottom: spacing.md,
   },
+
   searchInput: { flex: 1, padding: 0, marginLeft: spacing.sm },
 
   suggestions: { flexDirection: 'row', flexWrap: 'wrap', marginTop: spacing.md },
@@ -300,5 +301,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  badgeText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  badgeText: { fontSize: 9.5, fontWeight: '600', letterSpacing: 0.4 },
 });

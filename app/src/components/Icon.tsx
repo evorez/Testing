@@ -97,19 +97,41 @@ export function Icon({
     }
 
     case 'send':
-      // A solid triangle pointing up — the ChatGPT send arrow.
+      // An arrow pointing right, the way Atomic Chat draws its send
+      // control: a shaft with a chevron head, rather than a solid
+      // triangle.
       return (
         <View style={[styles.box, { width: size, height: size }, style]}>
           <View
             style={{
-              width: 0,
-              height: 0,
-              borderLeftWidth: size * 0.29,
-              borderRightWidth: size * 0.29,
-              borderBottomWidth: size * 0.44,
-              borderLeftColor: 'transparent',
-              borderRightColor: 'transparent',
-              borderBottomColor: color,
+              position: 'absolute',
+              left: size * 0.08,
+              width: size * 0.5,
+              height: t,
+              borderRadius: t / 2,
+              backgroundColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              left: size * 0.46,
+              width: size * 0.32,
+              height: t,
+              borderRadius: t / 2,
+              backgroundColor: color,
+              transform: [{ rotate: '-45deg' }],
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              left: size * 0.46,
+              width: size * 0.32,
+              height: t,
+              borderRadius: t / 2,
+              backgroundColor: color,
+              transform: [{ rotate: '45deg' }],
             }}
           />
         </View>

@@ -337,13 +337,13 @@ export function ModelsScreen({
                 style={[
                   styles.checkbox,
                   {
-                    borderColor: showUncensored ? theme.accent : theme.borderStrong,
-                    backgroundColor: showUncensored ? theme.accent : 'transparent',
+                    borderColor: showUncensored ? theme.ink : theme.borderStrong,
+                    backgroundColor: showUncensored ? theme.ink : 'transparent',
                   },
                 ]}
               >
                 {showUncensored ? (
-                  <Icon name="check" size={11} color="#FFFFFF" />
+                  <Icon name="check" size={11} color={theme.onAccent} />
                 ) : null}
               </View>
             }
@@ -367,8 +367,8 @@ export function ModelsScreen({
               style={[
                 styles.card,
                 {
-                  backgroundColor: theme.surface,
-                  borderColor: isActive ? theme.accentBorder : theme.border,
+                  backgroundColor: isActive ? theme.surface : theme.surfaceSunken,
+                  borderColor: isActive ? theme.ink : theme.border,
                 },
               ]}
             >
@@ -387,7 +387,7 @@ export function ModelsScreen({
                   <View
                     style={[styles.badge, { backgroundColor: theme.accentWash }]}
                   >
-                    <Text style={[styles.badgeText, { color: theme.accent }]}>
+                    <Text style={[styles.badgeText, { color: theme.inkSoft }]}>
                       VISION
                     </Text>
                   </View>
@@ -457,7 +457,7 @@ export function ModelsScreen({
 
               <View style={styles.actions}>
                 {progress[model.id] ? (
-                  <ActivityIndicator color={theme.accent} />
+                  <ActivityIndicator color={theme.ink} />
                 ) : isDownloaded ? (
                   <Pressable
                     onPress={async () => {
@@ -473,12 +473,9 @@ export function ModelsScreen({
                 ) : (
                   <Pressable
                     onPress={() => handleDownload(model)}
-                    style={[
-                      styles.button,
-                      { borderColor: theme.accentBorder },
-                    ]}
+                    style={[styles.button, { backgroundColor: theme.accentFill }]}
                   >
-                    <Text style={[styles.buttonText, { color: theme.accent }]}>
+                    <Text style={[styles.buttonText, { color: theme.onAccent }]}>
                       Download
                     </Text>
                   </Pressable>
@@ -542,24 +539,24 @@ const styles = StyleSheet.create({
   checkbox: {
     width: 20,
     height: 20,
-    borderRadius: 5,
+    borderRadius: radius.sm,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  sortWrap: { padding: spacing.md, paddingBottom: spacing.sm },
+  sortWrap: { padding: spacing.md, paddingBottom: spacing.md },
 
 
   card: {
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: 1,
-    padding: spacing.md,
+    padding: spacing.lg,
     marginBottom: spacing.md,
   },
   cardHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
-  cardName: { marginRight: spacing.sm, flexShrink: 1 },
+  cardName: { marginRight: spacing.sm, flexShrink: 1, fontWeight: '500' },
   badge: { borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2, marginRight: 4 },
-  badgeText: { fontSize: 9, fontWeight: '800', letterSpacing: 0.5 },
+  badgeText: { fontSize: 9.5, fontWeight: '600', letterSpacing: 0.4 },
   cardMeta: { fontSize: 12, marginTop: 4 },
   cardNotes: { fontSize: 12, lineHeight: 17, marginTop: 6 },
 
@@ -580,14 +577,14 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   button: {
-    borderRadius: radius.sm,
+    borderRadius: radius.pill,
     borderWidth: 1,
-    backgroundColor: 'transparent',
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    paddingVertical: spacing.sm + 1,
+    minHeight: 36,
   },
-  buttonText: { fontWeight: '700', fontSize: 13 },
-  deleteText: { fontSize: 12, fontWeight: '600' },
+  buttonText: { fontWeight: '500', fontSize: 13 },
+  deleteText: { fontSize: 12, fontWeight: '500' },
 
   footnote: { fontSize: 11, lineHeight: 16, marginTop: spacing.lg },
 });

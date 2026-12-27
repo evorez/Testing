@@ -49,7 +49,7 @@ async function renderApp() {
 test('renders the app shell without crashing', async () => {
   const texts = collectText(await renderApp());
 
-  expect(texts).toContain('Your own AI, on your phone');
+  expect(texts).toContain('How can I help you today?');
   expect(texts).toContain('Choose a model');
   expect(texts).toContain('Chat');
   expect(texts).toContain('Discover');

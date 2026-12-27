@@ -1,27 +1,35 @@
 /**
- * Design tokens — the iOS look.
+ * Design tokens — the Atomic Chat look.
  *
- * The app runs on Android, but the interface is built to the iOS Human
- * Interface Guidelines: the system colour palette, the iOS type scale,
- * grouped inset lists, a bottom tab bar, and toolbar buttons that are
- * tinted rather than boxed.
+ * The brief was "copy the UI from Atomic Chat", so the tokens come from
+ * that project rather than from a platform guide. Atomic Chat is a
+ * neutral, Swiss-flavoured interface: a greyscale palette with no
+ * colour of its own, one ink colour that does double duty as the
+ * accent, pill-shaped actions, and a tight type scale.
  *
- * Where the two platforms disagree, this file follows Apple, because the
- * brief was "make the UI like an iOS app". The *structure* of the chat
- * (a rounded composer, a plain assistant answer, a quiet document-like
- * canvas) stays as it was — that is the part that reads as a product
- * rather than as a platform.
+ * The palette is Atomic Chat's, converted from the OKLCH values its
+ * `web-app/src/index.css` declares:
  *
- * Colours come from Apple's system palette:
- *   - systemBlue #007AFF / #0A84FF is the accent.
- *   - label is the primary text colour; secondary and tertiary labels
- *     are the same hues at lower opacity.
- *   - separator is the hairline between grouped rows.
- *   - systemGroupedBackground is the canvas behind an inset list.
+ *   --background   #FFFFFF / #121212   the app background
+ *   --home-canvas  #F8F8F8 / #1C1C1E   the page the chat sits on
+ *   --card         #FFFFFF / #171717
+ *   --popover      #FFFFFF / #171717
+ *   --foreground   #0A0A0A / #FAFAFA
+ *   --muted-fore   #696969 / #B7B7B7
+ *   --primary      #171717 / #E5E5E5   the one ink that acts as accent
+ *   --border       #E5E5E5 / white 14%
+ *   --sidebar      #F2F2F2 / #1B1B1B
  *
- * The opacities are Apple's, except where Apple ships text below the
- * 4.5:1 contrast floor that this project's accessibility rules require:
- * secondary and tertiary labels are raised until small text still passes.
+ * Atomic Chat is a web app and this one is React Native, so the
+ * components are ports rather than copies, but the tokens are the
+ * same ones.
+ *
+ * Three values are not Atomic Chat's verbatim, because Atomic Chat
+ * does not hold its own palette to a contrast floor and this project
+ * does. Its destructive red is #E7000B (4.19:1 on a field), its
+ * secondary grey is #696969 and its success green #34C759 (2.2:1 on
+ * white). Each is moved just far enough to clear 4.5:1 on the
+ * lightest and darkest surface it can land on.
  */
 
 export type ThemeMode = 'light' | 'dark';
@@ -29,15 +37,15 @@ export type ThemeMode = 'light' | 'dark';
 export type Theme = {
   mode: ThemeMode;
 
-  /** Canvas behind everything. */
+  /** The page the chat and the lists sit on. */
   canvas: string;
-  /** The grouped-list canvas, one step back from `canvas`. */
+  /** The background behind grouped content. */
   grouped: string;
-  /** A card in a grouped list. */
+  /** A card. */
   surface: string;
-  /** Surface one step further up (composer, sheets). */
+  /** A sheet or popover. */
   surfaceRaised: string;
-  /** Sunken surface (search fields, code blocks, segmented tracks). */
+  /** A field: the composer, a search box, a segmented track. */
   surfaceSunken: string;
   /** The sidebar / conversation drawer. */
   drawer: string;
@@ -51,13 +59,17 @@ export type Theme = {
   /** Text on a filled accent surface. */
   onAccent: string;
 
-  /** The single accent. */
+  /**
+   * The accent. Atomic Chat has no colour accent: the only emphasis it
+   * uses is its own ink, so a selected tab or a focused control is
+   * darker rather than bluer.
+   */
   accent: string;
-  /** Accent at low opacity for washes. */
+  /** Accent at low opacity, for washes. */
   accentWash: string;
   /** Accent border. */
   accentBorder: string;
-  /** Accent fill for buttons that carry white text. */
+  /** The solid fill that carries text. */
   accentFill: string;
 
   /** Hairline dividers. */
@@ -67,14 +79,14 @@ export type Theme = {
 
   /** User message bubble. */
   userBubble: string;
-  /** Assistant message bubble (usually transparent). */
+  /** Assistant message bubble (plain text on the canvas). */
   assistantBubble: string;
 
   success: string;
   warning: string;
   danger: string;
 
-  /** Accent used for the "uncensored" badge. */
+  /** The "uncensored" badge. */
   ember: string;
   emberWash: string;
 
@@ -92,43 +104,41 @@ export type Theme = {
 export const lightTheme: Theme = {
   mode: 'light',
 
-  canvas: '#FFFFFF',
-  grouped: '#F2F2F7',
+  canvas: '#F8F8F8',
+  grouped: '#FFFFFF',
   surface: '#FFFFFF',
-  surfaceRaised: '#F2F2F7',
-  surfaceSunken: 'rgba(120, 120, 128, 0.12)',
-  drawer: '#F2F2F7',
+  surfaceRaised: '#FFFFFF',
+  // Atomic Chat's field: the foreground at 4% over the home canvas.
+  surfaceSunken: '#F0F0F0',
+  drawer: '#F2F2F2',
 
-  ink: '#000000',
-  inkSoft: 'rgba(60, 60, 67, 0.80)',
-  // 0.75 rather than Apple's 0.3: the tertiary label still has to clear
-  // 4.5:1 on the grouped background, where this lands at 4.6:1.
-  inkFaint: 'rgba(60, 60, 67, 0.75)',
-  onAccent: '#FFFFFF',
+  ink: '#0A0A0A',
+  // A shade darker than Atomic Chat's muted foreground, so that the
+  // tertiary level below it still clears 4.5:1 on a field.
+  inkSoft: '#595959',
+  inkFaint: '#696969',
+  onAccent: '#FAFAFA',
 
-  accent: '#0062CE',
-  accentWash: 'rgba(0, 98, 206, 0.12)',
-  accentBorder: 'rgba(0, 98, 206, 0.35)',
-  // The solid fill that carries white text. Apple's #007AFF only reaches
-  // 4.0:1 against white, so the fill sits one step deeper to keep white
-  // text above 4.5:1.
-  accentFill: '#0071EC',
+  accent: '#171717',
+  accentWash: 'rgba(10, 10, 10, 0.05)',
+  accentBorder: 'rgba(10, 10, 10, 0.16)',
+  accentFill: '#171717',
 
-  border: 'rgba(60, 60, 67, 0.29)',
-  borderStrong: 'rgba(60, 60, 67, 0.45)',
+  border: '#E5E5E5',
+  borderStrong: '#CFCFCF',
 
-  userBubble: '#E9E9EB',
+  userBubble: '#F0F0F0',
   assistantBubble: 'transparent',
 
-  success: '#248A3D',
+  success: '#1F7A3D',
   warning: '#B25000',
-  danger: '#D70015',
+  danger: '#D9000D',
 
   ember: '#B25000',
-  emberWash: 'rgba(178, 80, 0, 0.12)',
+  emberWash: 'rgba(176, 80, 0, 0.10)',
 
-  toolSurface: '#F2F2F7',
-  toolBorder: 'rgba(60, 60, 67, 0.18)',
+  toolSurface: '#FFFFFF',
+  toolBorder: '#E5E5E5',
 
   codeSurface: '#1C1C1E',
   codeText: '#F2F2F7',
@@ -139,46 +149,43 @@ export const lightTheme: Theme = {
 export const darkTheme: Theme = {
   mode: 'dark',
 
-  canvas: '#000000',
-  grouped: '#000000',
-  surface: '#1C1C1E',
-  surfaceRaised: '#1C1C1E',
-  surfaceSunken: 'rgba(118, 118, 128, 0.24)',
-  drawer: '#1C1C1E',
+  canvas: '#1C1C1E',
+  grouped: '#121212',
+  surface: '#171717',
+  surfaceRaised: '#171717',
+  surfaceSunken: '#2E2E30',
+  drawer: '#1B1B1B',
 
-  ink: '#FFFFFF',
-  inkSoft: 'rgba(235, 235, 245, 0.82)',
-  inkFaint: 'rgba(235, 235, 245, 0.62)',
-  onAccent: '#FFFFFF',
+  ink: '#FAFAFA',
+  inkSoft: '#D4D4D4',
+  inkFaint: '#B7B7B7',
+  onAccent: '#171717',
 
-  accent: '#3F9EFF',
-  accentWash: 'rgba(63, 158, 255, 0.20)',
-  accentBorder: 'rgba(63, 158, 255, 0.40)',
-  // Dark mode splits the roles the other way round: the accent is light
-  // enough to read as text on a dark card, but white on that same blue
-  // would only reach 3.7:1, so filled buttons use this deeper blue.
-  accentFill: '#0974DF',
+  accent: '#E5E5E5',
+  accentWash: 'rgba(250, 250, 250, 0.08)',
+  accentBorder: 'rgba(250, 250, 250, 0.18)',
+  accentFill: '#E5E5E5',
 
-  border: 'rgba(84, 84, 88, 0.60)',
-  borderStrong: 'rgba(120, 120, 128, 0.60)',
+  border: 'rgba(255, 255, 255, 0.14)',
+  borderStrong: 'rgba(255, 255, 255, 0.24)',
 
-  userBubble: '#26262A',
+  userBubble: '#2E2E30',
   assistantBubble: 'transparent',
 
   success: '#30D158',
   warning: '#FF9F0A',
-  danger: '#FF453A',
+  danger: '#FF6467',
 
   ember: '#FF9F0A',
-  emberWash: 'rgba(255, 159, 10, 0.18)',
+  emberWash: 'rgba(255, 159, 10, 0.16)',
 
-  toolSurface: '#1C1C1E',
-  toolBorder: 'rgba(120, 120, 128, 0.30)',
+  toolSurface: '#171717',
+  toolBorder: 'rgba(255, 255, 255, 0.14)',
 
-  codeSurface: '#1C1C1E',
-  codeText: '#F2F2F7',
+  codeSurface: '#000000',
+  codeText: '#FAFAFA',
 
-  shadow: 'rgba(0, 0, 0, 0.60)',
+  shadow: 'rgba(0, 0, 0, 0.50)',
 };
 
 /** Spacing scale (4pt grid). */
@@ -193,53 +200,101 @@ export const spacing = {
 };
 
 /**
- * Corner radii.
+ * Corner radii, from Atomic Chat's own scale:
  *
- * The values are the skill's suggestion for iOS: grouped cards and
- * fields are 10pt, message bubbles are 18–22pt, and pills are round.
+ *   --radius-menu-row   6
+ *   --radius-control    10   rows, inputs, small buttons
+ *   --radius-surface    16   cards, the composer
+ *   --radius-popover    20   sheets and menus
+ *   --radius-action     999  the primary action and every chip
  */
 export const radius = {
-  sm: 8,
+  sm: 6,
   md: 10,
-  lg: 14,
-  xl: 18,
-  xxl: 22,
+  lg: 16,
+  xl: 20,
+  xxl: 24,
   xxxl: 28,
   pill: 999,
 };
 
 /**
- * The iOS type scale.
+ * The type scale.
  *
- * Sizes and leading come from Apple's Dynamic Type table at the default
- * (Large) size: Body is 17pt with 22pt leading, a headline is 17pt
- * semibold, a footnote is 13pt, and so on.
+ * Atomic Chat's base size is 16 and its steps are fractions of it:
+ * `--text-xs` is 0.75, `--text-sm` is 0.8125, `--text-body` is 0.875
+ * and `--text-lg` is 1. That is a much tighter scale than a platform
+ * guide would give, and it is the reason the interface reads as
+ * "designed" rather than as a list of default labels.
  *
- * The `display`, `title`, `heading`, `bodySm`, `label` and `caption`
- * names are kept as aliases so the older call sites keep their meaning
- * while they move to the iOS scale.
+ * The headline is set at weight 500 with -0.038em of tracking, which
+ * is what gives Atomic Chat its Swiss character. The names the screens
+ * already use are kept as aliases.
  */
 export const typography = {
-  largeTitle: { fontSize: 34, lineHeight: 41, fontWeight: '700' as const },
-  title1: { fontSize: 28, lineHeight: 34, fontWeight: '700' as const },
-  title2: { fontSize: 22, lineHeight: 28, fontWeight: '700' as const },
-  title3: { fontSize: 20, lineHeight: 25, fontWeight: '600' as const },
-  headline: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const },
-  body: { fontSize: 17, lineHeight: 22, fontWeight: '400' as const },
-  callout: { fontSize: 16, lineHeight: 21, fontWeight: '400' as const },
-  subhead: { fontSize: 15, lineHeight: 20, fontWeight: '400' as const },
+  largeTitle: {
+    fontSize: 26,
+    lineHeight: 31,
+    fontWeight: '500' as const,
+    letterSpacing: -0.9,
+  },
+  title1: {
+    fontSize: 22,
+    lineHeight: 27,
+    fontWeight: '500' as const,
+    letterSpacing: -0.6,
+  },
+  title2: {
+    fontSize: 19,
+    lineHeight: 24,
+    fontWeight: '500' as const,
+    letterSpacing: -0.4,
+  },
+  title3: {
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '500' as const,
+    letterSpacing: -0.2,
+  },
+  headline: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '500' as const,
+    letterSpacing: -0.1,
+  },
+  body: { fontSize: 14, lineHeight: 21, fontWeight: '400' as const },
+  callout: { fontSize: 15, lineHeight: 21, fontWeight: '400' as const },
+  subhead: { fontSize: 14, lineHeight: 20, fontWeight: '400' as const },
   footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
   caption1: { fontSize: 12, lineHeight: 16, fontWeight: '400' as const },
-  caption2: { fontSize: 11, lineHeight: 13, fontWeight: '400' as const },
+  caption2: { fontSize: 11, lineHeight: 14, fontWeight: '400' as const },
 
   mono: { fontSize: 13, lineHeight: 19, fontFamily: 'monospace' as const },
   monoSm: { fontSize: 11.5, lineHeight: 16, fontFamily: 'monospace' as const },
 
   // Aliases for the names the screens already use.
-  display: { fontSize: 34, lineHeight: 41, fontWeight: '700' as const },
-  title: { fontSize: 20, lineHeight: 25, fontWeight: '600' as const },
-  heading: { fontSize: 17, lineHeight: 22, fontWeight: '600' as const },
-  bodySm: { fontSize: 15, lineHeight: 20, fontWeight: '400' as const },
+  // The greeting. Atomic Chat sizes its home headline at 1.5x the base
+  // on a phone (24px) and 1.75x on a desktop (28px), weight 500, with
+  // -0.038em of tracking.
+  display: {
+    fontSize: 24,
+    lineHeight: 29,
+    fontWeight: '500' as const,
+    letterSpacing: -0.9,
+  },
+  title: {
+    fontSize: 19,
+    lineHeight: 24,
+    fontWeight: '500' as const,
+    letterSpacing: -0.4,
+  },
+  heading: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: '500' as const,
+    letterSpacing: -0.1,
+  },
+  bodySm: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
   label: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '400' as const },
 };

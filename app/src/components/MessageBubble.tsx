@@ -8,13 +8,14 @@ import { Markdown } from './Markdown';
 /**
  * Message rendering.
  *
- * The model's answer sits directly on the canvas with no bubble — the
- * conversation reads as a document, not a chat log. What the user said
- * gets a soft bubble, so the two sides stay legible without heavy chrome.
+ * The model's answer sits directly on the canvas with no bubble and runs
+ * the full width of the thread — the conversation reads as a document,
+ * not a chat log. What the user said gets a soft bubble, so the two sides
+ * stay legible without heavy chrome.
  *
- * The bubble is the iOS shape: 18pt corners with a tight 6pt corner at
- * the end nearest the sender, so the bubble points at where the message
- * came from.
+ * The bubble is Atomic Chat's shape: 16px corners all round, 12px of
+ * padding vertically and 16px horizontally, right-aligned, and never
+ * wider than 80% of the thread.
  */
 export const MessageBubble = memo(function MessageBubbleView({
   message,
@@ -39,8 +40,7 @@ export const MessageBubble = memo(function MessageBubbleView({
           isUser
             ? {
                 backgroundColor: theme.userBubble,
-                borderRadius: radius.xl,
-                borderBottomRightRadius: radius.sm,
+                borderRadius: radius.lg,
               }
             : { backgroundColor: theme.assistantBubble },
         ]}
@@ -130,14 +130,14 @@ function ToolCard({ message }: { message: ChatMessage }) {
 }
 
 const styles = StyleSheet.create({
-  row: { paddingHorizontal: spacing.lg, marginBottom: spacing.md },
+  row: { paddingHorizontal: spacing.lg, marginBottom: spacing.xl },
   rowUser: { alignItems: 'flex-end' },
   rowAssistant: { alignItems: 'flex-start' },
 
   bubble: {
-    maxWidth: '86%',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
+    maxWidth: '80%',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
   },
   body: {},
 
@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     marginRight: spacing.xs,
     marginBottom: spacing.xs,
   },
-  chipText: { fontSize: 12, fontWeight: '600' },
+  chipText: { fontSize: 12, fontWeight: '500' },
 
   meta: { fontSize: 12, marginTop: spacing.xs },
 
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
   },
   toolHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   toolDot: { width: 7, height: 7, borderRadius: 4, marginRight: 6 },
-  toolName: { fontSize: 12, fontWeight: '600', letterSpacing: 0.3 },
-  toolStatus: { fontSize: 12, fontWeight: '600', marginLeft: spacing.sm },
+  toolName: { fontSize: 12, fontWeight: '500', letterSpacing: 0.2 },
+  toolStatus: { fontSize: 12, fontWeight: '500', marginLeft: spacing.sm },
   toolBody: {},
 });

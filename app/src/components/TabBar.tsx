@@ -6,12 +6,13 @@ import { spacing, typography } from '../theme';
 import { Icon, type IconName } from './Icon';
 
 /**
- * The iOS tab bar.
+ * The tab bar.
  *
- * Four destinations, an icon above a short label, the selected one
- * tinted with the accent and the rest in the secondary label colour.
- * iOS keeps the bar at 49pt plus the bottom safe area, and separates it
- * from the content with a hairline rather than a shadow.
+ * Four destinations, an icon above a short label. The selected one is
+ * drawn in ink and the rest in the muted colour — Atomic Chat has no
+ * colour accent, so the selection is a change of weight, not a change of
+ * hue. The bar is separated from the content with a hairline rather than
+ * a shadow.
  */
 export function TabBar({
   tabs,
@@ -56,13 +57,16 @@ export function TabBar({
           >
             <Icon
               name={tab.icon}
-              size={24}
-              color={active ? theme.accent : theme.inkFaint}
+              size={22}
+              color={active ? theme.ink : theme.inkFaint}
             />
             <Text
               style={[
                 styles.label,
-                { color: active ? theme.accent : theme.inkFaint },
+                {
+                  color: active ? theme.ink : theme.inkFaint,
+                  fontWeight: active ? '600' : '400',
+                },
               ]}
               numberOfLines={1}
             >

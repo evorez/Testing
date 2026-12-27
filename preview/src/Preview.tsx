@@ -8,14 +8,16 @@ import { Drawer } from '../../app/src/components/Drawer';
 import { MessageBubble } from '../../app/src/components/MessageBubble';
 import { ModelPickerSheet } from '../../app/src/components/ModelPickerSheet';
 import { SortChips } from '../../app/src/components/SortChips';
+import { ChatIntro } from '../../app/src/components/ChatIntro';
 import { Icon } from '../../app/src/components/Icon';
 import { MODEL_SORTS, sortModels, type ModelSort } from '../../app/src/llama/sort';
 import { DriveGallery } from './DriveGallery';
 import { CONVERSATIONS, DOWNLOADED_IDS, MESSAGES, MODELS } from './data';
 
-type Screen = 'chat' | 'sheet' | 'drawer' | 'models' | 'drive';
+type Screen = 'home' | 'chat' | 'sheet' | 'drawer' | 'models' | 'drive';
 
 const SCREENS: Array<{ key: Screen; label: string }> = [
+  { key: 'home', label: 'Chat home' },
   { key: 'chat', label: 'Chat' },
   { key: 'sheet', label: 'Model sheet' },
   { key: 'drawer', label: 'Drawer' },
@@ -40,6 +42,12 @@ export function Preview() {
         <Phone>
           {screen === 'models' ? (
             <ModelsTab sort={sort} setSort={setSort} />
+          ) : screen === 'home' ? (
+            <ChatHome
+              input={input}
+              setInput={setInput}
+              onOpenSheet={() => setScreen('sheet')}
+            />
           ) : (
             <ChatScreen
               input={input}
@@ -189,6 +197,56 @@ function Phone({ children }: { children: React.ReactNode }) {
 /* ------------------------------------------------------------------ */
 /* The screens                                                         */
 /* ------------------------------------------------------------------ */
+
+/**
+ * The home screen: a mark, a question, and an empty composer.
+ *
+ * This is the screen Atomic Chat opens on, and the one that carries
+ * most of its character, so it gets a screen of its own here.
+ */
+function ChatHome({
+  input,
+  setInput,
+  onOpenSheet,
+}: {
+  input: string;
+  setInput: (t: string) => void;
+  onOpenSheet: () => void;
+}) {
+  const theme = useTheme();
+
+  return (
+    <View style={styles.fill}>
+      <ChatHeader
+        title="Llama 3.2 1B — Abliterated"
+        titleLabel="Model: Llama 3.2 1B — Abliterated. Change model"
+        showMenu
+        onMenu={() => {}}
+        onPressTitle={onOpenSheet}
+        onSearch={() => {}}
+      />
+
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.homeContent}
+        showsVerticalScrollIndicator={false}
+      >
+        <ChatIntro />
+      </ScrollView>
+
+      <Composer
+        value={input}
+        onChangeText={setInput}
+        onSend={() => {}}
+        busy={false}
+        placeholder="Ask me anything…"
+        modelLabel="Llama 3.2 1B — Abliterated"
+        onPressModel={onOpenSheet}
+        onPressNewChat={() => {}}
+      />
+    </View>
+  );
+}
 
 function ChatScreen({
   input,
@@ -423,6 +481,9 @@ const styles = StyleSheet.create({
 
   fill: { flex: 1 },
   messages: { paddingVertical: spacing.lg },
+  // The greeting sits above the middle of the screen, the way Atomic
+  // Chat's does.
+  homeContent: { flexGrow: 1, justifyContent: 'center' },
   modelsContent: { padding: spacing.lg },
 
   tabBar: {

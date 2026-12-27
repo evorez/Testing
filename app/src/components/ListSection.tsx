@@ -5,16 +5,16 @@ import { radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 
 /**
- * The iOS inset-grouped list.
+ * The grouped list.
  *
- * On iOS a list is not a flat run of rows on the screen background: the
- * rows sit in a rounded card, the card is inset from the edges, and the
- * separators between the rows start at the text, not at the card edge.
- * A screen with several of these groups is the single most recognisable
- * thing about the platform, so the app uses it everywhere it has a list.
+ * A list is not a flat run of rows on the screen background: the rows sit
+ * in a rounded card, the card is inset from the edges, and the separators
+ * between the rows start at the text, not at the card edge.
  *
- * `ListSection` draws the card; `ListRow` draws one row inside it and
- * draws its own separator, so the last row in a group has none.
+ * The card is soft grey rather than white, so the list reads as a quiet
+ * surface sitting on the canvas instead of a bright block. `ListSection`
+ * draws the card; `ListRow` draws one row inside it and draws its own
+ * separator, so the last row in a group has none.
  */
 
 export function ListSection({
@@ -35,15 +35,13 @@ export function ListSection({
   return (
     <View style={[styles.section, style]}>
       {header ? (
-        <Text style={[styles.header, { color: theme.inkFaint }]}>
-          {header.toUpperCase()}
-        </Text>
+        <Text style={[styles.header, { color: theme.inkFaint }]}>{header}</Text>
       ) : null}
 
       <View
         style={[
           styles.card,
-          { backgroundColor: theme.surface, borderColor: theme.border },
+          { backgroundColor: theme.surfaceSunken, borderColor: theme.border },
         ]}
       >
         {children}
@@ -88,7 +86,12 @@ export function ListRow({
   const labelColor = destructive ? theme.danger : theme.ink;
 
   const content = (
-    <View style={[styles.row, !last && styles.rowSeparator]}>
+    <View
+      style={[
+        styles.row,
+        !last && [styles.rowSeparator, { borderBottomColor: theme.border }],
+      ]}
+    >
       {icon ? (
         <View
           style={[
@@ -154,15 +157,14 @@ export function ListRow({
 const styles = StyleSheet.create({
   section: { marginBottom: spacing.xl },
   header: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '600',
-    letterSpacing: 0.5,
+    letterSpacing: 0.2,
     marginBottom: spacing.sm,
-    marginLeft: spacing.xs,
-    textTransform: 'uppercase',
+    marginLeft: spacing.sm,
   },
   card: {
-    borderRadius: radius.md,
+    borderRadius: radius.lg,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
@@ -181,9 +183,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.sm,
   },
+
   rowSeparator: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: 'rgba(60, 60, 67, 0.18)',
   },
   rowText: { flex: 1 },
   rowTitle: {},
@@ -191,9 +193,9 @@ const styles = StyleSheet.create({
   rowValue: { maxWidth: '45%' },
 
   iconWell: {
-    width: 29,
-    height: 29,
-    borderRadius: 7,
+    width: 30,
+    height: 30,
+    borderRadius: radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },

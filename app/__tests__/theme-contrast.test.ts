@@ -100,15 +100,22 @@ describe('theme contrast', () => {
     });
   });
 
-  it('uses the accent tokens from the Apple design skill', () => {
-    // The skill splits the accent in two: `--accent-text` for blue that
-    // has to be read, `--accent-fill` for the solid fill under white
-    // text. Apple's own #007AFF only reaches 4.0:1 as text on white and
-    // 3.7:1 under white text in dark mode, so neither role can use it.
-    expect(lightTheme.accent).toBe('#0062CE');
-    expect(lightTheme.accentFill).toBe('#0071EC');
-    expect(darkTheme.accent).toBe('#3F9EFF');
-    expect(darkTheme.accentFill).toBe('#0974DF');
+  it('uses the Atomic Chat palette', () => {
+    // Atomic Chat has no colour accent: the only emphasis it uses is
+    // its own ink, so the accent and the fill are the same ink.
+    expect(lightTheme.accent).toBe('#171717');
+    expect(lightTheme.accentFill).toBe('#171717');
+    expect(darkTheme.accent).toBe('#E5E5E5');
+    expect(darkTheme.accentFill).toBe('#E5E5E5');
+
+    // The surfaces, converted from the OKLCH values in Atomic Chat's
+    // own stylesheet.
+    expect(lightTheme.canvas).toBe('#F8F8F8');
+    expect(lightTheme.grouped).toBe('#FFFFFF');
+    expect(darkTheme.canvas).toBe('#1C1C1E');
+    expect(darkTheme.grouped).toBe('#121212');
+    expect(lightTheme.drawer).toBe('#F2F2F2');
+    expect(darkTheme.drawer).toBe('#1B1B1B');
   });
 
   it('keeps the semantic colours readable as text', () => {

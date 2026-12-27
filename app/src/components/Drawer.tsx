@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
+import { BrandTile } from './BrandMark';
 import { Icon } from './Icon';
 
 /** Grows a small control's touch target to 48dp without changing its size. */
@@ -28,6 +29,11 @@ export type Conversation = {
  * On a phone this is a full-screen sheet; on a tablet (or landscape) it's a
  * permanent sidebar. ChatGPT does the same thing — the layout responds to
  * available width rather than the device being a tablet.
+ *
+ * The sidebar is Atomic Chat's: a soft grey panel, the wordmark at the
+ * top, a single prominent "New chat" action, and then a quiet list of
+ * conversations. Nothing is coloured; the selected row is marked by a
+ * wash of ink rather than by a blue tint.
  */
 export function Drawer({
   visible,
@@ -61,14 +67,21 @@ export function Drawer({
           borderRightColor: theme.border,
           paddingTop: insets.top + spacing.md,
           paddingBottom: insets.bottom + spacing.md,
-          width: wide ? 300 : Math.min(width * 0.86, 340),
+          width: wide ? 280 : Math.min(width * 0.86, 340),
         },
       ]}
     >
       <View style={styles.headerRow}>
-        <Text style={[styles.brand, { color: theme.ink }, typography.largeTitle]}>
-          Evorez Ai
-        </Text>
+        <View style={styles.brandRow}>
+          <BrandTile
+            size={28}
+            background={theme.accentFill}
+            color={theme.onAccent}
+          />
+          <Text style={[styles.brand, { color: theme.ink }, typography.title3]}>
+            Evorez Ai
+          </Text>
+        </View>
         {!wide ? (
           <Pressable
             onPress={onClose}
@@ -77,22 +90,20 @@ export function Drawer({
             accessibilityRole="button"
             accessibilityLabel="Close menu"
           >
-            <Icon name="close" size={20} color={theme.accent} />
+            <Icon name="close" size={20} color={theme.inkSoft} />
           </Pressable>
         ) : null}
       </View>
 
       <Pressable
         onPress={onNewChat}
-        style={[styles.newChat, { backgroundColor: theme.accentFill }]}
+        style={styles.newChat}
         accessibilityRole="button"
         accessibilityLabel="New chat"
         hitSlop={TOUCH_SLOP}
       >
-        <Icon name="plus" size={17} color={theme.onAccent} />
-        <Text style={[styles.newChatText, { color: theme.onAccent }]}>
-          New chat
-        </Text>
+        <Icon name="pencil" size={16} color={theme.ink} />
+        <Text style={[styles.newChatText, { color: theme.ink }]}>New chat</Text>
       </Pressable>
 
       <Text style={[styles.sectionLabel, { color: theme.inkFaint }]}>
@@ -124,12 +135,17 @@ export function Drawer({
                 ]}
                 hitSlop={TOUCH_SLOP}
               >
-                <Icon name="chat" size={15} color={theme.inkFaint} />
+                <Icon
+                  name="chat"
+                  size={14}
+                  color={active ? theme.ink : theme.inkFaint}
+                />
                 <Text
                   style={[
                     styles.itemText,
                     { color: active ? theme.ink : theme.inkSoft },
                     typography.bodySm,
+                    active && styles.itemTextActive,
                   ]}
                   numberOfLines={1}
                 >
@@ -181,31 +197,34 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.sm,
+    paddingHorizontal: spacing.xs,
     marginBottom: spacing.lg,
   },
-  brand: { marginBottom: spacing.xs },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+  },
+  brand: { letterSpacing: -0.2 },
   closeButton: { padding: spacing.xs },
 
   newChat: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
     gap: spacing.sm,
-    borderRadius: radius.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.md,
+    borderRadius: radius.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
     marginBottom: spacing.xl,
-    minHeight: 44,
+    minHeight: 36,
   },
-  newChatText: { fontSize: 16, fontWeight: '600' },
+  newChatText: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
 
   sectionLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-    paddingHorizontal: spacing.xs,
+    fontSize: 12,
+    fontWeight: '500',
+    letterSpacing: 0.3,
+    paddingHorizontal: spacing.sm,
     marginBottom: spacing.sm,
   },
 
@@ -218,10 +237,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.sm,
     borderRadius: radius.sm,
-    paddingVertical: spacing.sm + 1,
+    paddingVertical: spacing.sm,
     paddingHorizontal: spacing.sm,
     marginBottom: 2,
-    minHeight: 44,
+    minHeight: 36,
   },
-  itemText: { flex: 1, fontSize: 15, lineHeight: 20 },
+  itemText: { flex: 1, fontSize: 13, lineHeight: 18 },
+  itemTextActive: { fontWeight: '500' },
 });

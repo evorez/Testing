@@ -270,10 +270,13 @@ export function Markdown({
 }
 
 const styles = StyleSheet.create({
-  paragraph: { marginBottom: spacing.sm },
-  h2: { marginTop: spacing.md, marginBottom: spacing.xs },
-  h3: { marginTop: spacing.sm, marginBottom: spacing.xs },
-  bold: { fontWeight: '700' },
+  // Atomic Chat sets the thread's leading to 1.55em and gives headings
+  // weight 500 with a little negative tracking, so a long answer reads
+  // as a page rather than as a wall of chat.
+  paragraph: { marginBottom: spacing.md, lineHeight: 22 },
+  h2: { marginTop: spacing.lg, marginBottom: spacing.xs, fontWeight: '500' },
+  h3: { marginTop: spacing.md, marginBottom: spacing.xs, fontWeight: '500' },
+  bold: { fontWeight: '600' },
   italic: { fontStyle: 'italic' },
   inlineCode: {
     fontFamily: 'monospace',
@@ -291,16 +294,16 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     marginBottom: spacing.xs,
-    fontWeight: '700',
+    fontWeight: '500',
   },
   codeText: { fontSize: 13, lineHeight: 19 },
   listRow: { flexDirection: 'row', marginBottom: spacing.xs },
-  bulletMark: { width: 18, fontSize: 15.5, lineHeight: 23 },
+  bulletMark: { width: 18, fontSize: 15.5, lineHeight: 22 },
   orderedMark: {
     width: 22,
     fontSize: 14,
-    lineHeight: 23,
-    fontWeight: '600',
+    lineHeight: 22,
+    fontWeight: '500',
     fontVariant: ['tabular-nums'],
   },
   listText: { flex: 1 },
