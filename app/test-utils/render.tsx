@@ -24,6 +24,34 @@ import ReactTestRenderer from 'react-test-renderer';
 
 export type Json = any;
 
+/**
+ * Every tree made by `render`, so it can be unmounted when the test
+ * that made it ends.
+ *
+ * This is correctness, not tidiness. A screen that debounces its
+ * search, and a provider that loads its settings, both have work in
+ * flight when the test finishes. Nothing unmounts them, so their
+ * effects are never cleaned up: the debounce timer keeps running, its
+ * callback fires after the Jest environment has already been torn
+ * down, and the suite fails with
+ *
+ *     You are trying to `import` a file after the Jest environment has
+ *     been torn down
+ *
+ * which says nothing about what actually went wrong. Unmounting runs
+ * the cleanups, so the work is cancelled instead of escaping.
+ */
+const mounted = new Set<ReactTestRenderer.ReactTestRenderer>();
+
+afterEach(async () => {
+  for (const tree of mounted) {
+    await ReactTestRenderer.act(async () => {
+      tree.unmount();
+    });
+  }
+  mounted.clear();
+});
+
 /** Let pending microtasks and timers run. */
 export async function flush(rounds = 4): Promise<void> {
   for (let i = 0; i < rounds; i += 1) {
@@ -86,6 +114,7 @@ export async function render(
   await ReactTestRenderer.act(async () => {
     tree = ReactTestRenderer.create(element);
   });
+  mounted.add(tree);
 
   // Effects run after the first commit and schedule more work, so the
   // tree is polled until it stops changing.

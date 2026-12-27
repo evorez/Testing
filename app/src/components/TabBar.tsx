@@ -32,6 +32,7 @@ export function TabBar({
 
   return (
     <View
+      accessibilityRole="tablist"
       style={[
         styles.bar,
         {
@@ -49,7 +50,7 @@ export function TabBar({
             key={tab.key}
             style={styles.tab}
             onPress={() => onChange(tab.key)}
-            accessibilityRole="button"
+            accessibilityRole="tab"
             accessibilityLabel={tab.accessibility}
             accessibilityState={{ selected: active }}
           >

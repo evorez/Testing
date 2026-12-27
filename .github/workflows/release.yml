@@ -42,7 +42,20 @@ jobs:
 
       - name: Test
         working-directory: app
-        run: npm test -- --ci
+        run: |
+          set -o pipefail
+          npm test -- --ci 2>&1 | tee test-output.txt
+
+      # The run log is only reachable through a CDN that is not always
+      # available. The output is kept as an artifact so a failure can be
+      # read after the fact.
+      - name: Keep the test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: app/test-output.txt
+          if-no-files-found: ignore
 
   build-apk:
     name: Build release APK
