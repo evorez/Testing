@@ -33,6 +33,7 @@ import {
   type DownloadHandle,
   type DownloadProgress,
 } from '../llama/downloader';
+import { fitRating } from '../llama/fit';
 import {
   familyFromArchitecture,
   formatParams,
@@ -173,7 +174,12 @@ export function ModelsScreen() {
         found.map(d => {
           const known = knownSize(d.repo);
           if (!known || d.sizeBytes) return d;
-          return { ...d, file: d.file ?? known.file, sizeBytes: known.sizeBytes };
+          return {
+            ...d,
+            file: d.file ?? known.file,
+            sizeBytes: known.sizeBytes,
+            sha256: d.sha256 ?? known.sha256,
+          };
         }),
       );
 
@@ -184,12 +190,12 @@ export function ModelsScreen() {
       const curated = new Set(CATALOG.map(m => m.repo));
       void resolveMissingSizes(
         found.filter(d => !curated.has(d.repo)),
-        (repo, file, sizeBytes) => {
+        (repo, file, sizeBytes, sha256) => {
           if (!alive.current || token !== syncToken.current) return;
           setDiscoveries(prev =>
             prev.map(d =>
               d.repo === repo && !d.sizeBytes
-                ? { ...d, file: d.file ?? file, sizeBytes }
+                ? { ...d, file: d.file ?? file, sizeBytes, sha256 }
                 : d,
             ),
           );
@@ -352,9 +358,17 @@ export function ModelsScreen() {
           [model.id]: { received: 0, total: 0, fraction: 0, speed: 0 },
         }));
 
-        const handle = downloadModel(model.repo, model.file, p => {
-          setProgress(prev => ({ ...prev, [model.id]: p }));
-        });
+        const handle = downloadModel(
+          model.repo,
+          model.file,
+          p => {
+            setProgress(prev => ({ ...prev, [model.id]: p }));
+          },
+          {
+            expectedSha256: model.sha256,
+            expectedSizeBytes: size,
+          },
+        );
         handles.current[model.id] = handle;
         const savedTo = await handle.promise;
         handles.current[model.id] = undefined;
@@ -683,6 +697,9 @@ export function ModelsScreen() {
                 model={model}
                 theme={theme}
                 sizeBytes={model.sizeBytes}
+                usableRamBytes={
+                  device ? device.usableRamMb * 1024 * 1024 : undefined
+                }
                 downloaded
                 progress={progress[model.id]}
                 active={selectedModel?.id === model.id && selectedModelReady}
@@ -722,6 +739,9 @@ export function ModelsScreen() {
                 model={model}
                 theme={theme}
                 sizeBytes={model.sizeBytes}
+                usableRamBytes={
+                  device ? device.usableRamMb * 1024 * 1024 : undefined
+                }
                 downloaded={!!downloaded[model.id]}
                 progress={progress[model.id]}
                 active={selectedModel?.id === model.id && selectedModelReady}
@@ -867,6 +887,7 @@ function ModelCard({
   model,
   theme,
   sizeBytes,
+  usableRamBytes,
   downloaded,
   progress,
   active,
@@ -878,6 +899,8 @@ function ModelCard({
   model: ModelEntry;
   theme: ReturnType<typeof useTheme>;
   sizeBytes?: number;
+  /** RAM the device probe reports as usable for a model (fit rating). */
+  usableRamBytes?: number;
   downloaded: boolean;
   progress?: DownloadProgress;
   active: boolean;
@@ -887,6 +910,7 @@ function ModelCard({
   onDelete?: () => void;
 }) {
   const ramNeeded = Math.round(((sizeBytes ?? 0) / (1024 * 1024)) * 1.5);
+  const fit = fitRating(sizeBytes, usableRamBytes);
   const imported = isImportedModel(model);
 
   return (
@@ -942,6 +966,23 @@ function ModelCard({
         {ramNeeded > 0 ? (
           <Text style={[styles.stat, { color: theme.inkFaint }]}>
             ~{ramNeeded} MB RAM
+          </Text>
+        ) : null}
+        {fit.level !== 'unknown' ? (
+          <Text
+            style={[
+              styles.stat,
+              {
+                color:
+                  fit.level === 'too-big'
+                    ? theme.ember
+                    : fit.level === 'tight'
+                      ? theme.inkSoft
+                      : theme.inkFaint,
+              },
+            ]}
+          >
+            {fit.label}
           </Text>
         ) : null}
         {model.likes ? (

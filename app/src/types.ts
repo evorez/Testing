@@ -89,6 +89,12 @@ export type ModelEntry = {
   notes?: string;
   /** Bytes — filled in live from the HuggingFace API when known. */
   sizeBytes?: number;
+  /**
+   * Trusted SHA-256 of the exact file (the Hub's LFS oid), when known.
+   * A download is verified against it before the file is committed;
+   * absent means there was no trusted hash to check against.
+   */
+  sha256?: string;
   /** How many people gave the model a like on the Hub. */
   likes?: number;
   /** How many times the model was downloaded from the Hub. */

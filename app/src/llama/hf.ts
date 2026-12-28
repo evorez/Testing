@@ -17,6 +17,8 @@ export type HfFile = {
   size: number;
   type: string;
   lfs?: { oid: string; size: number; pointerSize: number };
+  /** SHA-256 of the file when the Hub reports it (the LFS oid). */
+  hash?: string;
 };
 
 const API_BASE = 'https://huggingface.co';
@@ -112,6 +114,7 @@ export function siblingFiles(siblings?: HfSibling[]): HfFile[] {
     path: s.rfilename,
     size: s.size ?? s.lfs?.size ?? 0,
     type: 'file',
+    hash: s.lfs?.oid,
   }));
 }
 

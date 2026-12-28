@@ -31,7 +31,11 @@ jest.mock('@dr.pogodin/react-native-fs', () => ({
   moveFile: jest.fn(async () => {}),
   copyFile: jest.fn(async () => {}),
   readFile: jest.fn(async () => ''),
-  read: jest.fn(async () => ''),
+  // Default staged-file reads start with the GGUF magic so download
+  // verification passes for the fake filesystem; suites that model a
+  // specific header override this per test.
+  read: jest.fn(async () => 'GGUF'),
+  hash: jest.fn(async () => ''),
   readDir: jest.fn(async () => []),
   stat: jest.fn(async () => ({ size: 0 })),
   getFSInfo: jest.fn(async () => ({

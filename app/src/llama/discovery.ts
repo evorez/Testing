@@ -46,6 +46,8 @@ export type Discovery = {
   sizeBytes?: number;
   /** The vision projector, when the repo ships one. */
   mmproj?: string;
+  /** Trusted SHA-256 of `file` when the Hub reported one. */
+  sha256?: string;
 };
 
 /** Reads a repository out of the Hub's listing. */
@@ -62,6 +64,7 @@ export function discoveryFromRepo(repo: HfModel): Discovery {
     uncensored: isUncensoredRepo(repo),
     file: chosen?.path,
     sizeBytes: chosen?.size || undefined,
+    sha256: chosen?.hash,
     mmproj: mmproj?.path,
   };
 }
@@ -149,6 +152,7 @@ export function discoveryToEntry(d: Discovery): ModelEntry {
     license: d.license ?? 'unknown',
     uncensored: d.uncensored,
     sizeBytes: d.sizeBytes,
+    ...(d.sha256 ? { sha256: d.sha256 } : {}),
     likes: d.likes,
     downloads: d.downloads,
     ...(d.mmproj ? { companionFile: d.mmproj, vision: true } : {}),
@@ -201,12 +205,15 @@ export function mergeCatalog(
  * missing — but a repository that was answered once does not need to be
  * asked again when the section is opened a second time.
  */
-const resolvedSizes = new Map<string, { file: string; sizeBytes: number }>();
+const resolvedSizes = new Map<
+  string,
+  { file: string; sizeBytes: number; sha256?: string }
+>();
 
 /** What is already known about a repository's file and size. */
 export function knownSize(
   repo: string,
-): { file: string; sizeBytes: number } | undefined {
+): { file: string; sizeBytes: number; sha256?: string } | undefined {
   return resolvedSizes.get(repo);
 }
 
@@ -223,7 +230,12 @@ export function knownSize(
  */
 export async function resolveMissingSizes(
   discoveries: Discovery[],
-  onResolved: (repo: string, file: string, sizeBytes: number) => void,
+  onResolved: (
+    repo: string,
+    file: string,
+    sizeBytes: number,
+    sha256?: string,
+  ) => void,
   concurrency = 4,
 ): Promise<void> {
   const pending: Discovery[] = [];
@@ -232,7 +244,7 @@ export async function resolveMissingSizes(
     const known = resolvedSizes.get(d.repo);
     if (known) {
       // Already answered — hand the answer straight back.
-      onResolved(d.repo, known.file, known.sizeBytes);
+      onResolved(d.repo, known.file, known.sizeBytes, known.sha256);
       continue;
     }
     if (!d.file || !d.sizeBytes) pending.push(d);
@@ -250,8 +262,9 @@ export async function resolveMissingSizes(
           resolvedSizes.set(item.repo, {
             file: chosen.path,
             sizeBytes: chosen.size,
+            sha256: chosen.hash,
           });
-          onResolved(item.repo, chosen.path, chosen.size);
+          onResolved(item.repo, chosen.path, chosen.size, chosen.hash);
         }
       } catch {
         // Offline, or the repository moved. The card keeps its "—".

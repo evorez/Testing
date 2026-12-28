@@ -226,3 +226,80 @@ describe('download target', () => {
     expect(RNFS.unlink).toHaveBeenCalled();
   });
 });
+
+describe('download verification (section 07)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    useFakeFilesystem();
+    RNFS.downloadFile.mockImplementation(
+      ({ toFile }: { toFile: string }) => ({
+        jobId: 7,
+        promise: Promise.resolve({ statusCode: 200, bytesWritten: 10 }).then(
+          result => {
+            files.set(toFile, 10);
+            return result;
+          },
+        ),
+      }),
+    );
+    RNFS.read.mockImplementation(async () => 'GGUF');
+    RNFS.hash.mockImplementation(async () => 'abc123');
+  });
+
+  it('commits a file whose size, magic and hash all match', async () => {
+    const saved = await downloadModel('owner/repo', 'model.gguf', undefined, {
+      expectedSizeBytes: 10,
+      expectedSha256: 'ABC123',
+    }).promise;
+    expect(saved).toBe(localPathFor('owner/repo', 'model.gguf'));
+    expect(files.has(saved)).toBe(true);
+  });
+
+  it('discards a truncated download (wrong size)', async () => {
+    await expect(
+      downloadModel('owner/repo', 'model.gguf', undefined, {
+        expectedSizeBytes: 999,
+      }).promise,
+    ).rejects.toThrow(/wrong size/);
+    expect(files.has(localPathFor('owner/repo', 'model.gguf'))).toBe(false);
+  });
+
+  it('discards whatever is not a GGUF file', async () => {
+    RNFS.read.mockImplementation(async () => '<htm');
+    await expect(
+      downloadModel('owner/repo', 'model.gguf').promise,
+    ).rejects.toThrow(/not a GGUF/);
+    expect(files.has(localPathFor('owner/repo', 'model.gguf'))).toBe(false);
+  });
+
+  it('discards a file whose hash does not match the published one', async () => {
+    RNFS.hash.mockImplementation(async () => 'deadbeef');
+    await expect(
+      downloadModel('owner/repo', 'model.gguf', undefined, {
+        expectedSha256: 'abc123',
+      }).promise,
+    ).rejects.toThrow(/does not match the published hash/);
+    expect(files.has(localPathFor('owner/repo', 'model.gguf'))).toBe(false);
+  });
+
+  it('fails closed when hashing itself fails', async () => {
+    RNFS.hash.mockImplementation(async () => {
+      throw new Error('native hash unavailable');
+    });
+    await expect(
+      downloadModel('owner/repo', 'model.gguf', undefined, {
+        expectedSha256: 'abc123',
+      }).promise,
+    ).rejects.toThrow(/could not be verified/);
+    expect(files.has(localPathFor('owner/repo', 'model.gguf'))).toBe(false);
+  });
+
+  it('skips the hash check when no trusted hash is known', async () => {
+    RNFS.hash.mockImplementation(async () => {
+      throw new Error('must not be called');
+    });
+    const saved = await downloadModel('owner/repo', 'model.gguf').promise;
+    expect(files.has(saved)).toBe(true);
+    expect(RNFS.hash).not.toHaveBeenCalled();
+  });
+});

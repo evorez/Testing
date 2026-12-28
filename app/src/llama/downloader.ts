@@ -208,10 +208,22 @@ function summariseBody(body: string): string {
  * We stream to a `.part` file and rename on success, so an interrupted
  * download never leaves a half-written .gguf that llama.cpp would try to load.
  */
+export type DownloadOptions = {
+  /**
+   * Trusted SHA-256 of the exact file (the Hub's LFS oid), when known.
+   * The staged file is hashed and compared before it is committed; a
+   * mismatch deletes the file and fails the download.
+   */
+  expectedSha256?: string;
+  /** Exact byte size when the Hub reported one; a mismatch fails. */
+  expectedSizeBytes?: number;
+};
+
 export function downloadModel(
   repo: string,
   file: string,
   onProgress?: (p: DownloadProgress) => void,
+  options?: DownloadOptions,
 ): DownloadHandle {
   const key = `${repo}::${file}`;
 
@@ -327,6 +339,50 @@ export function downloadModel(
     if (written === 0) {
       await removePartial();
       throw new Error('The server sent an empty file.');
+    }
+
+    // Verify before committing anything (V2 section 07): the exact
+    // size when the Hub reported one, the GGUF magic, and the SHA-256
+    // when a trusted hash is known. A truncated download, an HTML error
+    // page saved by mistake, or a file swapped on the CDN must never
+    // reach the models directory labelled as a model.
+    if (
+      options?.expectedSizeBytes &&
+      written !== options.expectedSizeBytes
+    ) {
+      await removePartial();
+      throw new Error(
+        `The download is the wrong size (${written} bytes, expected ` +
+          `${options.expectedSizeBytes}). It was discarded — try again.`,
+      );
+    }
+
+    const magic = await fs.read(partial, 4, 0, 'utf8');
+    if (magic !== 'GGUF') {
+      await removePartial();
+      throw new Error(
+        'What arrived is not a GGUF model file, so it was discarded.',
+      );
+    }
+
+    if (options?.expectedSha256) {
+      let actual: string;
+      try {
+        actual = (await fs.hash(partial, 'sha256')).toLowerCase();
+      } catch {
+        await removePartial();
+        throw new Error(
+          'The download could not be verified (hashing failed), so it ' +
+            'was discarded.',
+        );
+      }
+      if (actual !== options.expectedSha256.toLowerCase()) {
+        await removePartial();
+        throw new Error(
+          'The downloaded file does not match the published hash, so ' +
+            'it was discarded. Try downloading it again.',
+        );
+      }
     }
 
     // The directory may not exist after all — now it has to.

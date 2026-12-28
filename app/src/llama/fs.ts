@@ -56,6 +56,11 @@ export function read(
   return RNFSModule.read(path, length, position, encoding);
 }
 
+/** SHA-256 (or another algorithm the native module supports) of a file. */
+export function hash(path: string, algorithm: string): Promise<string> {
+  return RNFSModule.hash(path, algorithm);
+}
+
 export type DirEntry = {
   name: string;
   path: string;
