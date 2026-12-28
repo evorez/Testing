@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -59,6 +60,14 @@ export function Drawer({
   const insets = useSafeAreaInsets();
 
   const wide = width >= 760;
+
+  // Title search over the conversation list (V2 section 24).
+  const [query, setQuery] = useState('');
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return conversations;
+    return conversations.filter(c => c.title.toLowerCase().includes(q));
+  }, [conversations, query]);
 
   const content = (
     <View
@@ -116,6 +125,35 @@ export function Drawer({
         <Text style={[styles.newChatText, { color: theme.ink }]}>New chat</Text>
       </Pressable>
 
+      <View
+        style={[
+          styles.searchBox,
+          { borderColor: theme.border, backgroundColor: theme.surface },
+        ]}
+      >
+        <Icon name="search" size={15} color={theme.inkSoft} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search chats"
+          placeholderTextColor={theme.inkFaint}
+          accessibilityLabel="Search chats"
+          autoCorrect={false}
+          autoCapitalize="none"
+          style={[styles.searchInput, { color: theme.ink }]}
+        />
+        {query ? (
+          <Pressable
+            onPress={() => setQuery('')}
+            accessibilityRole="button"
+            accessibilityLabel="Clear chat search"
+            hitSlop={8}
+          >
+            <Icon name="close" size={14} color={theme.inkSoft} />
+          </Pressable>
+        ) : null}
+      </View>
+
       <Text style={[styles.sectionLabel, { color: theme.inkFaint }]}>
         Conversations
       </Text>
@@ -125,12 +163,14 @@ export function Drawer({
         contentContainerStyle={styles.listContent}
         showsVerticalScrollIndicator={false}
       >
-        {conversations.length === 0 ? (
+        {filtered.length === 0 ? (
           <Text style={[styles.empty, { color: theme.inkFaint }]}>
-            Your conversations will appear here.
+            {query.trim()
+              ? `No chats match “${query.trim()}”.`
+              : 'Your conversations will appear here.'}
           </Text>
         ) : (
-          conversations.map(conversation => {
+          filtered.map(conversation => {
             const active = conversation.id === activeId;
             return (
               <Pressable
@@ -236,6 +276,17 @@ const styles = StyleSheet.create({
     minHeight: 36,
   },
   newChatText: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    minHeight: 40,
+    marginBottom: spacing.md,
+  },
+  searchInput: { flex: 1, fontSize: 14.5, paddingVertical: spacing.xs },
 
   sectionLabel: {
     fontSize: 12,
