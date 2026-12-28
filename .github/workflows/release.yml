@@ -496,10 +496,12 @@ jobs:
             echo "::error::No Gradle log was downloaded"
             exit 1
           fi
-          sed -r 's/\x1B\[[0-9;]*[mK]//g' "$LOG" \
-            | grep -nE 'e:|error|Error|Exception|FAIL|Kotlin|Compilation|What went wrong|Caused by' \
-            | head -60 \
-            | while IFS= read -r line; do
-                echo "::error::$line"
-              done
-          echo "::notice::Diagnostics emitted from $LOG"
+          CLEAN="$RUNNER_TEMP/gradle-build-clean.log"
+          sed -r 's/\x1B\[[0-9;]*[mK]//g' "$LOG" > "$CLEAN"
+          echo "::notice::Log: $LOG"
+          wc -l -c "$CLEAN"
+          nl -ba "$CLEAN" | while IFS= read -r line; do
+            escaped=${line//%/%25}
+            escaped=${escaped//$'\r'/%0D}
+            echo "::notice::$escaped"
+          done
