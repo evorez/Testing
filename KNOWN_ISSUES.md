@@ -1,0 +1,112 @@
+# KNOWN_ISSUES.md — open issues, blockers and noted gaps
+
+Each issue states evidence, impact and the exact unblocker. Issues
+close only with the evidence named here, recorded in
+`TEST_REPORT.md` / `IMPLEMENTATION_STATUS.md`.
+
+## KI-001 — Cloud models do not auto-load after API key submit 🔧
+
+- **Found:** owner device flow, reported in Hinglish: "API submit ki
+  lekin waha se models kese load hongy?" Owner instruction: do not
+  change, only note ("Changes mat karna, sirf note kr").
+- **Current behaviour (verified in code):** saving a key alone fetches
+  nothing. Models appear only after tapping **Test connection** in
+  the provider detail (which calls GET /models), then selecting one
+  model from the list (or typing an exact id manually) and pressing
+  **Save**. Only that one selected model per provider is stored, so
+  the catalogue shows at most one cloud model per provider; choosing
+  another replaces it.
+- **Impact:** first-time users reasonably expect that submitting a key
+  loads that provider's models. This is the single most confusing
+  onboarding step in the app.
+- **Workaround today:** Cloud Models → provider → key → Test
+  connection → tap a model (or type its exact id) → Save (top-right
+  check) → Models tab "In the cloud" → Use, or pick it in the chat
+  model sheet. Explained to the owner on 2026-12-28.
+- **Unblocker:** explicit owner approval to implement (scope in
+  ROADMAP.md step 2). Until then: do not touch this flow.
+
+## KI-002 — v0.5.0 physical-device verification pending 🟡
+
+- **Missing evidence:** owner-phone confirmation of (a) Hub download
+  completing and loading, (b) grey scroll-indicator bar gone,
+  (c) switch/slider/segmented feel and animation, (d) live cloud chat
+  with the owner's own key, (e) composer in the redesigned UI.
+- **Why it matters:** several shipped fixes were motivated by device
+  screenshots; sandbox tests cannot prove window behaviour, feel or
+  live-provider behaviour.
+- **Unblocker:** owner installs v0.5.0, runs the checklist in
+  ROADMAP.md step 1, sends screenshots. Each confirmed item upgrades
+  its row in IMPLEMENTATION_STATUS.md from IMPLEMENTED to VERIFIED.
+
+## KI-003 — Hub download ENOENT: fix implemented, device re-test pending 🟡
+
+- **History:** an earlier device build showed a raw download ENOENT
+  dialog. Code was hardened (unique staging per attempt, download
+  de-duplication, post-write verification, copy fallback, adapter
+  detection, memory preflight) and covered by downloader,
+  download-failures, load-failures and imported-model suites.
+- **Status:** test-verified, not device-verified. The owner's next
+  Hub download on v0.5.0 is the confirming evidence (see KI-002a).
+- **Unblocker:** that download succeeding on device, or a new
+  screenshot with the exact error to root-cause from.
+
+## KI-004 — Claude Code hooks not live-verified (no Claude CLI here) ❌
+
+- **Evidence:** `which claude` finds nothing in this sandbox;
+  fetching the official hooks documentation failed (curl returned
+  000 — the sandbox network only allows a small host list).
+- **What is verified:** hook scripts run correctly when invoked
+  directly with Claude Code-style JSON payloads (unit tests in
+  `tests/test_pipeline.py`); settings JSON structure and script
+  references are validated by `scripts/verify_pipeline.py`.
+- **What is not:** that a real Claude Code session loads
+  `.claude/settings.json`, fires all four events, and surfaces the
+  injected context. Until someone runs Claude Code in this repo, the
+  hooks are IMPLEMENTED, not VERIFIED, and the documents remain the
+  fallback enforcement (by design).
+- **Unblocker:** one Claude Code session in this repository:
+  confirm SessionStart context appears, UserPromptSubmit reminder
+  arrives, a broken Python edit is flagged by PostToolUse, and Stop
+  behaves with a dirty tree.
+
+## KI-005 — No headless browser: visual regression is assertion-based 🟡
+
+- **Evidence:** installing Chromium for screenshots failed earlier
+  (ECONNRESET) and no system/cached browser exists in the sandbox.
+  The preview check therefore asserts on rendered markup of the real
+  screens (17 assertions at v0.5.0) rather than pixels.
+- **Impact:** layout/visual defects that don't change markup (spacing,
+  colour blending, glyph shape) need device screenshots — which is
+  also the owner's established pattern for this project.
+- **Unblocker:** a working headless Chromium, or continued reliance
+  on owner device screenshots encoded as regression tests.
+
+## KI-006 — Keyboard activity-exit behaviour unverified 🟡
+
+- **Known good:** keyboard avoidance layout was device-confirmed.
+- **Unknown:** behaviour when the activity exits/recreates with the
+  keyboard up (rotation, recents, split-screen) on the current
+  edge-to-edge configuration.
+- **Unblocker:** device pass covering rotation and background/foreground
+  with the keyboard open, screenshot evidence.
+
+## KI-007 — Back-chevron icon geometry needs visual review 🟡
+
+- **Context:** the hand-drawn chevron set in `app/src/components/Icon.tsx`
+  was extended during the iOS redesign; the left-chevron geometry
+  plausibly needs a visual once-over on device (stroke joins at small
+  sizes are hard to judge from markup assertions).
+- **Unblocker:** a device screenshot of a pushed screen (Cloud Models
+  detail) at normal size; adjust optical centering if it looks off.
+
+## KI-008 — Provider free tiers change without notice ℹ️
+
+- **Context:** OpenRouter, Gemini, Groq, FreeModel and others adjust
+  quotas and model availability over time. Preset copy in
+  `app/src/llama/cloud/providers.ts` is a snapshot, deliberately
+  honest ("20 requests a minute, 50 a day" for OpenRouter free at
+  writing time) rather than a promise.
+- **Handling:** re-verify limits against provider docs before quoting
+  them in release notes; the app itself surfaces provider errors
+  verbatim, so drift shows up as a clear message, not silent breakage.
