@@ -45,6 +45,7 @@ export const MessageBubble = memo(function MessageBubbleView({
   onBackToReply,
   onBranch,
   onAskAgent,
+  onWorkbench,
   onEdit,
   onRegenerate,
   onToggleSpeak,
@@ -79,6 +80,11 @@ export const MessageBubble = memo(function MessageBubbleView({
    * EV-REQ-044): creates a side chat holding only this excerpt.
    */
   onAskAgent?: (message: ChatMessage) => void;
+  /**
+   * Open this answer in the workbench (V2 section 28): an editable
+   * working copy with version history. Assistant messages only.
+   */
+  onWorkbench?: (message: ChatMessage) => void;
   /**
    * Edit this user message (V2 section 16): loads its text (and
    * quote) into the composer; sending replaces it and keeps the
@@ -190,6 +196,8 @@ export const MessageBubble = memo(function MessageBubbleView({
       onBranch?.(message);
     } else if (action === 'customAskAgent') {
       onAskAgent?.(message);
+    } else if (action === 'customWorkbench' && !isUser) {
+      onWorkbench?.(message);
     } else if (action === 'customEdit' && isUser) {
       onEdit?.(message);
     } else if (action === 'customSpeak' && !isUser) {
@@ -263,6 +271,14 @@ export const MessageBubble = memo(function MessageBubbleView({
                         {
                           name: 'customAskAgent',
                           label: 'Ask another agent',
+                        },
+                      ]
+                    : []),
+                  ...(onWorkbench && !isUser
+                    ? [
+                        {
+                          name: 'customWorkbench',
+                          label: 'Open in workbench',
                         },
                       ]
                     : []),
@@ -542,6 +558,25 @@ export const MessageBubble = memo(function MessageBubbleView({
                 <Icon name="person" size={14} color={theme.accent} />
                 <Text style={[styles.actionText, { color: theme.accent }]}>
                   Ask agent
+                </Text>
+              </Pressable>
+            ) : null}
+            {onWorkbench && !isUser ? (
+              <Pressable
+                onPress={() => {
+                  setActionsOpen(false);
+                  onWorkbench(message);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Open this answer in the workbench"
+                style={[
+                  styles.actionChip,
+                  { backgroundColor: theme.accentWash },
+                ]}
+              >
+                <Icon name="sliders" size={14} color={theme.accent} />
+                <Text style={[styles.actionText, { color: theme.accent }]}>
+                  Workbench
                 </Text>
               </Pressable>
             ) : null}

@@ -31,6 +31,7 @@ export function ChatHeader({
   onPressTitle,
   onSearch,
   onFindInChat,
+  onConversationMap,
   titleLabel,
 }: {
   /** What the middle of the bar says. */
@@ -42,6 +43,8 @@ export function ChatHeader({
   onSearch?: () => void;
   /** Toggle find-in-this-chat. Separate from model search. */
   onFindInChat?: () => void;
+  /** Open the conversation map (V2 section 28). */
+  onConversationMap?: () => void;
   /** The spoken label for the middle control. */
   titleLabel: string;
 }) {
@@ -77,6 +80,18 @@ export function ChatHeader({
       </Pressable>
 
       <View style={styles.spacer} />
+
+      {onConversationMap ? (
+        <Pressable
+          onPress={onConversationMap}
+          hitSlop={TOUCH_SLOP}
+          style={styles.menuButton}
+          accessibilityRole="button"
+          accessibilityLabel="Conversation map"
+        >
+          <Icon name="layers" size={17} color={theme.inkSoft} />
+        </Pressable>
+      ) : null}
 
       {onFindInChat ? (
         <Pressable

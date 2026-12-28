@@ -107,6 +107,46 @@ export function askAgentAboutMessages(
   };
 }
 
+export type ConversationMapEntry = {
+  messageId: string;
+  /** Index into the conversation's messages (for scrollToIndex). */
+  index: number;
+  role: string;
+  /** Who produced it, in plain words. */
+  author: string;
+  /** One-line snippet identifying the message in the map. */
+  label: string;
+};
+
+/**
+ * Conversation map (V2 section 28 / EV-REQ-044): one entry per
+ * message with a short identifying snippet, so a long chat can be
+ * navigated by content instead of scrolling. Pure: the screen
+ * supplies scroll/highlight behaviour.
+ */
+export function conversationMapEntries(
+  messages: ChatMessage[],
+): ConversationMapEntry[] {
+  return messages.map((message, index) => {
+    const firstLine =
+      message.content.split('\n').map(l => l.trim()).find(Boolean) ?? '';
+    const label = firstLine
+      ? firstLine.length > 70
+        ? `${firstLine.slice(0, 70)}…`
+        : firstLine
+      : '(empty message)';
+    const author =
+      message.role === 'user'
+        ? 'You'
+        : message.role === 'assistant'
+          ? 'Assistant'
+          : message.role === 'tool'
+            ? (message.toolName ?? 'Tool')
+            : 'System';
+    return { messageId: message.id, index, role: message.role, author, label };
+  });
+}
+
 /**
  * Render a conversation as a Markdown transcript for export.
  *

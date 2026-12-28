@@ -96,7 +96,18 @@ import {
   type DisclosureScope,
 } from '../agent/quotes';
 import { loadDraft, saveDraft } from '../store/drafts';
-import { exportConversation } from '../store/exportChat';
+import { EXPORTS_DIR, exportConversation } from '../store/exportChat';
+import {
+  appendWorkbenchVersion,
+  createWorkbenchDoc,
+  docForMessage,
+  loadWorkbenchDocs,
+  restoreWorkbenchVersion,
+  saveWorkbenchDocs,
+  touchWorkbenchDoc,
+  type WorkbenchDoc,
+} from '../store/workbench';
+import { conversationMapEntries } from '../store/conversations';
 import { applyModelOverride } from '../types';
 import type { QuoteRef } from '../types';
 
@@ -203,6 +214,10 @@ export function ChatScreen({
     null,
   );
   const [findOpen, setFindOpen] = useState(false);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [wbDocs, setWbDocs] = useState<WorkbenchDoc[]>([]);
+  const [wbDocId, setWbDocId] = useState<string | null>(null);
+  const [wbText, setWbText] = useState('');
   const [findQuery, setFindQuery] = useState('');
   const [findIndex, setFindIndex] = useState(0);
   const [jumpNotice, setJumpNotice] = useState<string | null>(null);
@@ -1257,6 +1272,8 @@ export function ChatScreen({
     setJumpNotice(null);
     setFollowLatest(true);
     setFindOpen(false);
+    setMapOpen(false);
+    setWbDocId(null);
     setSpeakingId(null);
     void stopSpeaking();
     void stopDictation();
@@ -1286,6 +1303,86 @@ export function ChatScreen({
     },
     [askAgentAbout, resetQuoteState],
   );
+
+  // ── answer workbench (V2 section 28 / EV-REQ-044) ──────────────
+  useEffect(() => {
+    let alive = true;
+    loadWorkbenchDocs().then(docs => {
+      if (alive) setWbDocs(docs);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const persistWbDocs = useCallback((docs: WorkbenchDoc[]) => {
+    setWbDocs(docs);
+    void saveWorkbenchDocs(docs);
+  }, []);
+
+  const handleWorkbench = useCallback(
+    (message: ChatMessage) => {
+      if (!activeConversationId || message.role !== 'assistant') return;
+      const existing = docForMessage(wbDocs, message.id);
+      const doc =
+        existing ??
+        createWorkbenchDoc(
+          activeConversationId,
+          message,
+          Date.now(),
+          `wb_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+        );
+      if (!existing) {
+        persistWbDocs(touchWorkbenchDoc(wbDocs, doc));
+      }
+      setWbText(doc.versions[doc.versions.length - 1].text);
+      setWbDocId(doc.id);
+    },
+    [activeConversationId, wbDocs, persistWbDocs],
+  );
+
+  const activeWbDoc = wbDocs.find(d => d.id === wbDocId) ?? null;
+
+  const handleSaveWbVersion = useCallback(() => {
+    if (!activeWbDoc) return;
+    const next = appendWorkbenchVersion(activeWbDoc, wbText, Date.now());
+    if (next === activeWbDoc) return;
+    persistWbDocs(touchWorkbenchDoc(wbDocs, next));
+  }, [activeWbDoc, wbText, wbDocs, persistWbDocs]);
+
+  const handleRestoreWbVersion = useCallback(
+    (index: number) => {
+      if (!activeWbDoc) return;
+      const next = restoreWorkbenchVersion(activeWbDoc, index, Date.now());
+      persistWbDocs(touchWorkbenchDoc(wbDocs, next));
+      setWbText(next.versions[next.versions.length - 1].text);
+    },
+    [activeWbDoc, wbDocs, persistWbDocs],
+  );
+
+  const handleExportWb = useCallback(async () => {
+    if (!activeWbDoc) return;
+    try {
+      try {
+        await fs.mkdir(EXPORTS_DIR);
+      } catch {
+        // Already there.
+      }
+      const slug =
+        activeWbDoc.title
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 40) || 'draft';
+      const path = `${EXPORTS_DIR}/workbench-${slug}.md`;
+      await fs.writeFile(path, wbText);
+      setJumpNotice(`Workbench draft saved on this device: ${path}`);
+    } catch (err) {
+      setJumpNotice(
+        `Workbench export failed: ${(err as Error).message ?? 'could not write the file'}`,
+      );
+    }
+  }, [activeWbDoc, wbText]);
 
   const handleNewChat = useCallback(() => {
     startConversation();
@@ -1552,7 +1649,64 @@ export function ChatScreen({
               setFindIndex(0);
             }
           }}
+          onConversationMap={() => {
+            setMapOpen(open => !open);
+            setFindOpen(false);
+          }}
         />
+
+        {mapOpen ? (
+          <View style={[styles.mapPanel, { backgroundColor: theme.canvas, borderBottomColor: theme.border }]}>
+            <View style={styles.mapHeader}>
+              <Text style={[styles.mapTitle, { color: theme.ink }]}>
+                Conversation map
+              </Text>
+              <Pressable
+                onPress={() => setMapOpen(false)}
+                accessibilityRole="button"
+                accessibilityLabel="Close conversation map"
+                hitSlop={8}
+              >
+                <Text style={[styles.mapClose, { color: theme.accent }]}>
+                  Close
+                </Text>
+              </Pressable>
+            </View>
+            {activeMessages.length === 0 ? (
+              <Text style={[styles.mapEmpty, { color: theme.inkSoft }]}>
+                No messages yet — send one and it will appear here.
+              </Text>
+            ) : (
+              <ScrollView style={styles.mapList} nestedScrollEnabled>
+                {conversationMapEntries(activeMessages).map(entry => (
+                  <Pressable
+                    key={entry.messageId}
+                    onPress={() => {
+                      setMapOpen(false);
+                      scrollHighlightTo(entry.messageId, entry.index);
+                      setJumpNotice(
+                        'Jumped to that message. Use Latest at the bottom to return to the newest message.',
+                      );
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Jump to message: ${entry.label}`}
+                    style={styles.mapRow}
+                  >
+                    <Text style={[styles.mapRole, { color: theme.inkFaint }]}>
+                      {entry.author}
+                    </Text>
+                    <Text
+                      style={[styles.mapLabel, { color: theme.ink }]}
+                      numberOfLines={2}
+                    >
+                      {entry.label}
+                    </Text>
+                  </Pressable>
+                ))}
+              </ScrollView>
+            )}
+          </View>
+        ) : null}
 
         {findOpen ? (
           <View
@@ -1665,6 +1819,11 @@ export function ChatScreen({
                   ? undefined
                   : handleAskAgent
               }
+              onWorkbench={
+                item.role === 'assistant' && item.id !== '__streaming__'
+                  ? handleWorkbench
+                  : undefined
+              }
               onEdit={item.role === 'user' ? handleEdit : undefined}
               onRegenerate={
                 item.role === 'assistant' &&
@@ -1769,6 +1928,96 @@ export function ChatScreen({
           behavior="padding"
           keyboardVerticalOffset={insets.top}
         >
+          {activeWbDoc ? (
+            <View
+              style={[
+                styles.wbPanel,
+                { backgroundColor: theme.surface, borderTopColor: theme.border },
+              ]}
+            >
+              <View style={styles.mapHeader}>
+                <Text style={[styles.mapTitle, { color: theme.ink }]} numberOfLines={1}>
+                  {`Workbench — ${activeWbDoc.title}`}
+                </Text>
+                <Pressable
+                  onPress={() => setWbDocId(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Close workbench"
+                  hitSlop={8}
+                >
+                  <Text style={[styles.mapClose, { color: theme.accent }]}>
+                    Close
+                  </Text>
+                </Pressable>
+              </View>
+              <Text style={[styles.wbCaption, { color: theme.inkSoft }]}>
+                Your working copy of this answer. Nothing here runs or
+                applies itself — saving keeps versions, and restoring
+                an old version adds it as a new one.
+              </Text>
+              <TextInput
+                value={wbText}
+                onChangeText={setWbText}
+                accessibilityLabel="Workbench text"
+                multiline
+                autoCorrect={false}
+                autoCapitalize="none"
+                style={[
+                  styles.wbInput,
+                  {
+                    borderColor: theme.border,
+                    color: theme.ink,
+                    backgroundColor: theme.canvas,
+                  },
+                ]}
+              />
+              <View style={styles.wbActions}>
+                <Pressable
+                  onPress={handleSaveWbVersion}
+                  accessibilityRole="button"
+                  accessibilityLabel="Save workbench version"
+                  hitSlop={8}
+                  style={styles.wbAction}
+                >
+                  <Text style={[styles.wbActionText, { color: theme.accent }]}>
+                    Save version
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void handleExportWb()}
+                  accessibilityRole="button"
+                  accessibilityLabel="Export workbench draft"
+                  hitSlop={8}
+                  style={styles.wbAction}
+                >
+                  <Text style={[styles.wbActionText, { color: theme.accent }]}>
+                    Export
+                  </Text>
+                </Pressable>
+              </View>
+              {activeWbDoc.versions.length > 1 ? (
+                <ScrollView style={styles.wbHistory} nestedScrollEnabled>
+                  {activeWbDoc.versions.map((v, i) => (
+                    <View key={`${v.savedAt}-${i}`} style={styles.wbVersionRow}>
+                      <Text style={[styles.wbVersionLabel, { color: theme.inkSoft }]}>
+                        {`Version ${i + 1} · ${new Date(v.savedAt).toLocaleString()}`}
+                      </Text>
+                      <Pressable
+                        onPress={() => handleRestoreWbVersion(i)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Restore version ${i + 1}`}
+                        hitSlop={8}
+                      >
+                        <Text style={[styles.wbActionText, { color: theme.accent }]}>
+                          Restore
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ))}
+                </ScrollView>
+              ) : null}
+            </View>
+          ) : null}
           {conversations.find(c => c.id === activeConversationId)
             ?.ephemeral ? (
             <View style={styles.tempBanner}>
@@ -2253,6 +2502,62 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
   },
   preflightConfirmText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+
+  wbPanel: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
+  },
+  wbCaption: { fontSize: 12.5, marginBottom: spacing.sm },
+  wbInput: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    fontSize: 14,
+    minHeight: 96,
+    maxHeight: 180,
+    textAlignVertical: 'top',
+  },
+  wbActions: { flexDirection: 'row', gap: spacing.lg, paddingVertical: spacing.sm },
+  wbAction: { minHeight: 48, justifyContent: 'center' },
+  wbActionText: { fontSize: 13.5, fontWeight: '700' },
+  wbHistory: { maxHeight: 150 },
+  wbVersionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.xs,
+    minHeight: 44,
+  },
+  wbVersionLabel: { fontSize: 12.5 },
+
+  mapPanel: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.sm,
+  },
+  mapHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: spacing.xs,
+  },
+  mapTitle: { fontSize: 14, fontWeight: '700' },
+  mapClose: { fontSize: 13, fontWeight: '700' },
+  mapEmpty: { fontSize: 13, paddingVertical: spacing.sm },
+  mapList: { maxHeight: 240 },
+  mapRow: {
+    flexDirection: 'row',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+    minHeight: 48,
+    alignItems: 'center',
+  },
+  mapRole: { fontSize: 11.5, fontWeight: '700', width: 72 },
+  mapLabel: { flex: 1, fontSize: 13.5 },
 
   findBar: {
     flexDirection: 'row',
