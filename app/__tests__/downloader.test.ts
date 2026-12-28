@@ -200,30 +200,59 @@ describe('download target', () => {
     expect(RNFS.downloadFile).toHaveBeenCalledTimes(1);
   });
 
-  it('gives each attempt its own staging file', async () => {
+  it('keeps a stable staging path for an interrupted attempt', async () => {
     await downloadModel('owner/repo', 'model.gguf').promise;
+    // Simulate a process loss before the completed file was committed.
+    files.clear();
     await downloadModel('owner/repo', 'model.gguf').promise;
 
     const targets = RNFS.downloadFile.mock.calls.map(
       (c: any[]) => c[0].toFile as string,
     );
-    expect(targets[0]).not.toBe(targets[1]);
+    expect(targets).toHaveLength(2);
+    expect(targets[0]).toBe(targets[1]);
   });
 
-  it('cleans up the partial file when the download fails', async () => {
+  it('retains the partial file after a transient failure for a Range retry', async () => {
+    const partial = `${fs.DocumentDirectoryPath}/.owner__repo__model.gguf.part`;
+    files.set(partial, 400);
     RNFS.downloadFile.mockReturnValue({
       jobId: 1,
       promise: Promise.reject(new Error('network died')),
     });
-    // exists() is false for the destination and true for the partial file.
     RNFS.exists.mockImplementation(async (p: string) =>
-      p.endsWith('.part'),
+      p === partial || directories.has(p),
     );
 
     await expect(
       downloadModel('owner/repo', 'model.gguf').promise,
     ).rejects.toThrow('network died');
-    expect(RNFS.unlink).toHaveBeenCalled();
+    expect(files.has(partial)).toBe(true);
+    expect(RNFS.unlink).not.toHaveBeenCalledWith(partial);
+  });
+
+  it('discards the partial file when the user cancels', async () => {
+    const partial = `${fs.DocumentDirectoryPath}/.owner__repo__model.gguf.part`;
+    files.set(partial, 400);
+    let rejectDownload!: (error: Error) => void;
+    RNFS.downloadFile.mockReturnValue({
+      jobId: 1,
+      promise: new Promise((_resolve, reject) => {
+        rejectDownload = reject;
+      }),
+    });
+    RNFS.stopDownload.mockImplementation(() => {
+      rejectDownload(new Error('Download cancelled'));
+    });
+    RNFS.exists.mockImplementation(async (p: string) =>
+      p === partial || directories.has(p),
+    );
+
+    const handle = downloadModel('owner/repo', 'model.gguf');
+    await new Promise(resolve => setTimeout(resolve, 0));
+    handle.cancel();
+    await expect(handle.promise).rejects.toThrow('Download cancelled');
+    expect(files.has(partial)).toBe(false);
   });
 });
 

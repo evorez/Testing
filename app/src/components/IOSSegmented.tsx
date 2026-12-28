@@ -55,12 +55,17 @@ export function IOSSegmented<T extends string>({
   const progress = useRef(new Animated.Value(index)).current;
 
   useEffect(() => {
-    Animated.timing(progress, {
+    const animation = Animated.timing(progress, {
       toValue: index,
       duration: 240,
       easing: Easing.bezier(0.25, 0.1, 0.25, 1),
       useNativeDriver: true,
-    }).start();
+    });
+    animation.start();
+    return () => {
+      animation.stop();
+      progress.stopAnimation();
+    };
   }, [index, progress]);
 
   const segmentWidth = width > 0 ? width / options.length : 0;

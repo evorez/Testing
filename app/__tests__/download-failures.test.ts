@@ -331,6 +331,9 @@ describe('cancelling a download', () => {
     });
 
     const handle = downloadModel('owner/repo', 'model.gguf');
+    // Let the asynchronous directory checks reach the native start before
+    // cancelling, just as they do on a device.
+    await new Promise(resolve => setTimeout(resolve, 0));
     handle.cancel();
     reject?.(new Error('Download has been aborted'));
 
@@ -347,6 +350,9 @@ describe('cancelling a download', () => {
     });
 
     const handle = downloadModel('owner/repo', 'model.gguf');
+    // Let the asynchronous directory checks reach the native start before
+    // cancelling, just as they do on a device.
+    await new Promise(resolve => setTimeout(resolve, 0));
     handle.cancel();
     reject?.(new Error('Download has been aborted'));
 

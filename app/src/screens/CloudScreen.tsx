@@ -1,6 +1,7 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -11,8 +12,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme';
-import { LargeTitle, NavBar } from '../components/NavBar';
 import { ListRow, ListSection } from '../components/ListSection';
+import { AtomicHeader } from '../components/AtomicHeader';
+import { AtomicRow, AtomicSection } from '../components/AtomicUI';
 import { CLOUD_PROVIDERS, type CloudProvider } from '../llama/cloud/providers';
 import {
   listModels,
@@ -41,12 +43,6 @@ export function CloudScreen({
   const { cloudProviders, setCloudProvider } = useApp();
   const [openProvider, setOpenProvider] = useState<CloudProvider | null>(null);
 
-  const configured = useMemo(
-    () =>
-      Object.entries(cloudProviders).filter(([, v]) => v.apiKey?.trim()).length,
-    [cloudProviders],
-  );
-
   if (openProvider) {
     return (
       <ProviderDetail
@@ -63,81 +59,117 @@ export function CloudScreen({
     );
   }
 
+  const providerMarks: Record<string, string> = {
+    openai: 'OA',
+    anthropic: 'A',
+    xai: 'x',
+    mistral: 'M',
+    deepseek: 'D',
+    perplexity: 'P',
+    minimax: 'MM',
+    openrouter: 'OR',
+    freemodel: 'FM',
+    groq: 'G',
+    gemini: 'G',
+    huggingface: 'HF',
+    nvidia: 'N',
+    cloudflare: 'CF',
+    cerebras: 'C',
+  };
+
+  const providerOrder = [
+    'openai',
+    'anthropic',
+    'xai',
+    'mistral',
+    'deepseek',
+    'perplexity',
+    'minimax',
+    'openrouter',
+    'freemodel',
+    'groq',
+    'gemini',
+    'huggingface',
+    'nvidia',
+    'cloudflare',
+    'cerebras',
+  ];
+  const ordered = [...CLOUD_PROVIDERS].sort(
+    (a, b) =>
+      (providerOrder.indexOf(a.id) < 0 ? 999 : providerOrder.indexOf(a.id)) -
+      (providerOrder.indexOf(b.id) < 0 ? 999 : providerOrder.indexOf(b.id)),
+  );
+  const connected = ordered.filter(provider => {
+    const saved = cloudProviders[provider.id];
+    return provider.id !== 'custom' && !!saved?.apiKey?.trim();
+  });
+  const available = ordered.filter(provider => {
+    const saved = cloudProviders[provider.id];
+    return provider.id !== 'custom' && !saved?.apiKey?.trim();
+  });
+  const custom = CLOUD_PROVIDERS.find(provider => provider.id === 'custom')!;
+  const customSaved = !!cloudProviders.custom?.apiKey?.trim();
+
   return (
     <SafeAreaView
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
-      <NavBar
-        title="Cloud Models"
-        back={{ label: 'Settings', onPress: onBack }}
+      <AtomicHeader
+        title="API providers"
+        onBack={onBack}
+        backLabel="Back to Settings"
       />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <AtomicSection title="Connected providers">
+          {connected.length ? (
+            connected.map((provider, index) => {
+              const saved = cloudProviders[provider.id];
+              return (
+                <AtomicRow
+                  key={provider.id}
+                  title={provider.name}
+                  detail={saved.model ? 'Connected' : 'Needs attention'}
+                  iconLabel={providerMarks[provider.id]}
+                  onPress={() => setOpenProvider(provider)}
+                  last={index === connected.length - 1}
+                />
+              );
+            })
+          ) : (
+            <AtomicRow
+              title="No providers connected"
+              detail="Choose a provider below to add an API key."
+              last
+            />
+          )}
+        </AtomicSection>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <LargeTitle>Cloud Models</LargeTitle>
+        <AtomicSection title="Available providers">
+          {available.map((provider, index) => (
+            <AtomicRow
+              key={provider.id}
+              title={provider.name}
+              iconLabel={providerMarks[provider.id]}
+              onPress={() => setOpenProvider(provider)}
+              last={index === available.length - 1}
+            />
+          ))}
+        </AtomicSection>
 
-        <ListSection
-          header="Providers"
-          footer="Every one of these speaks the same OpenAI API, so a model from any of them works the same way in the chat. Your key is stored on this phone and is only ever sent to the provider it belongs to."
-        >
-          {CLOUD_PROVIDERS.map((provider, index) => {
-            const saved = cloudProviders[provider.id];
-            const hasKey = !!saved?.apiKey?.trim();
-            const last = index === CLOUD_PROVIDERS.length - 1;
-
-            return (
-              <ListRow
-                key={provider.id}
-                title={provider.name}
-                detail={
-                  hasKey
-                    ? saved.model
-                      ? `${saved.model}`
-                      : 'Key saved — pick a model'
-                    : provider.free
-                }
-                value={hasKey ? 'Set up' : undefined}
-                icon={provider.id === 'custom' ? 'sliders' : 'cloud'}
-                onPress={() => setOpenProvider(provider)}
-                last={last}
-              />
-            );
-          })}
-        </ListSection>
-
-        {configured > 0 ? (
-          <ListSection header="In use">
-            {Object.entries(cloudProviders)
-              .filter(([, v]) => v.apiKey?.trim())
-              .map(([id, v], index, list) => {
-                const provider =
-                  CLOUD_PROVIDERS.find(p => p.id === id) ?? CLOUD_PROVIDERS[0];
-                return (
-                  <ListRow
-                    key={id}
-                    title={v.model ?? provider.name}
-                    detail={`${provider.name} · ${v.model ? 'model set' : 'no model chosen'}`}
-                    value={v.baseUrl ? 'Custom URL' : undefined}
-                    onPress={() =>
-                      setOpenProvider(
-                        CLOUD_PROVIDERS.find(p => p.id === id) ?? provider,
-                      )
-                    }
-                    last={index === list.length - 1}
-                  />
-                );
-              })}
-          </ListSection>
-        ) : (
-          <ListSection header="Getting started">
-            <Text style={[styles.prose, { color: theme.inkSoft }]}>
-              Pick a provider above, paste in the key it gives you, and the
-              models it offers will show up in the model picker in the chat.
-              Nothing here costs money unless the provider says so, and every
-              one of these has a free tier that does not ask for a card.
-            </Text>
-          </ListSection>
-        )}
+        <AtomicSection>
+          <AtomicRow
+            title="Custom endpoint"
+            detail="Connect an OpenAI-compatible server."
+            value={customSaved ? 'Connected' : undefined}
+            icon="sliders"
+            onPress={() => setOpenProvider(custom)}
+            last
+          />
+        </AtomicSection>
       </ScrollView>
     </SafeAreaView>
   );
@@ -215,14 +247,27 @@ function ProviderDetail({
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
-      <NavBar
+      <AtomicHeader
         title={provider.name}
-        back={{ label: 'Cloud Models', onPress: onBack }}
-        trailing={{ icon: 'check', label: 'Save', onPress: save }}
+        onBack={onBack}
+        backLabel="Back to API providers"
       />
+      <View style={styles.detailSave}>
+        <Pressable
+          onPress={save}
+          accessibilityRole="button"
+          accessibilityLabel="Save provider"
+          style={styles.saveButton}
+        >
+          <Text style={[styles.saveText, { color: theme.ink }]}>Save</Text>
+        </Pressable>
+      </View>
 
-      <ScrollView contentContainerStyle={styles.content}>
-        <ListSection header="API key" footer={provider.free}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <ListSection header="API key" >
           <View style={styles.field}>
             <TextInput
               style={[
@@ -258,10 +303,7 @@ function ProviderDetail({
           ) : null}
         </ListSection>
 
-        <ListSection
-          header="Base URL"
-          footer="Change this if the provider asks for it, or if you are going through a proxy."
-        >
+        <ListSection header="Base URL">
           <View style={styles.field}>
             <TextInput
               style={[
@@ -309,10 +351,7 @@ function ProviderDetail({
         </ListSection>
 
         {models.length > 0 ? (
-          <ListSection
-            header="Models"
-            footer="Pick the model the chat should use. The free ones are marked."
-          >
+          <ListSection header="Models">
             {models.map((m, index) => {
               const active = (manualModel || model) === m.id;
               return (
@@ -346,10 +385,7 @@ function ProviderDetail({
           </ListSection>
         ) : null}
 
-        <ListSection
-          header="Model"
-          footer="If the provider did not list any models, type the exact id here."
-        >
+        <ListSection header="Model">
           <View style={styles.field}>
             <TextInput
               style={[
@@ -375,7 +411,6 @@ function ProviderDetail({
           <ListSection>
             <ListRow
               title="Remove this provider"
-              detail="Deletes the key from this phone"
               destructive
               onPress={() => {
                 onRemove();
@@ -391,7 +426,10 @@ function ProviderDetail({
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  content: { padding: spacing.lg, paddingBottom: spacing.xxxl },
+  content: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xxxl },
+  detailSave: { paddingHorizontal: spacing.lg, paddingBottom: spacing.sm, alignItems: 'flex-end' },
+  saveButton: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  saveText: { fontSize: 16, fontWeight: '600' },
   field: { padding: spacing.md },
   input: {
     borderWidth: StyleSheet.hairlineWidth,

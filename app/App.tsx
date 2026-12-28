@@ -3,68 +3,73 @@ import { StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store/AppContext';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
-import { TabBar } from './src/components/TabBar';
-import type { IconName } from './src/components/Icon';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { ModelsScreen } from './src/screens/ModelsScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { CloudScreen } from './src/screens/CloudScreen';
 
-type Tab = 'chat' | 'models' | 'settings';
-
-const TABS: Array<{
-  key: Tab;
-  label: string;
-  icon: IconName;
-  accessibility: string;
-}> = [
-  { key: 'chat', label: 'Chat', icon: 'chat', accessibility: 'Chat' },
-  {
-    key: 'models',
-    label: 'Models',
-    icon: 'layers',
-    accessibility: 'Models — yours, and everything on HuggingFace',
-  },
-  {
-    key: 'settings',
-    label: 'Settings',
-    icon: 'sliders',
-    accessibility: 'Settings',
-  },
-];
+type Screen = 'chat' | 'models' | 'settings';
+type SettingsFocus = 'persona' | 'agents' | undefined;
 
 function Shell() {
   const theme = useTheme();
-  const [tab, setTab] = useState<Tab>('chat');
-  // The cloud providers are pushed on top of the tabs, the way iOS
-  // pushes a detail screen — the tab bar is not there, because a pushed
-  // screen covers the whole thing.
+  const [screen, setScreen] = useState<Screen>('chat');
   const [cloudOpen, setCloudOpen] = useState(false);
+  const [settingsFocus, setSettingsFocus] = useState<SettingsFocus>();
+  const [settingsVisit, setSettingsVisit] = useState(0);
+  const [modelsMounted, setModelsMounted] = useState(false);
 
-  if (cloudOpen) {
-    return (
-      <View style={[styles.root, { backgroundColor: theme.canvas }]}>
-        <CloudScreen onBack={() => setCloudOpen(false)} />
-      </View>
-    );
-  }
+  const openSettings = (focus?: SettingsFocus) => {
+    setSettingsFocus(focus);
+    setSettingsVisit(value => value + 1);
+    setScreen('settings');
+  };
+  const openModels = () => {
+    // Once a download can be started here, keep this screen mounted while
+    // another screen is visible. Its native handles and queue subscriptions
+    // must survive navigation; hiding a view is not the same as unmounting.
+    setModelsMounted(true);
+    setScreen('models');
+  };
 
   return (
     <View style={[styles.root, { backgroundColor: theme.canvas }]}>
       <View style={styles.body}>
-        {tab === 'chat' ? (
-          <ChatScreen onOpenModels={() => setTab('models')} />
+        {screen === 'chat' ? (
+          <ChatScreen
+            onOpenModels={openModels}
+            onOpenSettings={openSettings}
+          />
         ) : null}
-        {tab === 'models' ? <ModelsScreen /> : null}
-        {tab === 'settings' ? (
+        {modelsMounted ? (
+          <View style={[styles.models, screen !== 'models' && styles.hidden]}>
+            <ModelsScreen
+              onBack={() => setScreen('chat')}
+              onOpenSettings={() => openSettings()}
+              onOpenCloud={() => setCloudOpen(true)}
+            />
+          </View>
+        ) : null}
+        {screen === 'settings' ? (
           <SettingsScreen
+            key={`${settingsVisit}-${settingsFocus ?? 'all'}`}
+            initialFocus={settingsFocus}
+            onBack={() => setScreen('chat')}
             onOpenCloud={() => setCloudOpen(true)}
-            onOpenModels={() => setTab('models')}
+            onOpenModels={openModels}
           />
         ) : null}
       </View>
-
-      <TabBar tabs={TABS} value={tab} onChange={key => setTab(key as Tab)} />
+      {cloudOpen ? (
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: theme.canvas },
+          ]}
+        >
+          <CloudScreen onBack={() => setCloudOpen(false)} />
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -95,4 +100,6 @@ export default function App() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   body: { flex: 1 },
+  models: { flex: 1 },
+  hidden: { display: 'none' },
 });

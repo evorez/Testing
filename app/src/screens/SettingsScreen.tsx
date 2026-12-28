@@ -1,23 +1,28 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   ScrollView,
+  Share,
+  Linking,
+  Alert,
   StyleSheet,
   Text,
   TextInput,
   View,
+  type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme';
 import type { MaterialPreference, ThemePreference } from '../store/settings';
-import { LargeTitle } from '../components/NavBar';
 import { ListRow, ListSection } from '../components/ListSection';
 import { IOSSegmented } from '../components/IOSSegmented';
 import { IOSSlider } from '../components/IOSSlider';
 import { IOSSwitch } from '../components/IOSSwitch';
 import { Icon, type IconName } from '../components/Icon';
+import { AtomicHeader } from '../components/AtomicHeader';
+import { AtomicRow, AtomicSection } from '../components/AtomicUI';
 import { PERF_PROFILES, applyProfile } from '../llama/perfProfiles';
 import { cancelBenchmark, runBenchmark } from '../llama/benchmark';
 import { CATALOG } from '../llama/catalog';
@@ -116,13 +121,44 @@ function SwitchRow({
 export function SettingsScreen({
   onOpenCloud,
   onOpenModels,
+  onBack,
+  initialFocus,
 }: {
   /** Opens the cloud model providers. */
   onOpenCloud?: () => void;
   /** Opens Model Hub (used by Model Doctor recovery actions). */
   onOpenModels?: () => void;
+  onBack?: () => void;
+  initialFocus?: 'persona' | 'agents';
 }) {
   const theme = useTheme();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const focusOffsets = useRef({ persona: 0, agents: 0 });
+  const sectionOffsets = useRef<Record<string, number>>({});
+  const focusScrolled = useRef(false);
+
+  const scrollToSection = useCallback((name: string) => {
+    const y = sectionOffsets.current[name];
+    if (y != null) scrollRef.current?.scrollTo({ y, animated: true });
+  }, []);
+
+  useEffect(() => {
+    focusScrolled.current = false;
+  }, [initialFocus]);
+
+  const scrollToInitialFocus = useCallback(() => {
+    if (!initialFocus || focusScrolled.current) return;
+    // onContentSizeChange can fire before the target section's onLayout.
+    // Wait for a real offset instead of scrolling to the top once and
+    // marking the navigation request as handled.
+    if (focusOffsets.current[initialFocus] <= 0) return;
+    focusScrolled.current = true;
+    scrollRef.current?.scrollTo({
+      y: focusOffsets.current[initialFocus],
+      animated: false,
+    });
+  }, [initialFocus]);
+
   const {
     settings,
     updateSettings,
@@ -470,19 +506,113 @@ export function SettingsScreen({
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
+      <AtomicHeader
+        title="Settings"
+        onBack={onBack}
+        layout="stacked"
+        backCircle
+      />
       <ScrollView
+        ref={scrollRef}
+        onContentSizeChange={scrollToInitialFocus}
         contentContainerStyle={styles.content}
-        // Android draws a solid grey scroll indicator on the edge of the
-        // screen. iOS's fades away after a moment and is barely there to
-        // begin with, so the app does not show one at all.
         showsVerticalScrollIndicator={false}
       >
-        <LargeTitle>Settings</LargeTitle>
+        <AtomicSection title="AI & Models">
+          <AtomicRow
+            title="Assistants"
+            icon="person"
+            onPress={() => scrollToSection('agents')}
+          />
+          <AtomicRow
+            title="Local models"
+            icon="cpu"
+            onPress={onOpenModels}
+          />
+          <AtomicRow
+            title="Cloud models"
+            icon="cloud"
+            value={providerCount ? String(providerCount) : undefined}
+            onPress={onOpenCloud}
+          />
+          <AtomicRow
+            title="Inference settings"
+            icon="sliders"
+            onPress={() => scrollToSection('generation')}
+            last
+          />
+        </AtomicSection>
 
-        <ListSection
-          header="Appearance"
-          footer="Dark is AMOLED: the canvas is true black, so the pixels that are off use no power."
+        <AtomicSection title="App">
+          <AtomicRow
+            title="Theme"
+            icon="sparkle"
+            value={settings.theme === 'system' ? 'System' : settings.theme === 'dark' ? 'Dark' : 'Light'}
+            onPress={() => scrollToSection('appearance')}
+          />
+          <AtomicRow
+            title="Notifications"
+            icon="bell"
+            onPress={() => Alert.alert('Notifications', 'Notification preferences are managed by your device.')}
+          />
+          <AtomicRow
+            title="Remote access"
+            icon="shield"
+            value={settings.allowNetworkTools ? 'On' : 'Off'}
+            onPress={() => updateSettings({ allowNetworkTools: !settings.allowNetworkTools })}
+            last
+          />
+        </AtomicSection>
+
+        <AtomicSection title="Support & Legal">
+          <AtomicRow
+            title="Support"
+            icon="mail"
+            external
+            onPress={() => Linking.openURL('https://github.com/evorez/Evorez-Ai')}
+          />
+          <AtomicRow
+            title="Terms"
+            icon="document"
+            external
+            onPress={() => Alert.alert('Terms', 'No legal terms document is bundled in this build.')}
+          />
+          <AtomicRow
+            title="Privacy"
+            icon="shield"
+            external
+            onPress={() => Alert.alert('Privacy', 'Model files and chats stay on this device unless you explicitly choose a cloud provider.')}
+            last
+          />
+        </AtomicSection>
+
+        <AtomicSection title="Community">
+          <AtomicRow
+            title="Share the app"
+            icon="share"
+            onPress={() => Share.share({ message: 'Atomic Chat' })}
+          />
+          <AtomicRow
+            title="Rate us"
+            icon="star"
+            external
+            onPress={() => Linking.openURL('https://github.com/evorez/Evorez-Ai')}
+          />
+          <AtomicRow
+            title="Follow Atomic Chat on X"
+            icon="x"
+            external
+            onPress={() => Linking.openURL('https://x.com/atomic_chat_hq')}
+            last
+          />
+        </AtomicSection>
+
+        <View
+          onLayout={event => {
+            sectionOffsets.current.appearance = event.nativeEvent.layout.y;
+          }}
         >
+        <ListSection header="Appearance">
           <IOSSegmented
             value={settings.theme}
             options={themes.map(t => ({
@@ -492,15 +622,10 @@ export function SettingsScreen({
             }))}
             onChange={key => updateSettings({ theme: key as ThemePreference })}
           />
-          <Text style={[styles.segmentCaption, { color: theme.inkFaint }]}>
-            {themes.find(o => o.key === settings.theme)?.hint}
-          </Text>
         </ListSection>
+        </View>
 
-        <ListSection
-          header="Material"
-          footer="Glass is the iOS 26 material: the bar, the sheets and the composer float translucently over the content, and the content itself stays solid so it stays readable."
-        >
+        <ListSection header="Material">
           <IOSSegmented
             value={settings.material}
             options={materials.map(m => ({
@@ -510,15 +635,9 @@ export function SettingsScreen({
             }))}
             onChange={key => updateSettings({ material: key as MaterialPreference })}
           />
-          <Text style={[styles.segmentCaption, { color: theme.inkFaint }]}>
-            {materials.find(o => o.key === settings.material)?.hint}
-          </Text>
         </ListSection>
 
-        <ListSection
-          header="Cloud models"
-          footer="Run a model on somebody else's server instead of this phone. Put in a provider's key and its models join the ones already on the device in the model picker."
-        >
+        <ListSection header="Cloud models">
           <ListRow
             title="Providers"
             detail={
@@ -562,10 +681,15 @@ export function SettingsScreen({
             step={1}
             format={v => (v <= 0 ? 'Off' : `$${v.toFixed(0)}/day`)}
             onChange={v => updateSettings({ dailyLimitUsd: Math.round(v) })}
-            hint="An estimate, not a bill: the app counts tokens roughly and uses prices only when a provider publishes them. Unpriced requests are counted, never costed at $0."
           />
         </ListSection>
 
+        <View
+          onLayout={event => {
+            focusOffsets.current.persona = event.nativeEvent.layout.y;
+            scrollToInitialFocus();
+          }}
+        >
         <ListSection header="Persona">
           <View style={styles.personaHead}>
             <View style={[styles.switchIcon, { backgroundColor: '#5E5CE6' }]}>
@@ -591,12 +715,14 @@ export function SettingsScreen({
             placeholderTextColor={theme.inkFaint}
             accessibilityLabel="System prompt"
           />
-          <Text style={[styles.hint, { color: theme.inkFaint }]}>
-            This is level-1 "editing" of the model — change its behaviour with no
-            training at all.
-          </Text>
         </ListSection>
+        </View>
 
+        <View
+          onLayout={event => {
+            sectionOffsets.current.generation = event.nativeEvent.layout.y;
+          }}
+        >
         <ListSection header="Generation">
           <IOSSlider
             label="Temperature"
@@ -606,7 +732,6 @@ export function SettingsScreen({
             step={0.05}
             format={v => v.toFixed(2)}
             onChange={v => updateSettings({ temperature: v })}
-            hint="Lower is steadier. Higher is more inventive, and more likely to wander off."
           />
           <IOSSlider
             label="Top-p"
@@ -616,7 +741,6 @@ export function SettingsScreen({
             step={0.05}
             format={v => v.toFixed(2)}
             onChange={v => updateSettings({ topP: v })}
-            hint="The pool of words the model may pick from, narrowed from the top."
           />
           <IOSSlider
             label="Max new tokens"
@@ -628,9 +752,9 @@ export function SettingsScreen({
             onChange={v =>
               updateSettings({ maxTokens: v, perfProfile: 'custom' })
             }
-            hint="How long an answer may get before it is cut off."
           />
         </ListSection>
+        </View>
 
         <ListSection header="Performance">
           <View style={styles.profileRow}>
@@ -697,12 +821,6 @@ export function SettingsScreen({
               </Text>
             </View>
           </View>
-          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
-            {settings.perfProfile === 'custom'
-              ? 'Your own mix of the sliders below.'
-              : PERF_PROFILES.find(p => p.id === settings.perfProfile)
-                  ?.blurb}
-          </Text>
           <IOSSlider
             label="Context size"
             value={settings.contextSize}
@@ -713,7 +831,6 @@ export function SettingsScreen({
             onChange={v =>
               updateSettings({ contextSize: v, perfProfile: 'custom' })
             }
-            hint="The KV cache grows linearly with this. Doubling it roughly doubles the memory the model needs — on a phone, keep it small."
           />
           <IOSSlider
             label="CPU threads"
@@ -725,7 +842,6 @@ export function SettingsScreen({
             onChange={v =>
               updateSettings({ threads: v, perfProfile: 'custom' })
             }
-            hint="Phones mix fast and slow cores. Start at 4 and compare with 2 or 6 — more threads than big cores is usually slower."
           />
           <IOSSlider
             label="GPU layers (iOS only)"
@@ -735,7 +851,6 @@ export function SettingsScreen({
             step={1}
             format={v => (v === 99 ? 'All' : String(v))}
             onChange={v => updateSettings({ gpuLayers: v })}
-            hint="Android GPU backends are device-specific and crash with flash attention, so Evorez Ai keeps Android on CPU. On iOS, 99 offloads everything to Metal."
           />
           <ListRow
             title="Batch size"
@@ -761,13 +876,6 @@ export function SettingsScreen({
         </ListSection>
 
         <ListSection header="Benchmark">
-          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
-            {selectedModel?.cloud
-              ? 'Benchmarks run on this phone only — cloud models are never benchmarked, so no credits are spent measuring.'
-              : benchReady
-                ? `Measures ${selectedModel?.name ?? 'the loaded model'} with short fixed runs. Numbers usually drop as the phone warms up.`
-                : 'Load a local model first. Benchmarks never run on their own — only from this button.'}
-          </Text>
           <View style={styles.profileRow}>
             {([1, 3, 5] as const).map(n => {
               const selected = benchRuns === n;
@@ -843,12 +951,6 @@ export function SettingsScreen({
               </Pressable>
             )}
           </View>
-          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
-            Benchmarks heat the phone and drain the battery — keep it
-            plugged in. Thermal state and battery level are not
-            measurable in this build and are shown as unknown, never
-            guessed.
-          </Text>
           {benchBusy && benchProgress ? (
             <Text style={[styles.profileBlurb, { color: theme.inkSoft }]}>
               Running… {benchProgress.done} of {benchProgress.total} runs
@@ -888,11 +990,6 @@ export function SettingsScreen({
         </ListSection>
 
         <ListSection header="Model Doctor">
-          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
-            Checks the model files on this device — present, right size,
-            checksum on record, memory fit — and offers a fix for each
-            problem. Runs only when asked.
-          </Text>
           <View style={styles.profileRow}>
             <Pressable
               onPress={() => void runDoctor()}
@@ -995,14 +1092,6 @@ export function SettingsScreen({
               );
             })}
           </View>
-          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
-            {
-              CHAT_MODES.find(m => m.mode === resolveMode(settings))
-                ?.blurb
-            }{' '}
-            Modes apply to on-device models; cloud models chat without
-            tools.
-          </Text>
           <SwitchRow
             title="Allow network tools"
             detail="Off by default. When on, the model may request web pages. Your prompts still never leave the device otherwise"
@@ -1022,12 +1111,14 @@ export function SettingsScreen({
           />
         </ListSection>
 
+        <View
+          onLayout={event => {
+            focusOffsets.current.agents = event.nativeEvent.layout.y;
+            sectionOffsets.current.agents = event.nativeEvent.layout.y;
+            scrollToInitialFocus();
+          }}
+        >
         <ListSection header="Agents">
-          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
-            An agent adds its persona and instructions to every chat
-            (and its temperature, when set). Built-ins can be edited
-            and duplicated; only your own copies can be deleted.
-          </Text>
           <ListRow
             title="No agent"
             detail="Plain chat with your system prompt and settings."
@@ -1234,15 +1325,9 @@ export function SettingsScreen({
             );
           })}
         </ListSection>
+        </View>
 
         <ListSection header="Voice">
-          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
-            Dictation uses this device’s speech recogniser — on
-            some phones it may use the network; Evorez Ai cannot
-            promise otherwise. The microphone only ever starts from
-            the mic button, and transcripts land in your draft for
-            review, never sent automatically.
-          </Text>
           <View style={styles.profileRow}>
             {(
               [
@@ -1289,7 +1374,6 @@ export function SettingsScreen({
             step={0.1}
             format={v => `${v.toFixed(1)}×`}
             onChange={v => updateSettings({ ttsRate: v })}
-            hint="How fast read-aloud speaks. Per-answer, from the message actions."
           />
           {voiceList == null ? (
             <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
@@ -1347,12 +1431,6 @@ export function SettingsScreen({
         </ListSection>
 
         <ListSection header="Knowledge">
-          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
-            Text documents you add stay on this phone. When one is
-            active, keyword-matched passages join your questions
-            (keyword search in this build — no embeddings). PDF/Word
-            files are refused with the reason, never half-read.
-          </Text>
           <View style={styles.profileRow}>
             <Pressable
               onPress={() => void addDocumentFromPicker()}
@@ -1697,11 +1775,6 @@ export function SettingsScreen({
         </ListSection>
 
         <ListSection header="Context">
-          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
-            Character estimates for the active chat (about 4
-            characters ≈ 1 token). Document passages and quotes
-            add to this per message.
-          </Text>
           {contextMeter.segments.map((seg, i) => (
             <ListRow
               key={seg.label}
@@ -1743,10 +1816,7 @@ export function SettingsScreen({
           />
         </ListSection>
 
-        <ListSection
-          header="About"
-          footer="Evorez Ai runs every token on this device via llama.cpp (llama.rn). No account, no API key, no usage meter. Models are downloaded from HuggingFace under their own licences — check them before you redistribute anything. A model from a provider is the one exception, and only when you pick one."
-        >
+        <ListSection header="About">
           <ListRow title="Version" value="0.5.0" last />
         </ListSection>
       </ScrollView>
@@ -1772,13 +1842,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.md - 1,
   },
   segmentText: { fontSize: 13 },
-  segmentCaption: {
-    fontSize: 12,
-    lineHeight: 16,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-  },
-
   textarea: {
     borderWidth: StyleSheet.hairlineWidth,
     borderTopWidth: 0,

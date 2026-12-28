@@ -38,14 +38,12 @@ describe('the provider list', () => {
     expect(freemodel?.keyHint).toContain('fm_');
   });
 
-  it('only lists providers whose free tier does not need a card', () => {
-    // Cerebras wants a payment method, so it is marked as such rather
-    // than being dressed up as free.
-    const cerebras = providerById('cerebras');
-    expect(cerebras?.noCard).toBe(false);
+  it('labels paid providers instead of presenting them as free', () => {
+    const paid = ['cerebras', 'openai', 'anthropic', 'xai', 'mistral', 'deepseek', 'perplexity', 'minimax'];
+    for (const id of paid) expect(providerById(id)?.noCard).toBe(false);
 
     for (const provider of CLOUD_PROVIDERS) {
-      if (provider.id === 'cerebras') continue;
+      if (paid.includes(provider.id)) continue;
       expect(provider.noCard).toBe(true);
     }
   });

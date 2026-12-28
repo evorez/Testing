@@ -27,6 +27,7 @@ import {
   freeDiskBytes,
   importModelFile,
   deleteLocalModel,
+  deletePartialModel,
   isImportedModel,
   modelLocalPath,
   modelsDiskUsage,
@@ -36,6 +37,7 @@ import {
 import { fitRating } from '../llama/fit';
 import {
   loadQueue,
+  queueKeyFor,
   recordFromModel,
   saveQueue,
   type QueueRecord,
@@ -52,9 +54,13 @@ import {
   useCloudCatalogs,
 } from '../llama/cloud/catalog';
 import { Icon } from '../components/Icon';
+import { BrandMark } from '../components/BrandMark';
+import { AtomicBadge, atomicColors } from '../components/AtomicUI';
 import { SortChips } from '../components/SortChips';
-import { LargeTitle } from '../components/NavBar';
+import { AtomicHeader } from '../components/AtomicHeader';
 import { ListRow, ListSection } from '../components/ListSection';
+import { IOSSlider } from '../components/IOSSlider';
+import { IOSSegmented } from '../components/IOSSegmented';
 import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
@@ -80,8 +86,21 @@ import type { ModelEntry } from '../types';
  * Every card can be downloaded and then loaded without leaving the
  * screen.
  */
-export function ModelsScreen() {
+function downloadKeyFor(model: Pick<ModelEntry, 'repo' | 'file'>): string {
+  return queueKeyFor(model.repo, model.file);
+}
+
+export function ModelsScreen({
+  onBack,
+  onOpenSettings,
+  onOpenCloud,
+}: {
+  onBack?: () => void;
+  onOpenSettings?: () => void;
+  onOpenCloud?: () => void;
+}) {
   const theme = useTheme();
+  const colors = atomicColors(theme);
   const {
     device,
     selectedModel,
@@ -113,9 +132,13 @@ export function ModelsScreen() {
   const [sizes, setSizes] = useState<Record<string, number>>({});
   const [downloaded, setDownloaded] = useState<Record<string, boolean>>({});
   const [progress, setProgress] = useState<Record<string, DownloadProgress>>({});
+  const [paused, setPaused] = useState<Record<string, boolean>>({});
   const [diskUsage, setDiskUsage] = useState(0);
   const [freeSpace, setFreeSpace] = useState<number | undefined>();
   const [showUncensored, setShowUncensored] = useState(true);
+  const [modelsTab, setModelsTab] = useState<'catalog' | 'installed' | 'remote'>(
+    'catalog',
+  );
   const [sort, setSort] = useState<ModelSort>('likes');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -127,26 +150,45 @@ export function ModelsScreen() {
 
   /** The running download for each model, so it can be cancelled. */
   const handles = useRef<Record<string, DownloadHandle | undefined>>({});
-  /** Models the user stopped, so the message says so. */
-  const cancelled = useRef<Set<string>>(new Set());
+  /** Paused handles stay alive so Resume continues the same native job. */
+  const pausedRef = useRef<Set<string>>(new Set());
+  /** Ignore late native events after Cancel or Delete. */
+  const cancelledRef = useRef<Set<string>>(new Set());
+  /** Deleted models must not reappear as cancelled queue rows. */
+  const removedRef = useRef<Set<string>>(new Set());
 
   // Persistent download records (V2 section 07): restored on open,
   // with anything cut off mid-download shown as interrupted.
   const [queue, setQueue] = useState<QueueRecord[]>([]);
   const queueRef = useRef<QueueRecord[]>([]);
+  const queueLoadedRef = useRef(false);
+  const dismissedKeysRef = useRef<Set<string>>(new Set());
   const applyRecord = useCallback((record: QueueRecord) => {
+    if (record.state === 'done') dismissedKeysRef.current.add(record.key);
+    else dismissedKeysRef.current.delete(record.key);
     queueRef.current = record.state === 'done'
       ? queueRef.current.filter(r => r.key !== record.key)
       : [record, ...queueRef.current.filter(r => r.key !== record.key)];
     setQueue(queueRef.current);
-    void saveQueue(queueRef.current);
+    if (queueLoadedRef.current) void saveQueue(queueRef.current);
   }, []);
   useEffect(() => {
     let alive = true;
     loadQueue().then(records => {
       if (!alive) return;
-      queueRef.current = records;
-      setQueue(records);
+      // A download or dismissal can happen while storage is loading. Keep
+      // that newer action instead of replacing it with the older snapshot.
+      const current = queueRef.current;
+      const currentKeys = new Set(current.map(record => record.key));
+      const recovered = records.filter(
+        record =>
+          !currentKeys.has(record.key) &&
+          !dismissedKeysRef.current.has(record.key),
+      );
+      queueRef.current = [...current, ...recovered];
+      queueLoadedRef.current = true;
+      setQueue(queueRef.current);
+      void saveQueue(queueRef.current);
     });
     return () => {
       alive = false;
@@ -154,12 +196,33 @@ export function ModelsScreen() {
   }, []);
   const dismissRecord = useCallback(
     (key: string) => {
+      dismissedKeysRef.current.add(key);
       queueRef.current = queueRef.current.filter(r => r.key !== key);
       setQueue(queueRef.current);
-      void saveQueue(queueRef.current);
+      if (queueLoadedRef.current) void saveQueue(queueRef.current);
     },
     [],
   );
+  const makeQueueRecord = useCallback(
+    (
+      model: ModelEntry,
+      state: QueueRecord['state'],
+      received?: number,
+      total?: number,
+    ): QueueRecord => {
+      const key = queueKeyFor(model.repo, model.file);
+      const existing = queueRef.current.find(record => record.key === key);
+      const base = recordFromModel(model, state);
+      return {
+        ...base,
+        received: received ?? existing?.received ?? 0,
+        total: total ?? existing?.total ?? base.total,
+        updatedAt: Date.now(),
+      };
+    },
+    [],
+  );
+
   /** Bumped on every sync so a stale one cannot overwrite a newer one. */
   const syncToken = useRef(0);
   /** Whether the screen is still mounted, so no state is set after it goes. */
@@ -171,6 +234,15 @@ export function ModelsScreen() {
       alive.current = false;
     };
   }, []);
+
+  // Changing the slider is not just a persisted preference: apply it to
+  // every native job that is still alive, including a paused job.
+  useEffect(() => {
+    const limit = settings.downloadSpeedLimitBps;
+    Object.values(handles.current).forEach(handle => {
+      handle?.setMaxBytesPerSecond?.(limit);
+    });
+  }, [settings.downloadSpeedLimitBps]);
 
   const refreshLocal = useCallback(async () => {
     const next: Record<string, boolean> = {};
@@ -369,6 +441,26 @@ export function ModelsScreen() {
 
   const handleDownload = useCallback(
     async (model: ModelEntry) => {
+      const key = downloadKeyFor(model);
+      const runningHandle = handles.current[key];
+      if (
+        runningHandle &&
+        pausedRef.current.has(key) &&
+        !cancelledRef.current.has(key) &&
+        !removedRef.current.has(key)
+      ) {
+        // Wait for the native begin event before marking the queue active.
+        // That event is the acknowledgement that Resume really happened.
+        runningHandle.resume();
+        return;
+      }
+      // Only a genuinely new attempt clears cancellation/delete guards.
+      // Clearing them while an old handle is still alive would let its late
+      // events update a cancelled or deleted model.
+      cancelledRef.current.delete(key);
+      removedRef.current.delete(key);
+      pausedRef.current.delete(key);
+      setPaused(prev => ({ ...prev, [key]: false }));
       // An imported model has no repo to fetch: the file is already on
       // this device. Offering to download it would ask the Hub for a repo
       // called "local/…", which does not exist.
@@ -400,13 +492,7 @@ export function ModelsScreen() {
         return;
       }
 
-      // A second download for the same model would write to the same
-      // staging file: the two would overwrite each other and whichever
-      // finished first would move a half-written file into place. The
-      // card only shows the spinner once a progress event arrives, so
-      // without this the button stayed tappable for the whole of a fast
-      // failure and a second tap landed on top of the first.
-      if (handles.current[model.id]) {
+      if (runningHandle) {
         Alert.alert(
           'Already downloading',
           `"${model.name}" is already downloading. Wait for it to finish, ` +
@@ -415,32 +501,75 @@ export function ModelsScreen() {
         return;
       }
 
-      let lastReceived = 0;
+      const existing = queueRef.current.find(record => record.key === key);
+      let lastReceived = existing?.received ?? 0;
+      let lastTotal = size ?? existing?.total ?? 0;
+      let ownHandle: DownloadHandle | undefined;
+      const clearOwnHandle = () => {
+        if (ownHandle && handles.current[key] === ownHandle) {
+          handles.current[key] = undefined;
+        }
+      };
+      const throwIfCancelled = () => {
+        if (cancelledRef.current.has(key) || removedRef.current.has(key)) {
+          throw new Error('Download cancelled');
+        }
+      };
+
       try {
-        // Mark the model as downloading straight away. Waiting for the
-        // first progress event left the card looking idle — and
-        // tappable — while the download was already running.
         setProgress(prev => ({
           ...prev,
-          [model.id]: { received: 0, total: 0, fraction: 0, speed: 0 },
+          [key]: {
+            received: lastReceived,
+            total: lastTotal,
+            fraction: lastTotal > 0 ? lastReceived / lastTotal : 0,
+            speed: 0,
+          },
         }));
-        applyRecord(recordFromModel(model, 'active'));
+        applyRecord(makeQueueRecord(model, 'active', lastReceived, lastTotal));
 
         const handle = downloadModel(
           model.repo,
           model.file,
           p => {
+            if (cancelledRef.current.has(key) || removedRef.current.has(key)) return;
             lastReceived = p.received;
-            setProgress(prev => ({ ...prev, [model.id]: p }));
+            lastTotal = p.total || lastTotal;
+            setProgress(prev => ({ ...prev, [key]: p }));
           },
           {
             expectedSha256: model.sha256,
             expectedSizeBytes: size,
+            maxBytesPerSecond: settings.downloadSpeedLimitBps,
+            onState: state => {
+              if (cancelledRef.current.has(key) || removedRef.current.has(key)) return;
+              const isPaused = state === 'paused';
+              if (isPaused) pausedRef.current.add(key);
+              else pausedRef.current.delete(key);
+              setPaused(prev => ({ ...prev, [key]: isPaused }));
+              if (isPaused) {
+                setProgress(prev =>
+                  prev[key]
+                    ? { ...prev, [key]: { ...prev[key], speed: 0 } }
+                    : prev,
+                );
+              }
+              applyRecord(
+                makeQueueRecord(
+                  model,
+                  isPaused ? 'paused' : 'active',
+                  lastReceived,
+                  lastTotal,
+                ),
+              );
+            },
           },
         );
-        handles.current[model.id] = handle;
+        ownHandle = handle;
+        handles.current[key] = handle;
         const savedTo = await handle.promise;
-        handles.current[model.id] = undefined;
+        clearOwnHandle();
+        throwIfCancelled();
 
         // Look at what actually arrived. A repository can ship a LoRA
         // adapter under a name that looks like a model, and an adapter
@@ -448,13 +577,9 @@ export function ModelsScreen() {
         // Load button that can only fail.
         let kind = model.kind;
         const meta = await readGgufMetadata(savedTo);
-        if (meta) {
-          kind = meta.isAdapter ? 'adapter' : 'model';
-        }
+        throwIfCancelled();
+        if (meta) kind = meta.isAdapter ? 'adapter' : 'model';
 
-        // A model fetched from the Hub is remembered, so the model picker
-        // in the chat can offer it on the next launch. The curated builds
-        // are already in the app, so they are not registered twice.
         const curated = CATALOG.some(m => m.repo === model.repo);
         if (!curated) {
           await registerCustomModel({
@@ -468,61 +593,80 @@ export function ModelsScreen() {
                 : model.notes,
           });
         }
+        throwIfCancelled();
         setDownloaded(prev => ({ ...prev, [model.id]: true }));
         applyRecord({
           ...recordFromModel(model, 'done'),
           received: lastReceived,
         });
 
-        // Vision models ship a second file — the mmproj projector
-        // that maps images into the model. Fetch it alongside so
-        // the pair is complete on disk. Honestly: this build does
-        // not load the projector into a chat session yet (036.7),
-        // so the file changes nothing today except being ready —
-        // and the chat refuses image sends to local models with
-        // that reason rather than pretending.
+        // Vision models ship a second file. It is downloaded with the same
+        // speed setting and remains cancellable through the same handle.
         if (model.vision && model.companionFile) {
           try {
             const companion = downloadModel(
               model.repo,
               model.companionFile,
-              p => setProgress(prev => ({ ...prev, [model.id]: p })),
+              p => {
+                if (cancelledRef.current.has(key) || removedRef.current.has(key)) return;
+                setProgress(prev => ({ ...prev, [key]: p }));
+              },
+              { maxBytesPerSecond: settings.downloadSpeedLimitBps },
             );
-            handles.current[model.id] = companion;
+            ownHandle = companion;
+            handles.current[key] = companion;
             await companion.promise;
-            handles.current[model.id] = undefined;
+            clearOwnHandle();
+            throwIfCancelled();
           } catch {
-            // The model itself downloaded fine; a missing projector
-            // only affects on-device vision, not wired yet.
+            clearOwnHandle();
+            if (cancelledRef.current.has(key) || removedRef.current.has(key)) {
+              throw new Error('Download cancelled');
+            }
+            // The model itself is usable; a missing projector does not
+            // invalidate the completed primary download.
           }
         }
 
+        throwIfCancelled();
         await selectModel(model);
         await ensureModelLoaded(model);
       } catch (err) {
-        handles.current[model.id] = undefined;
-        cancelled.current.delete(model.id);
+        // If a newer run already replaced this handle, its result is stale.
+        if (ownHandle && handles.current[key] && handles.current[key] !== ownHandle) {
+          return;
+        }
+        clearOwnHandle();
+        pausedRef.current.delete(key);
+        setPaused(prev => ({ ...prev, [key]: false }));
         const message = (err as Error).message;
-        applyRecord({
-          ...recordFromModel(
-            model,
-            message === 'Download cancelled' ? 'cancelled' : 'failed',
-          ),
-          received: lastReceived ?? 0,
-          error: message,
-        });
-        Alert.alert(
-          message === 'Download cancelled' ? 'Download cancelled' : 'Download failed',
-          message === 'Download cancelled'
-            ? 'The download was stopped. Nothing was saved.'
-            : message,
-        );
+        if (!removedRef.current.has(key)) {
+          applyRecord({
+            ...makeQueueRecord(
+              model,
+              message === 'Download cancelled' ? 'cancelled' : 'failed',
+              lastReceived,
+              lastTotal,
+            ),
+            error: message,
+          });
+          Alert.alert(
+            message === 'Download cancelled' ? 'Download cancelled' : 'Download failed',
+            message === 'Download cancelled'
+              ? 'The download was stopped. Nothing was saved.'
+              : message,
+          );
+        }
       } finally {
-        setProgress(prev => {
-          const next = { ...prev };
-          delete next[model.id];
-          return next;
-        });
+        if (!ownHandle || !handles.current[key] || handles.current[key] === ownHandle) {
+          pausedRef.current.delete(key);
+          setPaused(prev => ({ ...prev, [key]: false }));
+          setProgress(prev => {
+            const next = { ...prev };
+            delete next[key];
+            return next;
+          });
+        }
         await refreshLocal();
       }
     },
@@ -533,10 +677,11 @@ export function ModelsScreen() {
       ensureModelLoaded,
       registerCustomModel,
       applyRecord,
+      makeQueueRecord,
+      settings.downloadSpeedLimitBps,
     ],
   );
 
-  /** Stop a download that is already running. */
   /** Rebuild a minimal entry from a queue record, for retry/cancel. */
   const queueEntry = useCallback(
     (r: QueueRecord): ModelEntry => ({
@@ -550,9 +695,55 @@ export function ModelsScreen() {
     [],
   );
 
-  const cancelDownload = useCallback((model: ModelEntry) => {
-    cancelled.current.add(model.id);
-    handles.current[model.id]?.cancel();
+  const cancelDownload = useCallback(
+    (model: ModelEntry) => {
+      const key = downloadKeyFor(model);
+      cancelledRef.current.add(key);
+      pausedRef.current.delete(key);
+      setPaused(prev => ({ ...prev, [key]: false }));
+      const handle = handles.current[key];
+      try {
+        if (handle) {
+          // The native cancelled event settles the promise and writes the
+          // cancelled queue record. Do not claim success before that event.
+          handle.cancel();
+          return;
+        }
+
+        // After a process restart there is no JS handle. Cancel is still a
+        // real action: discard only resume data, never a finished model.
+        void deletePartialModel(model.repo, model.file)
+          .then(() => {
+            if (!cancelledRef.current.has(key)) return;
+            const record = queueRef.current.find(item => item.key === key);
+            applyRecord({
+              ...makeQueueRecord(
+                model,
+                'cancelled',
+                record?.received,
+                record?.total,
+              ),
+              error: undefined,
+            });
+          })
+          .catch(err => {
+            Alert.alert('Cancel failed', (err as Error).message);
+          });
+      } catch (err) {
+        Alert.alert('Cancel failed', (err as Error).message);
+      }
+    },
+    [applyRecord, makeQueueRecord],
+  );
+
+  const pauseDownload = useCallback((model: ModelEntry) => {
+    try {
+      const handle = handles.current[downloadKeyFor(model)];
+      if (!handle) throw new Error('This download is not running.');
+      handle.pause();
+    } catch (err) {
+      Alert.alert('Pause unavailable', (err as Error).message);
+    }
   }, []);
 
   /** Load a model that is already on the device. */
@@ -664,6 +855,7 @@ export function ModelsScreen() {
 
   const handleDelete = useCallback(
     (model: ModelEntry) => {
+      const key = downloadKeyFor(model);
       Alert.alert(
         'Delete model?',
         `${model.name} will be removed from this device. You can download it again.`,
@@ -673,17 +865,29 @@ export function ModelsScreen() {
             text: 'Delete',
             style: 'destructive',
             onPress: async () => {
-              // An imported model lives under its own name, not under the
-              // repo-and-file name a downloaded one gets.
-              await deleteLocalModel(model);
-              await removeCustomModel(model.id);
-              await refreshLocal();
+              removedRef.current.add(key);
+              cancelledRef.current.add(key);
+              try {
+                const handle = handles.current[key];
+                if (handle) handle.cancel();
+                pausedRef.current.delete(key);
+                setPaused(prev => ({ ...prev, [key]: false }));
+                dismissRecord(key);
+                // An imported model lives under its own name, not under the
+                // repo-and-file name a downloaded one gets.
+                await deleteLocalModel(model);
+                await removeCustomModel(model.id);
+                await refreshLocal();
+              } catch (err) {
+                removedRef.current.delete(key);
+                Alert.alert('Delete failed', (err as Error).message);
+              }
             },
           },
         ],
       );
     },
-    [removeCustomModel, refreshLocal],
+    [removeCustomModel, refreshLocal, dismissRecord],
   );
 
   const uncensoredCount = catalogue.filter(m => m.uncensored).length;
@@ -693,58 +897,37 @@ export function ModelsScreen() {
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
+      <AtomicHeader
+        title="Models"
+        onBack={onBack}
+        backLabel="Back to Chat"
+        onAdd={handleImport}
+        addLabel="Import a .gguf"
+      />
+      <IOSSegmented
+        value={modelsTab}
+        options={[
+          { key: 'catalog', label: 'Catalog' },
+          { key: 'installed', label: 'Installed' },
+          { key: 'remote', label: 'Remote' },
+        ]}
+        onChange={setModelsTab}
+      />
+
       <ScrollView
+        style={styles.safe}
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
-        // Android draws a solid grey scroll indicator on the edge of the
-        // screen. iOS's fades away after a moment and is barely there to
-        // begin with, so the app does not show one at all.
         showsVerticalScrollIndicator={false}
       >
-        <LargeTitle>Models</LargeTitle>
-
-        {/*
-          The sync row. It says what the list is and what it is doing, so
-          the list is never a mystery: "synced, 24 models" or "offline".
-        */}
-        <View style={styles.syncRow}>
-          <View style={styles.syncTextWrap}>
-            <Text style={[styles.syncTitle, { color: theme.ink }, typography.body]}>
-              {syncing
-                ? 'Syncing with HuggingFace…'
-                : syncError
-                  ? 'Could not sync with HuggingFace'
-                  : `Synced with HuggingFace · ${catalogue.length} models`}
-            </Text>
-            <Text style={[styles.syncSub, { color: theme.inkFaint }, typography.caption1]}>
-              {syncError
-                ? syncError
-                : 'The most-liked builds on the Hub, already downloaded or one tap away.'}
-            </Text>
-          </View>
-          <Pressable
-            onPress={sync}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel="Sync models with HuggingFace"
-            style={[styles.refreshButton, { borderColor: theme.border }]}
-          >
-            {syncing ? (
-              <ActivityIndicator size="small" color={theme.inkSoft} />
-            ) : (
-              <Icon name="refresh" size={16} color={theme.inkSoft} />
-            )}
-          </Pressable>
-        </View>
-
-        <View style={[styles.searchField, { backgroundColor: theme.surfaceSunken }]}>
-          <Icon name="search" size={17} color={theme.inkFaint} />
+        <View style={[styles.searchField, { backgroundColor: colors.field }]}>
+          <Icon name="search" size={21} color={colors.tertiary} />
           <TextInput
             style={[styles.searchInput, { color: theme.ink }, typography.body]}
             value={query}
             onChangeText={setQuery}
-            placeholder="Filter models…"
-            placeholderTextColor={theme.inkFaint}
+            placeholder="Model, format or quant"
+            placeholderTextColor={colors.tertiary}
             autoCapitalize="none"
             autoCorrect={false}
             returnKeyType="search"
@@ -757,15 +940,33 @@ export function ModelsScreen() {
               accessibilityRole="button"
               accessibilityLabel="Clear filter"
             >
-              <Icon name="close" size={15} color={theme.inkFaint} />
+              <Icon name="close" size={17} color={colors.tertiary} />
             </Pressable>
           ) : null}
         </View>
 
-        <View style={styles.sortWrap}>
-          <SortChips value={sort} onChange={setSort} />
-        </View>
+        {modelsTab === 'installed' ? (
+          <ListSection header="Settings">
+            <ListRow
+              title="Settings"
+              detail="Advanced model and download settings"
+              icon="sliders"
+              onPress={onOpenSettings}
+            />
+            {onOpenCloud ? (
+              <ListRow
+                title="API providers"
+                detail="Connect a cloud inference provider"
+                icon="cloud"
+                onPress={onOpenCloud}
+                last
+              />
+            ) : null}
+          </ListSection>
+        ) : null}
 
+        {modelsTab === 'installed' ? (
+          <>
         <ListSection header="Device">
           <ListRow
             title="Memory"
@@ -790,6 +991,24 @@ export function ModelsScreen() {
           />
         </ListSection>
 
+        <ListSection header="Download speed">
+          <IOSSlider
+            label="Maximum download speed"
+            value={settings.downloadSpeedLimitBps}
+            min={0}
+            max={100 * 1024 * 1024}
+            step={1024 * 1024}
+            format={value =>
+              value === 0
+                ? 'Unlimited'
+                : `${Math.round(value / (1024 * 1024))} MB/s`
+            }
+            onChange={value =>
+              updateSettings({ downloadSpeedLimitBps: Math.round(value) })
+            }
+          />
+        </ListSection>
+
         <ListSection>
           <ListRow
             title="Import a .gguf"
@@ -806,7 +1025,52 @@ export function ModelsScreen() {
             last
           />
         </ListSection>
+          </>
+        ) : null}
 
+        {modelsTab === 'catalog' ? (
+        <View style={styles.popularSection}>
+          <Text style={[styles.popularTitle, { color: colors.secondary }]}>
+            Popular Models
+          </Text>
+          {sorted.length ? (
+            sorted.map(model => (
+              <ModelCard
+                key={model.id}
+                favorite={favoriteIds.includes(model.id)}
+                onToggleFavorite={() => toggleFavorite(model.id)}
+                model={model}
+                theme={theme}
+                sizeBytes={model.sizeBytes}
+                usableRamBytes={
+                  device ? device.usableRamMb * 1024 * 1024 : undefined
+                }
+                downloaded={!!downloaded[model.id]}
+                progress={progress[downloadKeyFor(model)]}
+                paused={!!paused[downloadKeyFor(model)]}
+                active={selectedModel?.id === model.id && selectedModelReady}
+                onLoad={() => handleLoad(model)}
+                onDownload={() => handleDownload(model)}
+                onCancel={() => cancelDownload(model)}
+                onPause={() => pauseDownload(model)}
+                onDelete={downloaded[model.id] ? () => handleDelete(model) : undefined}
+              />
+            ))
+          ) : (
+            <Text style={[styles.empty, { color: theme.inkFaint }]}>
+              {query
+                ? `No models matched “${query}”.`
+                : syncing
+                  ? 'Syncing with HuggingFace…'
+                  : 'Nothing to show yet. Pull to sync, or check your connection.'}
+            </Text>
+          )}
+        </View>
+
+        ) : null}
+
+        {modelsTab !== 'remote' ? (
+          <>
         {favorites.length ? (
           <ListSection header="Favorites">
             {favorites.map(model => (
@@ -819,16 +1083,21 @@ export function ModelsScreen() {
                   device ? device.usableRamMb * 1024 * 1024 : undefined
                 }
                 downloaded={!!downloaded[model.id]}
-                progress={progress[model.id]}
+                progress={progress[downloadKeyFor(model)]}
+                paused={!!paused[downloadKeyFor(model)]}
                 active={selectedModel?.id === model.id && selectedModelReady}
                 favorite
                 onToggleFavorite={() => toggleFavorite(model.id)}
                 onLoad={() => handleLoad(model)}
                 onDownload={() => handleDownload(model)}
                 onCancel={() => cancelDownload(model)}
+                onPause={() => pauseDownload(model)}
+                onDelete={downloaded[model.id] ? () => handleDelete(model) : undefined}
               />
             ))}
           </ListSection>
+        ) : null}
+          </>
         ) : null}
 
         {queue.length ? (
@@ -837,7 +1106,9 @@ export function ModelsScreen() {
               const label =
                 record.state === 'active'
                   ? 'Downloading…'
-                  : record.state === 'interrupted'
+                  : record.state === 'paused'
+                    ? 'Paused'
+                    : record.state === 'interrupted'
                     ? 'Interrupted — the app closed before it finished'
                     : record.state === 'failed'
                       ? 'Failed'
@@ -862,17 +1133,33 @@ export function ModelsScreen() {
                         : label}
                     </Text>
                   </View>
-                  {record.state === 'active' ? (
-                    <Pressable
-                      onPress={() => cancelDownload(queueEntry(record))}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Cancel download of ${record.model.name}`}
-                      style={[styles.queueButton, { borderColor: theme.border }]}
-                    >
-                      <Text style={[styles.queueButtonText, { color: theme.inkSoft }]}>
-                        Stop
-                      </Text>
-                    </Pressable>
+                  {record.state === 'active' || record.state === 'paused' ? (
+                    <>
+                      <Pressable
+                        onPress={() =>
+                          record.state === 'active'
+                            ? pauseDownload(queueEntry(record))
+                            : handleDownload(queueEntry(record))
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel={`${record.state === 'active' ? 'Pause' : 'Resume'} download of ${record.model.name}`}
+                        style={[styles.queueButton, { borderColor: theme.border }]}
+                      >
+                        <Text style={[styles.queueButtonText, { color: theme.accent }]}>
+                          {record.state === 'active' ? 'Pause' : 'Resume'}
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => cancelDownload(queueEntry(record))}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Cancel download of ${record.model.name}`}
+                        style={[styles.queueButton, { borderColor: theme.border }]}
+                      >
+                        <Text style={[styles.queueButtonText, { color: theme.inkSoft }]}>
+                          Cancel
+                        </Text>
+                      </Pressable>
+                    </>
                   ) : (
                     <>
                       <Pressable
@@ -902,6 +1189,8 @@ export function ModelsScreen() {
           </ListSection>
         ) : null}
 
+        {modelsTab !== 'remote' ? (
+          <>
         {onDevice.length ? (
           <ListSection header="On this device">
             {onDevice.map(model => (
@@ -916,24 +1205,36 @@ export function ModelsScreen() {
                   device ? device.usableRamMb * 1024 * 1024 : undefined
                 }
                 downloaded
-                progress={progress[model.id]}
+                progress={progress[downloadKeyFor(model)]}
+                paused={!!paused[downloadKeyFor(model)]}
                 active={selectedModel?.id === model.id && selectedModelReady}
                 onLoad={() => handleLoad(model)}
                 onDownload={() => handleDownload(model)}
                 onCancel={() => cancelDownload(model)}
-                onDelete={
-                  isImportedModel(model) ? () => handleDelete(model) : undefined
-                }
+                onPause={() => pauseDownload(model)}
+                onDelete={() => handleDelete(model)}
               />
             ))}
           </ListSection>
         ) : null}
+          </>
+        ) : null}
 
+        {modelsTab === 'remote' ? (
+          <ListSection header="API providers">
+            <ListRow
+              title="API providers"
+              detail="Connect a cloud inference provider"
+              icon="cloud"
+              onPress={onOpenCloud}
+            />
+          </ListSection>
+        ) : null}
+
+        {modelsTab === 'remote' ? (
+          <>
         {cloudModels.length ? (
-          <ListSection
-            header="In the cloud"
-            footer="These run on a provider rather than on this phone. Pick one to use it in the chat."
-          >
+          <ListSection header="In the cloud">
             {cloudModels.map(model => (
               <CloudModelCard
                 key={model.id}
@@ -945,44 +1246,14 @@ export function ModelsScreen() {
             ))}
           </ListSection>
         ) : null}
+          </>
+        ) : null}
 
-        <ListSection header="HuggingFace">
-          {sorted.length ? (
-            sorted.map(model => (
-              <ModelCard
-                key={model.id}
-                favorite={favoriteIds.includes(model.id)}
-                onToggleFavorite={() => toggleFavorite(model.id)}
-                model={model}
-                theme={theme}
-                sizeBytes={model.sizeBytes}
-                usableRamBytes={
-                  device ? device.usableRamMb * 1024 * 1024 : undefined
-                }
-                downloaded={!!downloaded[model.id]}
-                progress={progress[model.id]}
-                active={selectedModel?.id === model.id && selectedModelReady}
-                onLoad={() => handleLoad(model)}
-                onDownload={() => handleDownload(model)}
-                onCancel={() => cancelDownload(model)}
-              />
-            ))
-          ) : (
-            <Text style={[styles.empty, { color: theme.inkFaint }]}>
-              {query
-                ? `No models matched “${query}”.`
-                : syncing
-                  ? 'Syncing with HuggingFace…'
-                  : 'Nothing to show yet. Pull to sync, or check your connection.'}
-            </Text>
-          )}
-        </ListSection>
-
+        {modelsTab === 'catalog' ? (
         <ListSection>
           <ListRow
             title="Show uncensored builds"
             value={`${uncensoredCount}`}
-            detail="Models published without content filters"
             accessory={
               <View
                 style={[
@@ -1003,13 +1274,39 @@ export function ModelsScreen() {
           />
         </ListSection>
 
-        <Text style={[styles.footnote, { color: theme.inkFaint }]}>
-          Sizes come live from the HuggingFace Hub, and the order is by the
-          community's likes unless you change it. Imported files are read
-          directly: the app parses the GGUF header to show the real name,
-          family and quantisation. Never bundle a GGUF in the APK — download
-          it on first run instead.
-        </Text>
+        ) : null}
+
+        <View style={styles.sortWrap}>
+          <SortChips value={sort} onChange={setSort} />
+        </View>
+
+        {/*
+          The sync row. It says what the list is and what it is doing, so
+          the list is never a mystery: "synced, 24 models" or "offline".
+        */}
+        <View style={styles.syncRow}>
+          <View style={styles.syncTextWrap}>
+            <Text style={[styles.syncTitle, { color: theme.ink }, typography.body]}>
+              {syncing
+                ? 'Syncing with HuggingFace…'
+                : syncError || `Synced with HuggingFace · ${catalogue.length} models`}
+            </Text>
+          </View>
+          <Pressable
+            onPress={sync}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel="Sync models with HuggingFace"
+            style={[styles.refreshButton, { borderColor: theme.border }]}
+          >
+            {syncing ? (
+              <ActivityIndicator size="small" color={theme.inkSoft} />
+            ) : (
+              <Icon name="refresh" size={16} color={theme.inkSoft} />
+            )}
+          </Pressable>
+        </View>
+
       </ScrollView>
     </SafeAreaView>
   );
@@ -1107,12 +1404,14 @@ function ModelCard({
   usableRamBytes,
   downloaded,
   progress,
+  paused,
   active,
   favorite,
   onToggleFavorite,
   onLoad,
   onDownload,
   onCancel,
+  onPause,
   onDelete,
 }: {
   model: ModelEntry;
@@ -1125,44 +1424,137 @@ function ModelCard({
   usableRamBytes?: number;
   downloaded: boolean;
   progress?: DownloadProgress;
+  paused?: boolean;
   active: boolean;
   onLoad: () => void;
   onDownload: () => void;
   onCancel: () => void;
+  onPause: () => void;
   onDelete?: () => void;
 }) {
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const colors = atomicColors(theme);
   const ramNeeded = Math.round(((sizeBytes ?? 0) / (1024 * 1024)) * 1.5);
   const fit = fitRating(sizeBytes, usableRamBytes);
   const imported = isImportedModel(model);
+  const logoColor = model.family.includes('Qwen')
+    ? '#3478F6'
+    : model.family.includes('Gemma')
+      ? '#FFFFFF'
+      : model.family.includes('LFM')
+        ? '#F2F2F7'
+        : colors.secondary;
 
   return (
     <View
       style={[
         styles.card,
         {
-          backgroundColor: active ? theme.surface : theme.surfaceSunken,
-          borderColor: active ? theme.ink : theme.border,
+          backgroundColor: active ? colors.selected : colors.card,
+          borderColor: 'transparent',
         },
       ]}
     >
-      <View style={styles.cardHeader}>
-        <Text style={[styles.cardName, { color: theme.ink }, typography.body]}>
-          {model.name}
+      <View style={styles.modelTop}>
+        <View style={[styles.modelLogo, { backgroundColor: colors.iconWell }]}>
+          {model.family.includes('Gemma') ? (
+            <Text style={styles.gemmaMark}>G</Text>
+          ) : (
+            <BrandMark size={29} color={logoColor} />
+          )}
+        </View>
+        <View style={styles.modelTitleBlock}>
+          <View style={styles.modelTitleRow}>
+            <Text
+              style={[styles.cardName, { color: colors.ink }]}
+              numberOfLines={1}
+            >
+              {model.name}
+            </Text>
+            <Text style={[styles.cardSize, { color: colors.secondary }]}>
+              • {formatBytes(sizeBytes)}
+            </Text>
+          </View>
+          <AtomicBadge label="GGUF" color={colors.secondary} outlined />
+        </View>
+      </View>
+
+      <View style={styles.modelDetailRow}>
+        <Text style={[styles.quant, { color: colors.secondary }]}>
+          {model.quant || 'GGUF'}
         </Text>
-        {model.uncensored ? (
-          <View style={[styles.badge, { backgroundColor: theme.emberWash }]}>
-            <Text style={[styles.badgeText, { color: theme.ember }]}>
-              UNCENSORED
+        <Pressable
+          onPress={() => setDetailsOpen(value => !value)}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={`${detailsOpen ? 'Hide' : 'Show'} details for ${model.name}`}
+          style={styles.detailsButton}
+        >
+          <Icon
+            name={detailsOpen ? 'chevronDown' : 'chevronRight'}
+            size={19}
+            color={colors.tertiary}
+          />
+        </Pressable>
+      </View>
+
+      {detailsOpen ? (
+        <>
+          {model.notes ? (
+            <Text style={[styles.cardNotes, { color: colors.secondary }]}>
+              {model.notes}
             </Text>
+          ) : null}
+          <View style={styles.statsRow}>
+            {downloaded ? (
+              <Text style={[styles.stat, { color: colors.tertiary }]}>
+                ✓ downloaded
+              </Text>
+            ) : null}
+            {ramNeeded > 0 ? (
+              <Text style={[styles.stat, { color: colors.tertiary }]}>
+                ~{ramNeeded} MB RAM
+              </Text>
+            ) : null}
+            {fit.level !== 'unknown' ? (
+              <Text
+                style={[
+                  styles.stat,
+                  {
+                    color:
+                      fit.level === 'too-big'
+                        ? colors.danger
+                        : colors.tertiary,
+                  },
+                ]}
+              >
+                {fit.label}
+              </Text>
+            ) : null}
+            {model.likes ? (
+              <Text style={[styles.stat, { color: colors.tertiary }]}>
+                ♥ {model.likes.toLocaleString()}
+              </Text>
+            ) : null}
           </View>
-        ) : null}
-        {model.vision ? (
-          <View style={[styles.badge, { backgroundColor: theme.accentWash }]}>
-            <Text style={[styles.badgeText, { color: theme.inkSoft }]}>
-              VISION
-            </Text>
-          </View>
-        ) : null}
+        </>
+      ) : null}
+
+      <View style={styles.capabilityRow}>
+        <View style={styles.capabilityBadges}>
+          {model.vision ? (
+            <AtomicBadge label="vision" color="#64D2FF" />
+          ) : null}
+          {model.thinking ? (
+            <AtomicBadge label="thinking" color="#BF5AF2" />
+          ) : null}
+          {model.uncensored ? (
+            <AtomicBadge label="uncensored" color="#FF9F0A" />
+          ) : null}
+          {model.multilingual ? (
+            <AtomicBadge label="multilingual" color={colors.secondary} />
+          ) : null}
+        </View>
         {onToggleFavorite ? (
           <Pressable
             onPress={onToggleFavorite}
@@ -1178,76 +1570,28 @@ function ModelCard({
           >
             <Icon
               name="heart"
-              size={17}
-              color={favorite ? theme.ember : theme.inkFaint}
+              size={19}
+              color={favorite ? '#FF375F' : colors.tertiary}
             />
           </Pressable>
         ) : null}
       </View>
 
-      <Text style={[styles.cardMeta, { color: theme.inkFaint }]}>
-        {model.params ? `${model.params} · ` : ''}
-        {model.quant ? `${model.quant} · ` : ''}
-        {model.family} · {model.license}
-      </Text>
-
-      <Text style={[styles.repo, { color: theme.inkFaint }]} numberOfLines={1}>
-        {model.repo}
-      </Text>
-
-      {model.notes ? (
-        <Text style={[styles.cardNotes, { color: theme.inkSoft }]}>
-          {model.notes}
-        </Text>
-      ) : null}
-
-      <View style={styles.statsRow}>
-        <Text style={[styles.stat, { color: theme.inkFaint }]}>
-          {downloaded ? '✓ downloaded' : formatBytes(sizeBytes)}
-        </Text>
-        {ramNeeded > 0 ? (
-          <Text style={[styles.stat, { color: theme.inkFaint }]}>
-            ~{ramNeeded} MB RAM
-          </Text>
-        ) : null}
-        {fit.level !== 'unknown' ? (
-          <Text
-            style={[
-              styles.stat,
-              {
-                color:
-                  fit.level === 'too-big'
-                    ? theme.ember
-                    : fit.level === 'tight'
-                      ? theme.inkSoft
-                      : theme.inkFaint,
-              },
-            ]}
-          >
-            {fit.label}
-          </Text>
-        ) : null}
-        {model.likes ? (
-          <Text style={[styles.stat, { color: theme.inkFaint }]}>
-            ♥ {model.likes.toLocaleString()}
-          </Text>
-        ) : null}
-      </View>
-
       {progress ? (
         <View style={styles.progressWrap}>
-          <View style={[styles.progressTrack, { backgroundColor: theme.border }]}>
+          <View style={[styles.progressTrack, { backgroundColor: colors.iconWell }]}>
             <View
               style={[
                 styles.progressFill,
                 {
-                  backgroundColor: theme.accent,
+                  backgroundColor: colors.secondary,
                   width: `${Math.round((progress.fraction ?? 0) * 100)}%`,
                 },
               ]}
             />
           </View>
-          <Text style={[styles.progressText, { color: theme.inkFaint }]}>
+          <Text style={[styles.progressText, { color: colors.secondary }]}>
+            {paused ? 'Paused · ' : ''}
             {describeProgress(progress)}
           </Text>
         </View>
@@ -1256,64 +1600,69 @@ function ModelCard({
       <View style={styles.actions}>
         {progress ? (
           <>
-            <ActivityIndicator color={theme.ink} />
+            {!paused ? <ActivityIndicator color={colors.secondary} /> : null}
+            <Pressable
+              onPress={paused ? onDownload : onPause}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel={`${paused ? 'Resume' : 'Pause'} the download of ${model.name}`}
+            >
+              <Text style={[styles.deleteText, { color: colors.ink }]}>
+                {paused ? 'Resume' : 'Pause'}
+              </Text>
+            </Pressable>
             <Pressable
               onPress={onCancel}
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel={`Cancel the download of ${model.name}`}
             >
-              <Text style={[styles.deleteText, { color: theme.inkSoft }]}>
+              <Text style={[styles.deleteText, { color: colors.secondary }]}>
                 Cancel
               </Text>
             </Pressable>
           </>
         ) : downloaded && model.kind === 'adapter' ? (
-          // A LoRA cannot be loaded on its own, so there is no button
-          // that could work. Saying so is better than a button that
-          // fails.
-          <Text style={[styles.missingText, { color: theme.inkFaint }]}>
+          <Text style={[styles.missingText, { color: colors.tertiary }]}>
             Needs a base model
           </Text>
         ) : downloaded ? (
           <Pressable
             onPress={onLoad}
-            style={[styles.button, { backgroundColor: theme.accentFill }]}
+            style={[styles.button, styles.fullButton, { backgroundColor: colors.selected }]}
             accessibilityRole="button"
             accessibilityLabel={`Load ${model.name}`}
           >
-            <Text style={[styles.buttonText, { color: theme.onAccent }]}>
+            <Text style={[styles.buttonText, { color: colors.ink }]}>
               {active ? 'Loaded' : 'Load'}
             </Text>
           </Pressable>
         ) : imported ? (
-          // The file was imported and then removed from the device. There
-          // is nowhere to fetch it from, so all that is left is to delete
-          // the entry and import it again.
-          <Text style={[styles.missingText, { color: theme.inkFaint }]}>
+          <Text style={[styles.missingText, { color: colors.tertiary }]}>
             File is missing
           </Text>
         ) : (
           <Pressable
             onPress={onDownload}
-            style={[styles.button, { backgroundColor: theme.accentFill }]}
+            style={[styles.button, styles.fullButton, { backgroundColor: colors.selected }]}
             accessibilityRole="button"
             accessibilityLabel={`Download ${model.name}`}
           >
-            <Text style={[styles.buttonText, { color: theme.onAccent }]}>
+            <Text style={[styles.buttonText, { color: colors.ink }]}>
               Download
             </Text>
           </Pressable>
         )}
 
-        {onDelete ? (
+        {onDelete && !progress ? (
           <Pressable
             onPress={onDelete}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={`Delete ${model.name}`}
+            style={styles.deleteButton}
           >
-            <Text style={[styles.deleteText, { color: theme.danger }]}>
+            <Text style={[styles.deleteText, { color: colors.danger }]}>
               Delete
             </Text>
           </Pressable>
@@ -1351,7 +1700,8 @@ function formatBytes(bytes?: number): string {
     value /= 1024;
     unit += 1;
   }
-  return `${value.toFixed(value >= 100 || unit === 0 ? 0 : 1)} ${units[unit]}`;
+  const digits = unit >= 2 && value < 10 ? 2 : value >= 100 || unit === 0 ? 0 : 1;
+  return `${value.toFixed(digits)} ${units[unit]}`;
 }
 
 const styles = StyleSheet.create({
@@ -1396,9 +1746,17 @@ const styles = StyleSheet.create({
   searchField: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.md,
-    height: 36,
+    borderRadius: 12,
+    paddingHorizontal: spacing.lg,
+    height: 52,
+    marginBottom: spacing.xl,
+  },
+  popularSection: { marginBottom: spacing.lg },
+  popularTitle: {
+    fontSize: 15,
+    lineHeight: 21,
+    fontWeight: '600',
+    marginLeft: spacing.xs,
     marginBottom: spacing.md,
   },
   searchInput: { flex: 1, padding: 0, marginLeft: spacing.sm },
@@ -1417,11 +1775,43 @@ const styles = StyleSheet.create({
   empty: { fontSize: 13.5, paddingVertical: spacing.lg, textAlign: 'center' },
 
   card: {
-    borderRadius: radius.lg,
+    borderRadius: 24,
     borderWidth: 1,
-    padding: spacing.lg,
-    marginBottom: spacing.md,
+    padding: spacing.xl,
+    marginBottom: spacing.lg,
   },
+  modelTop: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md },
+  modelLogo: {
+    width: 48,
+    height: 48,
+    borderRadius: 13,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gemmaMark: { color: '#4285F4', fontSize: 27, fontWeight: '700' },
+  modelTitleBlock: { flex: 1, minWidth: 0, gap: spacing.sm },
+  modelTitleRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  cardSize: { fontSize: 13, flexShrink: 0 },
+  modelDetailRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.md,
+    minHeight: 30,
+  },
+  quant: { fontSize: 16, marginLeft: spacing.xl },
+  detailsButton: { padding: spacing.xs },
+  capabilityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(142,142,147,0.25)',
+    paddingTop: spacing.md,
+    marginTop: spacing.md,
+    minHeight: 48,
+  },
+  capabilityBadges: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm },
   cardHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   cardName: { marginRight: spacing.sm, flexShrink: 1, fontWeight: '500' },
   favoriteButton: { marginLeft: 'auto', padding: spacing.xs },
@@ -1452,8 +1842,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm + 1,
     minHeight: 36,
   },
-  buttonText: { fontWeight: '500', fontSize: 13 },
-  deleteText: { fontSize: 12, fontWeight: '500' },
+  buttonText: { fontWeight: '500', fontSize: 16, textAlign: 'center' },
+  fullButton: { width: '100%', minHeight: 48, justifyContent: 'center' },
+  deleteButton: { alignSelf: 'center', paddingVertical: spacing.xs },
+  deleteText: { fontSize: 13, fontWeight: '500' },
   missingText: { fontSize: 12, fontWeight: '500' },
 
   footnote: { fontSize: 11, lineHeight: 16, marginTop: spacing.lg },

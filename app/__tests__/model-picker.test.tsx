@@ -66,13 +66,13 @@ describe('model picker', () => {
   it('says so when nothing is downloaded yet', async () => {
     const texts = await renderSheet([]);
 
-    expect(texts).toContain('No models on this device yet');
+    expect(texts).toContain('No downloaded models');
     expect(texts).not.toContain('Alpha On Device');
   });
 
   it('still offers a way to get more models', async () => {
     const texts = await renderSheet([]);
-    expect(texts).toContain('Get more models');
+    expect(texts).toContain('Browse models');
   });
 });
 
@@ -132,13 +132,13 @@ describe('model picker search (V2 section 10)', () => {
     });
     texts = collectText(tree.toJSON());
     // The sentence is split across JSX text children, so join first.
-    expect(texts.join(' ')).toContain('No models match “ zzzz-no-such-model ”');
+    expect(texts.join(' ')).toContain('No models match “zzzz-no-such-model”');
     expect(texts).not.toContain('Alpha On Device');
   });
 
   it('groups local models under their section header', async () => {
     const tree = await renderTree();
     const texts = collectText(tree.toJSON());
-    expect(texts).toContain('On this device');
+    expect(texts).toContain('DOWNLOADED');
   });
 });

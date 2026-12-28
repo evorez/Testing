@@ -14,7 +14,9 @@
  * and every card has to carry the action that applies to it.
  */
 import React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
 import { ModelsScreen } from '../src/screens/ModelsScreen';
+import * as downloader from '../src/llama/downloader';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { AppProvider } from '../src/store/AppContext';
 import {
@@ -112,7 +114,7 @@ describe('the Models section', () => {
     // The search field is a filter over a list that is already full.
     const field = findByLabel(json, 'Filter models');
     expect(field).not.toBeNull();
-    expect(field.props.placeholder).toBe('Filter models…');
+    expect(field.props.placeholder).toBe('Model, format or quant');
     expect(collectText(json)).toContain('Llama 3.2 3B Instruct');
     expect(findPressableByText(json, 'Download')).not.toBeNull();
   });
@@ -132,6 +134,50 @@ describe('the Models section', () => {
     const calls = RNFS.downloadFile.mock.calls;
     expect(calls.length).toBeGreaterThan(0);
     expect(String(calls[0][0].fromUrl)).toContain('huggingface.co');
+  });
+
+  it('resumes the same native handle after a real paused event', async () => {
+    let onState: ((state: 'active' | 'paused') => void) | undefined;
+    const handle = {
+      cancel: jest.fn(),
+      pause: jest.fn(),
+      resume: jest.fn(),
+      setMaxBytesPerSecond: jest.fn(),
+      promise: new Promise<string>(() => {}),
+    };
+    const spy = jest
+      .spyOn(downloader, 'downloadModel')
+      .mockImplementation((_repo, _file, _onProgress, options) => {
+        onState = options?.onState;
+        return handle;
+      });
+
+    try {
+      const { tree, json } = await render(screen());
+      const download = findPressableByText(json, 'Download');
+      expect(download).not.toBeNull();
+      const modelName = String(download.props.accessibilityLabel).replace(
+        /^Download /,
+        '',
+      );
+      await press(download);
+      await waitFor(() => !!onState);
+
+      await ReactTestRenderer.act(async () => {
+        onState?.('paused');
+      });
+      const resume = findByLabel(
+        tree.toJSON(),
+        `Resume the download of ${modelName}`,
+      );
+      expect(resume).not.toBeNull();
+      await press(resume);
+
+      expect(handle.resume).toHaveBeenCalledTimes(1);
+      expect(handle.pause).not.toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('has no separate Discover section', async () => {

@@ -8,6 +8,7 @@
  * handful of API differences between versions.
  */
 import * as RNFSModule from '@dr.pogodin/react-native-fs';
+import { startNativeDownload } from './nativeDownload';
 
 /** Absolute path of the app's documents directory. */
 export const DocumentDirectoryPath: string = RNFSModule.DocumentDirectoryPath;
@@ -158,7 +159,10 @@ export type DownloadResult = {
 };
 
 export type DownloadCallbacks = {
+  onBegin?: (total: number, received?: number) => void;
   onProgress?: (received: number, total: number) => void;
+  onPause?: (received: number, total: number) => void;
+  onResume?: () => void;
 };
 
 /**
@@ -176,7 +180,12 @@ export class DownloadStatusError extends Error {
   /** The response body, which is usually an HTML error page. */
   readonly body: string;
 
-  constructor(statusCode: number, body: string) {
+  constructor(
+    statusCode: number,
+    body: string,
+    /** RNFS may have written the error response into the partial file. */
+    readonly preservePartial = false,
+  ) {
     super(`The server answered ${statusCode}.`);
     this.name = 'DownloadStatusError';
     this.statusCode = statusCode;
@@ -205,7 +214,57 @@ export function downloadFile(
   fromUrl: string,
   toFile: string,
   callbacks: DownloadCallbacks = {},
-): { jobId: number; promise: Promise<DownloadResult>; cancel: () => void } {
+  maxBytesPerSecond = 0,
+): {
+  jobId: number;
+  promise: Promise<DownloadResult>;
+  cancel: () => void;
+  pause: () => void;
+  resume: () => void;
+  setMaxBytesPerSecond?: (maxBytesPerSecond: number) => void;
+} {
+  const verify = (
+    result: DownloadResult & { body?: string },
+    preservePartial: boolean,
+  ) => {
+    const statusCode = Number(result?.statusCode) || 0;
+    if (statusCode < 200 || statusCode >= 300) {
+      throw new DownloadStatusError(
+        statusCode,
+        String(result?.body ?? ''),
+        preservePartial,
+      );
+    }
+    return {
+      statusCode,
+      bytesWritten: Number(result?.bytesWritten) || 0,
+    };
+  };
+
+  const native = startNativeDownload(
+    fromUrl,
+    toFile,
+    {},
+    maxBytesPerSecond,
+    callbacks,
+  );
+  if (native) {
+    return {
+      jobId: native.jobId,
+      promise: native.promise.then(result => verify(result, true)),
+      cancel: native.cancel,
+      pause: native.pause,
+      resume: native.resume,
+      setMaxBytesPerSecond: native.setMaxBytesPerSecond,
+    };
+  }
+
+  // RNFS can cancel on both platforms, but its Android resume method is a
+  // no-op. Never pretend that a cancel is a pause: older binaries get an
+  // explicit error instead of losing the partial file or corrupting it.
+  const unsupported = () => {
+    throw new Error('Pause and resume need the Evorez native download bridge.');
+  };
   const { jobId, promise } = RNFSModule.downloadFile({
     fromUrl,
     toFile,
@@ -213,6 +272,13 @@ export function downloadFile(
     discretionary: false,
     progressDivider: 1,
     progressInterval: 250,
+    begin: res =>
+      callbacks.onBegin?.(
+        Number(res.contentLength) || 0,
+        Number(
+          (res as unknown as { bytesWritten?: number }).bytesWritten,
+        ) || 0,
+      ),
     progress: res => {
       callbacks.onProgress?.(
         Number(res.bytesWritten) || 0,
@@ -223,16 +289,9 @@ export function downloadFile(
 
   return {
     jobId,
-    promise: promise.then(result => {
-      const statusCode = Number(result?.statusCode) || 0;
-      if (statusCode < 200 || statusCode >= 300) {
-        throw new DownloadStatusError(statusCode, String(result?.body ?? ''));
-      }
-      return {
-        statusCode,
-        bytesWritten: Number(result?.bytesWritten) || 0,
-      };
-    }),
+    promise: promise.then(result => verify(result, false)),
     cancel: () => downloadFileCancel(jobId),
+    pause: unsupported,
+    resume: unsupported,
   };
 }

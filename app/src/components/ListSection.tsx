@@ -52,14 +52,11 @@ const ICON_COLORS: Partial<Record<IconName, string>> = {
 
 export function ListSection({
   header,
-  footer,
   children,
   style,
 }: {
   /** The heading above the card, set in the small all-caps iOS style. */
   header?: string;
-  /** The explanatory line under the card. */
-  footer?: string;
   children: React.ReactNode;
   style?: object;
 }) {
@@ -80,9 +77,6 @@ export function ListSection({
         {children}
       </View>
 
-      {footer ? (
-        <Text style={[styles.footer, { color: theme.inkFaint }]}>{footer}</Text>
-      ) : null}
     </View>
   );
 }
@@ -198,13 +192,6 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
-  footer: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: spacing.sm,
-    marginHorizontal: spacing.xs,
-  },
-
   row: {
     flexDirection: 'row',
     alignItems: 'center',

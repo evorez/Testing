@@ -3,6 +3,7 @@ import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -21,10 +22,10 @@ import { ChatHeader } from '../components/ChatHeader';
 import { ModelPickerSheet } from '../components/ModelPickerSheet';
 import { ThinkingDots } from '../components/ThinkingIndicator';
 import { ChatIntro } from '../components/ChatIntro';
+import { SuggestionChips } from '../components/SuggestionChips';
 import { Icon } from '../components/Icon';
 import { radius, spacing } from '../theme';
 import { runCloudTurn, runTurn } from '../agent/runner';
-import { modeLabel, nextMode, resolveMode } from '../agent/modes';
 import { applyAgent } from '../store/agents';
 import { memoryBlock } from '../store/memory';
 import { retrievalBlock, searchChunks } from '../llama/docIngest';
@@ -84,9 +85,12 @@ import type { QuoteRef } from '../types';
 
 export function ChatScreen({
   onOpenModels,
+  onOpenSettings,
 }: {
   /** Opens the Models section, where the Hub is browsed. */
   onOpenModels?: () => void;
+  /** Opens Settings, optionally directly at Persona or Agents. */
+  onOpenSettings?: (focus?: 'persona' | 'agents') => void;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -176,6 +180,7 @@ export function ChatScreen({
   const [liveTool, setLiveTool] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [controlsOpen, setControlsOpen] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const abortRef = useRef(false);
   // The signal a cloud turn watches, so that Stop actually stops the
@@ -191,6 +196,7 @@ export function ChatScreen({
    */
   const {
     catalogs: cloudCatalogs,
+    errors: cloudErrors,
     refreshing: cloudRefreshing,
     refresh: refreshCloudCatalogs,
   } = useCloudCatalogs(cloudProviders, settings.allowCloudModels);
@@ -1205,6 +1211,19 @@ export function ChatScreen({
       onCreateProject={createProjectAction}
       onDeleteProject={deleteProjectAction}
       onMoveToProject={moveConversationToProject}
+      onOpenImages={() => {
+        setDrawerOpen(false);
+        handlePressAttachImage();
+      }}
+      onOpenSettings={() => {
+        setDrawerOpen(false);
+        onOpenSettings?.();
+      }}
+      onQuickPrompt={text => {
+        setDrawerOpen(false);
+        if (!activeConversationId) startConversation();
+        setInput(text);
+      }}
     />
   );
 
@@ -1231,10 +1250,91 @@ export function ChatScreen({
         favoriteIds={settings.favoriteModelIds}
         onRefresh={() => void refreshCloudCatalogs()}
         refreshing={cloudRefreshing}
+        cloudErrors={cloudErrors}
         onSelect={handlePickModel}
         onClose={() => setPickerOpen(false)}
         onBrowse={onOpenModels}
       />
+
+      <Modal
+        visible={controlsOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setControlsOpen(false)}
+      >
+        <View style={styles.controlsBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            onPress={() => setControlsOpen(false)}
+            accessibilityLabel="Close chat controls"
+          />
+          <View
+            style={[
+              styles.controlsPanel,
+              {
+                backgroundColor: theme.mode === 'dark' ? '#1C1C1E' : theme.surface,
+                borderColor: theme.border,
+                top: insets.top + 58,
+              },
+            ]}
+          >
+            {onOpenSettings ? (
+              <>
+                <Pressable
+                  style={styles.controlRow}
+                  onPress={() => {
+                    setControlsOpen(false);
+                    onOpenSettings('persona');
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Persona settings"
+                >
+                  <Icon name="person" size={18} color={theme.ink} />
+                  <Text style={[styles.controlLabel, { color: theme.ink }]}>Persona</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.controlRow}
+                  onPress={() => {
+                    setControlsOpen(false);
+                    onOpenSettings('agents');
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Agent settings"
+                >
+                  <Icon name="sparkle" size={18} color={theme.ink} />
+                  <Text style={[styles.controlLabel, { color: theme.ink }]}>Agents</Text>
+                </Pressable>
+                <Pressable
+                  style={styles.controlRow}
+                  onPress={() => {
+                    setControlsOpen(false);
+                    onOpenSettings();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open settings"
+                >
+                  <Icon name="sliders" size={18} color={theme.ink} />
+                  <Text style={[styles.controlLabel, { color: theme.ink }]}>Settings</Text>
+                </Pressable>
+              </>
+            ) : null}
+            {onOpenModels ? (
+              <Pressable
+                style={styles.controlRow}
+                onPress={() => {
+                  setControlsOpen(false);
+                  onOpenModels();
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Browse models"
+              >
+                <Icon name="layers" size={18} color={theme.ink} />
+                <Text style={[styles.controlLabel, { color: theme.ink }]}>Models</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 
@@ -1253,6 +1353,7 @@ export function ChatScreen({
             void refreshCloudCatalogs();
           }}
           onSearch={onOpenModels}
+          onOpenControls={() => setControlsOpen(true)}
           onFindInChat={() => {
             setFindOpen(open => !open);
             if (findOpen) {
@@ -1409,12 +1510,7 @@ export function ChatScreen({
           // the screen. iOS's fades away after a moment and is barely
           // there to begin with, so the app does not show one at all.
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={
-            <ChatIntro
-              style={styles.empty}
-              onChooseModel={selectedModel ? undefined : () => setPickerOpen(true)}
-            />
-          }
+          ListEmptyComponent={<ChatIntro style={styles.empty} />}
           ListFooterComponent={
             isBusy && !streamingText ? (
               <ThinkingDots label={liveTool ?? undefined} />
@@ -1446,6 +1542,15 @@ export function ChatScreen({
               </Text>
             </Pressable>
           </View>
+        ) : null}
+
+        {data.length === 0 ? (
+          <SuggestionChips
+            onChoose={text => {
+              setInput(text);
+              inputRef.current?.focus();
+            }}
+          />
         ) : null}
 
         {/*
@@ -1480,10 +1585,7 @@ export function ChatScreen({
             canStop
             busy={isBusy}
             disabled={!selectedModel}
-            placeholder={
-              selectedModel ? 'Ask anything…' : 'Choose a model to begin'
-            }
-            modelLabel={selectedModel?.name}
+            placeholder="Ask AI anything"
             cloudProvider={
               selectedModel?.cloud
                 ? CLOUD_PROVIDERS.find(
@@ -1491,18 +1593,11 @@ export function ChatScreen({
                   )?.name ?? selectedModel.cloud.providerId
                 : undefined
             }
-            onPressModel={() => setPickerOpen(true)}
             micActive={listening}
             onPressMic={() => void handleToggleDictation()}
             imageName={attachedImage?.name ?? null}
             onPressAttachImage={handlePressAttachImage}
             onRemoveImage={() => setAttachedImage(null)}
-            modeLabel={modeLabel(resolveMode(settings))}
-            onPressMode={() =>
-              updateSettings({
-                chatMode: nextMode(resolveMode(settings)),
-              })
-            }
             onPressNewChat={handleNewChat}
             quote={quote}
             onRemoveQuote={() => setQuote(null)}
@@ -1909,6 +2004,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingBottom: spacing.xxl,
   },
+
+  controlsBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.28)' },
+  controlsPanel: {
+    position: 'absolute',
+    right: spacing.md,
+    width: 220,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.lg,
+    paddingVertical: spacing.xs,
+  },
+  controlRow: {
+    minHeight: 48,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
+  controlLabel: { fontSize: 16, fontWeight: '500' },
 
   emptyButton: {
     marginTop: spacing.lg,

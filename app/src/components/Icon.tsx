@@ -45,7 +45,13 @@ export type IconName =
   | 'speaker'
   | 'image'
   | 'camera'
-  | 'reply';
+  | 'reply'
+  | 'bell'
+  | 'mail'
+  | 'document'
+  | 'share'
+  | 'star'
+  | 'x';
 
 export function Icon({
   name,
@@ -1121,6 +1127,178 @@ export function Icon({
               backgroundColor: color,
             }}
           />
+        </View>
+      );
+
+    case 'bell':
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              width: size * 0.62,
+              height: size * 0.58,
+              borderTopLeftRadius: size * 0.3,
+              borderTopRightRadius: size * 0.3,
+              borderBottomLeftRadius: size * 0.12,
+              borderBottomRightRadius: size * 0.12,
+              backgroundColor: color,
+              marginTop: size * 0.08,
+            }}
+          />
+          <View
+            style={{
+              width: size * 0.82,
+              height: t * 1.4,
+              borderRadius: t,
+              backgroundColor: color,
+              marginTop: size * 0.04,
+            }}
+          />
+          <View
+            style={{
+              width: size * 0.2,
+              height: size * 0.12,
+              borderRadius: size * 0.1,
+              backgroundColor: color,
+              marginTop: size * 0.06,
+            }}
+          />
+        </View>
+      );
+
+    case 'mail':
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              width: size * 0.86,
+              height: size * 0.64,
+              borderWidth: t * 1.25,
+              borderColor: color,
+              borderRadius: size * 0.08,
+            }}
+          />
+          <View
+            style={{
+              width: size * 0.48,
+              height: t * 1.2,
+              backgroundColor: color,
+              transform: [{ rotate: '45deg' }],
+              marginTop: -size * 0.12,
+            }}
+          />
+          <View
+            style={{
+              width: size * 0.48,
+              height: t * 1.2,
+              backgroundColor: color,
+              transform: [{ rotate: '-45deg' }],
+              marginTop: -size * 0.12,
+            }}
+          />
+        </View>
+      );
+
+    case 'document':
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              width: size * 0.62,
+              height: size * 0.82,
+              borderWidth: t * 1.25,
+              borderColor: color,
+              borderRadius: size * 0.06,
+            }}
+          />
+          {[0.32, 0.48, 0.64].map(top => (
+            <View
+              key={top}
+              style={{
+                position: 'absolute',
+                top: size * top,
+                width: size * 0.36,
+                height: t,
+                borderRadius: t,
+                backgroundColor: color,
+              }}
+            />
+          ))}
+        </View>
+      );
+
+    case 'share':
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              width: t * 1.5,
+              height: size * 0.58,
+              backgroundColor: color,
+              marginTop: -size * 0.12,
+            }}
+          />
+          <View
+            style={{
+              width: size * 0.42,
+              height: size * 0.42,
+              borderLeftWidth: t * 1.4,
+              borderTopWidth: t * 1.4,
+              borderColor: color,
+              transform: [{ rotate: '45deg' }],
+              marginTop: -size * 0.28,
+            }}
+          />
+          <View
+            style={{
+              width: size * 0.68,
+              height: size * 0.48,
+              borderWidth: t * 1.3,
+              borderTopWidth: 0,
+              borderColor: color,
+              borderBottomLeftRadius: size * 0.08,
+              borderBottomRightRadius: size * 0.08,
+              marginTop: size * 0.1,
+            }}
+          />
+        </View>
+      );
+
+    case 'star':
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          {[0, 45, 90, 135].map(degrees => (
+            <View
+              key={degrees}
+              style={{
+                position: 'absolute',
+                width: size * 0.82,
+                height: t * 1.35,
+                borderRadius: t,
+                backgroundColor: color,
+                transform: [{ rotate: `${degrees}deg` }],
+              }}
+            />
+          ))}
+        </View>
+      );
+
+    case 'x':
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          {[45, -45].map(degrees => (
+            <View
+              key={degrees}
+              style={{
+                position: 'absolute',
+                width: size * 0.82,
+                height: t * 1.5,
+                borderRadius: t,
+                backgroundColor: color,
+                transform: [{ rotate: `${degrees}deg` }],
+              }}
+            />
+          ))}
         </View>
       );
 

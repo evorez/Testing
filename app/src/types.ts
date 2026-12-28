@@ -119,6 +119,10 @@ export type ModelEntry = {
   multilingual?: boolean;
   /** Vision-capable (needs a separate mmproj file). */
   vision?: boolean;
+  /** The model exposes a reasoning/thinking mode. */
+  thinking?: boolean;
+  /** Curated position in the Popular Models section. */
+  featuredRank?: number;
   /** Optional companion file (e.g. mmproj for vision models). */
   companionFile?: string;
   notes?: string;

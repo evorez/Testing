@@ -259,33 +259,21 @@ export function Composer({
         />
 
         <View style={styles.row}>
-          {onPressNewChat ? (
+          {onPressAttachImage || onPressNewChat ? (
             <Pressable
-              onPress={onPressNewChat}
-              style={[styles.circle, { backgroundColor: theme.accentWash }]}
+              onPress={onPressAttachImage ?? onPressNewChat}
+              style={[styles.circle, { backgroundColor: theme.surfaceSunken }]}
               accessibilityRole="button"
-              accessibilityLabel="New chat"
+              accessibilityLabel={onPressAttachImage ? 'Attach image' : 'New chat'}
               hitSlop={TOUCH_SLOP}
             >
-              <Icon name="pencil" size={19} color={theme.accent} />
+              <Icon name="plus" size={20} color={theme.inkSoft} />
             </Pressable>
           ) : (
             <View style={styles.circle} />
           )}
 
           <View style={styles.spacer} />
-
-          {onPressAttachImage ? (
-            <Pressable
-              onPress={onPressAttachImage}
-              style={[styles.circle, { backgroundColor: theme.accentWash }]}
-              accessibilityRole="button"
-              accessibilityLabel="Attach image"
-              hitSlop={TOUCH_SLOP}
-            >
-              <Icon name="camera" size={17} color={theme.accent} />
-            </Pressable>
-          ) : null}
 
           {onPressMic ? (
             <Pressable
@@ -316,21 +304,12 @@ export function Composer({
           {onPressMode && modeLabel ? (
             <Pressable
               onPress={onPressMode}
-              style={[
-                styles.modelPill,
-                {
-                  backgroundColor: theme.accentWash,
-                  borderColor: theme.accentBorder,
-                },
-              ]}
+              style={[styles.modelPill, { backgroundColor: theme.accentWash, borderColor: theme.accentBorder }]}
               accessibilityRole="button"
               accessibilityLabel={`Mode: ${modeLabel}. Change mode`}
               hitSlop={TOUCH_SLOP}
             >
-              <Text
-                style={[styles.modelText, { color: theme.accent }]}
-                numberOfLines={1}
-              >
+              <Text style={[styles.modelText, { color: theme.accent }]} numberOfLines={1}>
                 {modeLabel}
               </Text>
             </Pressable>
@@ -339,21 +318,12 @@ export function Composer({
           {onPressModel ? (
             <Pressable
               onPress={onPressModel}
-              style={[
-                styles.modelPill,
-                {
-                  backgroundColor: theme.accentWash,
-                  borderColor: theme.accentBorder,
-                },
-              ]}
+              style={[styles.modelPill, { backgroundColor: theme.accentWash, borderColor: theme.accentBorder }]}
               accessibilityRole="button"
               accessibilityLabel={`Model: ${modelLabel ?? 'choose'}. Change model`}
               hitSlop={TOUCH_SLOP}
             >
-              <Text
-                style={[styles.modelText, { color: theme.accent }]}
-                numberOfLines={1}
-              >
+              <Text style={[styles.modelText, { color: theme.accent }]} numberOfLines={1}>
                 {modelLabel ?? 'Choose a model'}
               </Text>
               <Icon name="chevronDown" size={14} color={theme.accent} />
@@ -402,11 +372,11 @@ export function Composer({
         </View>
       </View>
 
-      <Text style={[styles.disclaimer, { color: theme.inkFaint }]}>
-        {cloudProvider
-          ? `This model runs on ${cloudProvider}, so your message leaves this phone.`
-          : 'Evorez Ai can be wrong — check what matters.'}
-      </Text>
+      {cloudProvider ? (
+        <Text style={[styles.disclaimer, { color: theme.inkFaint }]}>
+          {`This model runs on ${cloudProvider}, so your message leaves this phone.`}
+        </Text>
+      ) : null}
     </View>
   );
 }

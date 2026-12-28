@@ -86,22 +86,21 @@ export function isImportedModel(model: ModelEntry): boolean {
  * so the other one woke up to find it gone and failed with a bare
  * "ENOENT" for a file the person had never heard of.
  */
-let stagingCounter = 0;
-
 function stagingPathFor(repo: string, file: string): string {
   const safe = `${repo.replace(/\//g, '__')}__${file.replace(/\//g, '__')}`;
-  stagingCounter += 1;
-  return `${fs.DocumentDirectoryPath}/.${safe}.${stagingCounter}.part`;
+  // A stable path is what lets a paused/interrupted download resume the
+  // same partial file after a relaunch. The running map prevents two
+  // writers from using this path at once.
+  return `${fs.DocumentDirectoryPath}/.${safe}.part`;
 }
 
 /**
  * Delete the staging files left behind by an interrupted download.
  *
- * A partial download is a model-sized file sitting in the documents
- * directory. If the app is killed mid-download it stays there forever,
- * and a 20 GB model that was never going to finish quietly eats the
- * phone's storage. Nothing is downloading when this runs — it is called
- * once, at startup — so every staging file is safe to remove.
+ * Older builds used a counter in each staging name. Those files cannot
+ * be matched to a queue record reliably, so remove only that legacy
+ * shape. The stable `.part` path is retained: it is the resume data for
+ * a paused or interrupted download.
  */
 export async function cleanupStagingFiles(): Promise<void> {
   let entries: fs.DirEntry[];
@@ -114,6 +113,7 @@ export async function cleanupStagingFiles(): Promise<void> {
   for (const entry of entries) {
     if (!entry.isFile()) continue;
     if (!/^\..+\.\d+\.part$/.test(entry.name)) continue;
+    // Stable `.part` files are deliberately not matched here.
     try {
       await fs.unlink(entry.path);
     } catch {
@@ -148,6 +148,9 @@ export type DownloadProgress = {
 
 export type DownloadHandle = {
   cancel: () => void;
+  pause: () => void;
+  resume: () => void;
+  setMaxBytesPerSecond?: (maxBytesPerSecond: number) => void;
   promise: Promise<string>;
 };
 
@@ -217,6 +220,10 @@ export type DownloadOptions = {
   expectedSha256?: string;
   /** Exact byte size when the Hub reported one; a mismatch fails. */
   expectedSizeBytes?: number;
+  /** 0 means unlimited; otherwise the native downloader throttles to this rate. */
+  maxBytesPerSecond?: number;
+  /** Pause/resume notifications drive the queue without settling the promise. */
+  onState?: (state: 'active' | 'paused') => void;
 };
 
 export function downloadModel(
@@ -241,186 +248,279 @@ export function downloadModel(
 
   let jobId = 0;
   let cancelled = false;
+  let pauseWhenReady = false;
+  let resumeWhenReady = false;
+  let speedWhenReady: number | undefined;
+  let downloadHandle:
+    | {
+        pause: () => void;
+        resume: () => void;
+        cancel: () => void;
+        setMaxBytesPerSecond?: (maxBytesPerSecond: number) => void;
+      }
+    | undefined;
 
   const listeners = new Set<(p: DownloadProgress) => void>();
   if (onProgress) listeners.add(onProgress);
   const emit = (p: DownloadProgress) => listeners.forEach(l => l(p));
 
   const removePartial = async () => {
-    if (await fs.exists(partial)) {
-      try {
-        await fs.unlink(partial);
-      } catch {
-        // ignore
-      }
+    try {
+      await fs.unlink(partial);
+    } catch (err) {
+      // Missing files are already clean. A real unlink failure must not be
+      // hidden behind a successful Cancel/Delete message.
+      if (await fs.exists(partial)) throw err;
     }
   };
 
   const promise = (async () => {
-    // The models directory is created *before* the download, but a failure
-    // there must not stop the file from being fetched — the file is written
-    // to the documents directory, which always exists, and moved afterwards.
     try {
-      await ensureModelsDir();
-    } catch {
-      // Reported when the move below fails.
-    }
+      if (cancelled) throw new Error('Download cancelled');
 
-    if (await fs.exists(destination)) {
-      emit({ received: 0, total: 0, fraction: 1, speed: 0 });
-      return destination;
-    }
+      // The models directory is created *before* the download, but a failure
+      // there must not stop the file from being fetched — the file is written
+      // to the documents directory, which always exists, and moved afterwards.
+      try {
+        await ensureModelsDir();
+      } catch {
+        // Reported when the move below fails.
+      }
 
-    // `lastAt` is zero until the first progress event arrives. The
-    // download is *started* here, but the time between starting it and
-    // the first event is the time the native module spent opening the
-    // connection — not the time the bytes took to arrive. Measuring
-    // against it made the first reading of the speed wildly wrong (a
-    // hundred bytes over a millisecond reads as 100 kB/s), and the
-    // readout is what people watch to decide whether to cancel.
-    let lastBytes = 0;
-    let lastAt = 0;
+      if (cancelled) throw new Error('Download cancelled');
+      if (await fs.exists(destination)) {
+        if (cancelled) throw new Error('Download cancelled');
+        emit({ received: 0, total: 0, fraction: 1, speed: 0 });
+        return destination;
+      }
 
-    const handle = fs.downloadFile(url, partial, {
-      onProgress: (received, total) => {
-        if (cancelled) return;
-        // The speed is the rate over the *last* interval. Dividing the
-        // bytes since the last update by the time since the *start* made
-        // the number drift downwards for the whole download and settle at
-        // the average, which is not what a speed readout should do.
-        const now = Date.now();
-        const seconds = lastAt ? (now - lastAt) / 1000 : 0;
-        const speed = seconds > 0 ? (received - lastBytes) / seconds : 0;
-        lastBytes = received;
-        lastAt = now;
-        emit({
-          received,
-          total: total > 0 ? total : 0,
-          fraction: total > 0 ? received / total : 0,
-          speed: speed > 0 ? speed : 0,
-        });
-      },
-    });
-    jobId = handle.jobId;
+      // `lastAt` is zero until the first progress event arrives. The
+      // download is *started* here, but the time between starting it and
+      // the first event is the time the native module spent opening the
+      // connection — not the time the bytes took to arrive.
+      let lastBytes = 0;
+      let lastAt = 0;
+      let lastTotal = 0;
+      let paused = false;
 
-    try {
+      const handle = fs.downloadFile(
+        url,
+        partial,
+        {
+          onBegin: (_total, received) => {
+            // A resumed response includes the bytes already on disk. Do not
+            // measure that old data as a new burst of network speed.
+            lastBytes = received ?? 0;
+            lastAt = 0;
+            paused = false;
+          },
+          onProgress: (received, total) => {
+            if (cancelled || paused) return;
+            const now = Date.now();
+            const seconds = lastAt ? (now - lastAt) / 1000 : 0;
+            const speed = seconds > 0 ? (received - lastBytes) / seconds : 0;
+            lastBytes = received;
+            lastAt = now;
+            lastTotal = total > 0 ? total : lastTotal;
+            emit({
+              received,
+              total: lastTotal,
+              fraction: lastTotal > 0 ? received / lastTotal : 0,
+              speed: speed > 0 ? speed : 0,
+            });
+          },
+          onPause: (received, total) => {
+            if (cancelled) return;
+            paused = true;
+            lastTotal = total > 0 ? total : lastTotal;
+            // The native paused event carries the actual on-disk offset.
+            // Publish it before notifying the queue so Pause never shows a
+            // stale percentage or a non-zero speed.
+            emit({
+              received,
+              total: lastTotal,
+              fraction: lastTotal > 0 ? received / lastTotal : 0,
+              speed: 0,
+            });
+            options?.onState?.('paused');
+          },
+          onResume: () => {
+            paused = false;
+            options?.onState?.('active');
+          },
+        },
+        options?.maxBytesPerSecond ?? 0,
+      );
+      downloadHandle = handle;
+      jobId = handle.jobId;
+      if (speedWhenReady !== undefined) {
+        const limit = speedWhenReady;
+        speedWhenReady = undefined;
+        handle.setMaxBytesPerSecond?.(limit);
+      }
+
+      // Pause/resume/cancel can be tapped while the asynchronous directory
+      // checks are still running. Apply the latest requested state once the
+      // native handle exists instead of silently dropping the action.
+      if (cancelled) handle.cancel();
+      else if (pauseWhenReady) {
+        pauseWhenReady = false;
+        handle.pause();
+      } else if (resumeWhenReady) {
+        resumeWhenReady = false;
+        handle.resume();
+      }
+
       await handle.promise;
+
+      if (cancelled) throw new Error('Download cancelled');
+
+      // The file has to actually be on the disk before it is moved into
+      // place. Without this check the failure appears later as a move
+      // error about a file nobody has heard of.
+      const written = await fs.fileSize(partial);
+      if (written === undefined) {
+        await removePartial();
+        throw new Error(
+          'The download finished without saving a file. The connection ' +
+            'probably dropped — try again.',
+        );
+      }
+      if (written === 0) {
+        await removePartial();
+        throw new Error('The server sent an empty file.');
+      }
+
+      // Verify before committing anything: exact size when known, GGUF
+      // magic, and SHA-256 when a trusted hash is known. Invalid or
+      // truncated data is discarded; transient connection failures above
+      // deliberately retain the partial file for a safe Range retry.
+      if (options?.expectedSizeBytes && written !== options.expectedSizeBytes) {
+        await removePartial();
+        throw new Error(
+          `The download is the wrong size (${written} bytes, expected ` +
+            `${options.expectedSizeBytes}). It was discarded — try again.`,
+        );
+      }
+
+      let magic: string;
+      try {
+        magic = await fs.read(partial, 4, 0, 'utf8');
+      } catch (err) {
+        await removePartial();
+        throw new Error(`The downloaded file could not be read: ${fs.describeFsError(err)}`);
+      }
+      if (magic !== 'GGUF') {
+        await removePartial();
+        throw new Error(
+          'What arrived is not a GGUF model file, so it was discarded.',
+        );
+      }
+
+      if (options?.expectedSha256) {
+        let actual: string;
+        try {
+          actual = (await fs.hash(partial, 'sha256')).toLowerCase();
+        } catch {
+          await removePartial();
+          throw new Error(
+            'The download could not be verified (hashing failed), so it ' +
+              'was discarded.',
+          );
+        }
+        if (actual !== options.expectedSha256.toLowerCase()) {
+          await removePartial();
+          throw new Error(
+            'The downloaded file does not match the published hash, so ' +
+              'it was discarded. Try downloading it again.',
+          );
+        }
+      }
+
+      // The directory may not exist after all — now it has to.
+      await ensureModelsDir();
+
+      if (await fs.exists(destination)) {
+        try {
+          await fs.unlink(destination);
+        } catch {
+          // ignore
+        }
+      }
+
+      try {
+        await fs.moveFile(partial, destination);
+      } catch (err) {
+        // A rename cannot cross filesystems, and it fails when the
+        // destination's folder is missing. Copying by hand says so much
+        // more clearly than the native error does.
+        try {
+          await fs.copyFile(partial, destination);
+          await removePartial();
+        } catch {
+          await removePartial();
+          throw new Error(
+            `The model downloaded but could not be saved to this device. ` +
+              fs.describeFsError(err),
+          );
+        }
+      }
+      return destination;
     } catch (err) {
-      // Clean up the partial file so a retry starts from scratch.
-      await removePartial();
-      if (cancelled) {
-        // The native job says "Download has been aborted", which is not
-        // something to show a person.
+      if (cancelled || (err instanceof Error && err.message === 'Download cancelled')) {
+        try {
+          await removePartial();
+        } catch (cleanupError) {
+          throw new Error(
+            'Download cancelled, but the partial file could not be removed: ' +
+              fs.describeFsError(cleanupError),
+          );
+        }
         throw new Error('Download cancelled');
       }
       if (err instanceof fs.DownloadStatusError) {
+        // The native bridge does not write HTTP error bodies to the partial
+        // file. RNFS can, so its status errors explicitly request cleanup.
+        if (!err.preservePartial) await removePartial();
         throw new Error(describeDownloadFailure(err, repo));
       }
+      // A connection reset, timeout, or native I/O failure is retryable.
+      // Keep the .part file: the next attempt asks for bytes=offset- and
+      // the native bridges validate the response before appending.
       throw new Error(fs.describeFsError(err));
     }
-
-    if (cancelled) {
-      await removePartial();
-      throw new Error('Download cancelled');
-    }
-
-    // The file has to actually be on the disk before it is moved into
-    // place. Without this check the failure appears later, as a move
-    // error about a file nobody has heard of — "ENOENT: … .gguf.part:
-    // open failed: ENOENT", which says nothing about what went wrong.
-    const written = await fs.fileSize(partial);
-    if (written === undefined) {
-      await removePartial();
-      throw new Error(
-        'The download finished without saving a file. The connection ' +
-          'probably dropped — try again.',
-      );
-    }
-    if (written === 0) {
-      await removePartial();
-      throw new Error('The server sent an empty file.');
-    }
-
-    // Verify before committing anything (V2 section 07): the exact
-    // size when the Hub reported one, the GGUF magic, and the SHA-256
-    // when a trusted hash is known. A truncated download, an HTML error
-    // page saved by mistake, or a file swapped on the CDN must never
-    // reach the models directory labelled as a model.
-    if (
-      options?.expectedSizeBytes &&
-      written !== options.expectedSizeBytes
-    ) {
-      await removePartial();
-      throw new Error(
-        `The download is the wrong size (${written} bytes, expected ` +
-          `${options.expectedSizeBytes}). It was discarded — try again.`,
-      );
-    }
-
-    const magic = await fs.read(partial, 4, 0, 'utf8');
-    if (magic !== 'GGUF') {
-      await removePartial();
-      throw new Error(
-        'What arrived is not a GGUF model file, so it was discarded.',
-      );
-    }
-
-    if (options?.expectedSha256) {
-      let actual: string;
-      try {
-        actual = (await fs.hash(partial, 'sha256')).toLowerCase();
-      } catch {
-        await removePartial();
-        throw new Error(
-          'The download could not be verified (hashing failed), so it ' +
-            'was discarded.',
-        );
-      }
-      if (actual !== options.expectedSha256.toLowerCase()) {
-        await removePartial();
-        throw new Error(
-          'The downloaded file does not match the published hash, so ' +
-            'it was discarded. Try downloading it again.',
-        );
-      }
-    }
-
-    // The directory may not exist after all — now it has to.
-    await ensureModelsDir();
-
-    if (await fs.exists(destination)) {
-      try {
-        await fs.unlink(destination);
-      } catch {
-        // ignore
-      }
-    }
-
-    try {
-      await fs.moveFile(partial, destination);
-    } catch (err) {
-      // A rename cannot cross filesystems, and it fails when the
-      // destination's folder is missing. Copying by hand says so much
-      // more clearly than the native error does.
-      try {
-        await fs.copyFile(partial, destination);
-        await removePartial();
-      } catch {
-        await removePartial();
-        throw new Error(
-          `The model downloaded but could not be saved to this device. ` +
-            fs.describeFsError(err),
-        );
-      }
-    }
-    return destination;
   })();
 
   const handle: DownloadHandle = {
     cancel: () => {
+      if (cancelled) return;
       cancelled = true;
-      if (jobId) {
-        fs.downloadFileCancel(jobId);
+      pauseWhenReady = false;
+      resumeWhenReady = false;
+      if (downloadHandle) downloadHandle.cancel();
+      else if (jobId) fs.downloadFileCancel(jobId);
+    },
+    pause: () => {
+      if (cancelled) return;
+      if (downloadHandle) downloadHandle.pause();
+      else {
+        pauseWhenReady = true;
+        resumeWhenReady = false;
+      }
+    },
+    resume: () => {
+      if (cancelled) return;
+      if (downloadHandle) downloadHandle.resume();
+      else {
+        pauseWhenReady = false;
+        resumeWhenReady = true;
+      }
+    },
+    setMaxBytesPerSecond: (limit: number) => {
+      if (downloadHandle?.setMaxBytesPerSecond) {
+        downloadHandle.setMaxBytesPerSecond(limit);
+      } else {
+        speedWhenReady = limit;
       }
     },
     promise,
@@ -449,11 +549,27 @@ export async function modelExists(repo: string, file: string): Promise<boolean> 
  * An imported model is under its own name, so it has to be looked up the
  * same way it was written — otherwise deleting it leaves the file behind.
  */
+/** Remove only resume data, leaving an already downloaded model intact. */
+export async function deletePartialModel(repo: string, file: string): Promise<void> {
+  const partial = stagingPathFor(repo, file);
+  try {
+    await fs.unlink(partial);
+  } catch (err) {
+    // Missing files are already deleted. A real unlink failure must reach
+    // the caller, otherwise Cancel/Delete can claim success while resume
+    // data remains on disk.
+    if (await fs.exists(partial)) throw err;
+  }
+}
+
 export async function deleteLocalModel(model: ModelEntry): Promise<void> {
   const path = modelLocalPath(model);
   if (await fs.exists(path)) {
     await fs.unlink(path);
   }
+  // Remove also discards any paused/interrupted resume data. Otherwise a
+  // later Retry could resurrect a file the person just deleted.
+  await deletePartialModel(model.repo, model.file);
 }
 
 export async function deleteModel(repo: string, file: string): Promise<void> {
@@ -461,6 +577,7 @@ export async function deleteModel(repo: string, file: string): Promise<void> {
   if (await fs.exists(path)) {
     await fs.unlink(path);
   }
+  await deletePartialModel(repo, file);
 }
 
 /** Every .gguf already on the device. */

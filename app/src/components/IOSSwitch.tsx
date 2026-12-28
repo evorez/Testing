@@ -52,19 +52,26 @@ export function IOSSwitch({
   const colorProgress = useRef(new Animated.Value(value ? 1 : 0)).current;
 
   useEffect(() => {
-    Animated.timing(knobProgress, {
+    const knobAnimation = Animated.timing(knobProgress, {
       toValue: value ? 1 : 0,
       duration: 220,
       easing: Easing.bezier(0.25, 0.1, 0.25, 1),
       useNativeDriver: true,
-    }).start();
-
-    Animated.timing(colorProgress, {
+    });
+    const colorAnimation = Animated.timing(colorProgress, {
       toValue: value ? 1 : 0,
       duration: 220,
       easing: Easing.bezier(0.25, 0.1, 0.25, 1),
       useNativeDriver: false,
-    }).start();
+    });
+    knobAnimation.start();
+    colorAnimation.start();
+    return () => {
+      knobAnimation.stop();
+      colorAnimation.stop();
+      knobProgress.stopAnimation();
+      colorProgress.stopAnimation();
+    };
   }, [value, knobProgress, colorProgress]);
 
   const knobLeft = knobProgress.interpolate({

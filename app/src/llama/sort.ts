@@ -77,6 +77,9 @@ export function sortModels(
 
   /** The community's favourites first; the size breaks a tie. */
   const byLikes = (a: ModelEntry, b: ModelEntry) => {
+    const ar = a.featuredRank ?? 999;
+    const br = b.featuredRank ?? 999;
+    if (ar !== br) return ar - br;
     const la = a.likes ?? 0;
     const lb = b.likes ?? 0;
     if (la !== lb) return lb - la;

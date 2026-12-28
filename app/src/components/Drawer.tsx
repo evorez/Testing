@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -12,7 +12,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { glassPanel, radius, spacing, typography } from '../theme';
-import { BrandTile } from './BrandMark';
+import { BrandMark } from './BrandMark';
+import { atomicColors } from './AtomicUI';
 import { Icon } from './Icon';
 
 /** Grows a small control's touch target to 48dp without changing its size. */
@@ -54,6 +55,9 @@ export function Drawer({
   onCreateProject,
   onDeleteProject,
   onMoveToProject,
+  onOpenImages,
+  onOpenSettings,
+  onQuickPrompt,
 }: {
   visible: boolean;
   conversations: Conversation[];
@@ -71,6 +75,12 @@ export function Drawer({
   onCreateProject?: (name: string) => boolean;
   onDeleteProject?: (id: string) => void;
   onMoveToProject?: (conversationId: string, projectId: string | null) => void;
+  /** Open the image attachment picker from the reference drawer. */
+  onOpenImages?: () => void;
+  /** Open the reference Settings home from the drawer. */
+  onOpenSettings?: () => void;
+  /** Start a chat with a useful first prompt when history is empty. */
+  onQuickPrompt?: (text: string) => void;
 }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -85,6 +95,11 @@ export function Drawer({
   const [projectFilter, setProjectFilter] = useState<string | null>(null);
   const [creatingProject, setCreatingProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const colors = atomicColors(theme);
+  useEffect(() => {
+    if (!visible) setToolsOpen(false);
+  }, [visible]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return conversations.filter(c => {
@@ -135,28 +150,69 @@ export function Drawer({
     >
       <View style={styles.headerRow}>
         <View style={styles.brandRow}>
-          <BrandTile
-            size={28}
-            background={theme.accentFill}
-            color={theme.onAccent}
-          />
-          <Text style={[styles.brand, { color: theme.ink }, typography.title3]}>
-            Evorez Ai
+          <BrandMark size={30} color={colors.ink} />
+          <Text style={[styles.brand, { color: colors.ink }, typography.title3]}>
+            Atomic Chat
           </Text>
         </View>
-        {!wide ? (
+        <View style={styles.headerActions}>
           <Pressable
-            onPress={onClose}
+            onPress={() => setToolsOpen(true)}
             hitSlop={12}
             style={styles.closeButton}
             accessibilityRole="button"
-            accessibilityLabel="Close menu"
+            accessibilityLabel="Chat tools"
           >
-            <Icon name="close" size={20} color={theme.inkSoft} />
+            <Icon name="sliders" size={19} color={colors.secondary} />
           </Pressable>
-        ) : null}
+          {!wide ? (
+            <Pressable
+              onPress={onClose}
+              hitSlop={12}
+              style={styles.closeButton}
+              accessibilityRole="button"
+              accessibilityLabel="Close menu"
+            >
+              <Icon name="close" size={22} color={colors.ink} />
+            </Pressable>
+          ) : null}
+        </View>
       </View>
 
+      {onOpenImages ? (
+        <Pressable
+          onPress={onOpenImages}
+          style={styles.referenceRow}
+          accessibilityRole="button"
+          accessibilityLabel="Images"
+        >
+          <Icon name="image" size={23} color={colors.ink} />
+          <Text style={[styles.referenceRowText, { color: colors.ink }]}>
+            Images
+          </Text>
+        </Pressable>
+      ) : null}
+
+      <View
+        style={[
+          styles.advancedTools,
+          { backgroundColor: colors.field },
+          !toolsOpen && styles.advancedToolsHidden,
+        ]}
+      >
+        <Pressable
+          onPress={() => setToolsOpen(false)}
+          accessibilityRole="button"
+          accessibilityLabel="Close chat tools"
+          style={styles.closeTools}
+        >
+          <Text style={[styles.closeToolsText, { color: colors.ink }]}>
+            Close chat tools
+          </Text>
+        </Pressable>
+        <Text style={[styles.sectionLabel, { color: colors.secondary }]}>
+          Conversations
+        </Text>
       <Pressable
         onPress={onNewChat}
         style={[styles.newChat, { backgroundColor: theme.accentFill }]}
@@ -319,8 +375,10 @@ export function Drawer({
         </View>
       ) : null}
 
-      <Text style={[styles.sectionLabel, { color: theme.inkFaint }]}>
-        Conversations
+      </View>
+
+      <Text style={[styles.historyLabel, { color: colors.secondary }]}>
+        History
       </Text>
 
       <ScrollView
@@ -329,15 +387,29 @@ export function Drawer({
         showsVerticalScrollIndicator={false}
       >
         {filtered.length === 0 ? (
-          <Text style={[styles.empty, { color: theme.inkFaint }]}>
-            {query.trim()
-              ? `No chats match “${query.trim()}”.`
-              : projectFilter === 'unfiled'
-                ? 'Every chat is filed in a project.'
-                : projectFilter
-                  ? `No chats are filed under “${projectNameFor(projectFilter) ?? 'that project'}” yet.`
-                  : 'Your conversations will appear here.'}
-          </Text>
+          <>
+            <Text style={[styles.empty, { color: colors.secondary }]}>
+              {query.trim()
+                ? `No chats match “${query.trim()}”.`
+                : projectFilter === 'unfiled'
+                  ? 'Every chat is filed in a project.'
+                  : projectFilter
+                    ? `No chats are filed under “${projectNameFor(projectFilter) ?? 'that project'}” yet.`
+                    : 'Your conversations will appear here.'}
+            </Text>
+            {!query.trim() && !projectFilter && onQuickPrompt ? (
+              <Pressable
+                onPress={() => onQuickPrompt('Kya haal hai')}
+                accessibilityRole="button"
+                accessibilityLabel="Start chat: Kya haal hai"
+                style={[styles.item, styles.quickPrompt, { backgroundColor: colors.field }]}
+              >
+                <Text style={[styles.itemText, { color: colors.ink }]}>
+                  Kya haal hai
+                </Text>
+              </Pressable>
+            ) : null}
+          </>
         ) : (
           filtered.map(conversation => {
             const active = conversation.id === activeId;
@@ -350,7 +422,7 @@ export function Drawer({
                 accessibilityState={{ selected: active }}
                 style={[
                   styles.item,
-                  active && { backgroundColor: theme.accentWash },
+                  active && { backgroundColor: colors.field },
                 ]}
                 hitSlop={TOUCH_SLOP}
               >
@@ -362,7 +434,7 @@ export function Drawer({
                 <Text
                   style={[
                     styles.itemText,
-                    { color: active ? theme.ink : theme.inkSoft },
+                    { color: active ? colors.ink : colors.secondary },
                     typography.bodySm,
                     active && styles.itemTextActive,
                   ]}
@@ -434,6 +506,19 @@ export function Drawer({
           })
         )}
       </ScrollView>
+      {onOpenSettings ? (
+        <Pressable
+          onPress={onOpenSettings}
+          style={[styles.settingsRow, { borderTopColor: theme.border }]}
+          accessibilityRole="button"
+          accessibilityLabel="Settings"
+        >
+          <Icon name="sliders" size={23} color={colors.ink} />
+          <Text style={[styles.referenceRowText, { color: colors.ink }]}>
+            Settings
+          </Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 
@@ -466,8 +551,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: spacing.xs,
+    marginBottom: spacing.xl,
+  },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  advancedTools: {
+    borderRadius: radius.md,
+    padding: spacing.sm,
     marginBottom: spacing.lg,
   },
+  advancedToolsHidden: { display: 'none' },
+  closeTools: { alignSelf: 'flex-end', padding: spacing.xs },
+  closeToolsText: { fontSize: 13, fontWeight: '600' },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -499,6 +593,31 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, fontSize: 14.5, paddingVertical: spacing.xs },
 
+  referenceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 52,
+    paddingHorizontal: spacing.sm,
+    marginBottom: spacing.lg,
+  },
+  referenceRowText: { fontSize: 18, fontWeight: '400' },
+  historyLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    paddingHorizontal: spacing.sm,
+    marginTop: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  settingsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    minHeight: 52,
+    paddingHorizontal: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+
   sectionLabel: {
     fontSize: 12,
     fontWeight: '500',
@@ -515,13 +634,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
-    borderRadius: radius.sm,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.sm,
-    marginBottom: 2,
-    minHeight: 36,
+    borderRadius: radius.md,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    minHeight: 56,
   },
-  itemText: { flex: 1, fontSize: 13, lineHeight: 18 },
+  quickPrompt: { marginTop: spacing.sm },
+  itemText: { flex: 1, fontSize: 17, lineHeight: 23 },
   branchTag: { fontSize: 10.5, fontWeight: '600', letterSpacing: 0.4 },
   projectRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.sm },
   projectChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: radius.pill ?? 999, paddingHorizontal: spacing.sm, paddingVertical: 5 },

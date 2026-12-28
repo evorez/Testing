@@ -41,7 +41,6 @@ export function IOSSlider({
   step,
   format,
   onChange,
-  hint,
 }: {
   label: string;
   value: number;
@@ -50,8 +49,6 @@ export function IOSSlider({
   step: number;
   format?: (v: number) => string;
   onChange: (v: number) => void;
-  /** A line under the slider explaining what it does. */
-  hint?: string;
 }) {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
@@ -180,9 +177,6 @@ export function IOSSlider({
         />
       </View>
 
-      {hint ? (
-        <Text style={[styles.hint, { color: theme.inkFaint }]}>{hint}</Text>
-      ) : null}
     </View>
   );
 }
@@ -222,10 +216,5 @@ const styles = StyleSheet.create({
     width: KNOB,
     height: KNOB,
     borderRadius: KNOB / 2,
-  },
-  hint: {
-    fontSize: 13,
-    lineHeight: 18,
-    marginTop: 2,
   },
 });

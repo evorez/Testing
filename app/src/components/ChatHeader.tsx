@@ -4,25 +4,15 @@ import { useTheme } from '../theme/ThemeProvider';
 import { glassBar, radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 
-/**
- * Grows a small icon's touch target to 48dp without changing its size.
- */
+/** A comfortable touch target without making the bar look bulky. */
 export const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
 /**
- * The top bar of the chat screen.
+ * The compact chat bar.
  *
- * Three controls, and all three of them have to do something — this is
- * the bar that used to be three dead ends:
- *
- *   ☰        opens the conversation drawer
- *   <model>  opens the model sheet
- *   🔍       opens the HuggingFace browser
- *
- * The model is a *pill*: a rounded outline with the name inside it and
- * a chevron, the way Atomic Chat puts its model selector in the corner
- * of the thread. The bar itself carries no chrome beyond a hairline, so
- * the pill is the only thing that draws the eye.
+ * The model pill is the centre of attention. The menu stays on the left;
+ * search/models and the settings controls stay together on the right so
+ * there is no bottom navigation bar to compete with the conversation.
  */
 export function ChatHeader({
   title,
@@ -31,18 +21,16 @@ export function ChatHeader({
   onPressTitle,
   onSearch,
   onFindInChat,
+  onOpenControls,
   titleLabel,
 }: {
-  /** What the middle of the bar says. */
   title: string;
-  /** The drawer button is only there when there is no permanent sidebar. */
   showMenu: boolean;
   onMenu: () => void;
   onPressTitle: () => void;
   onSearch?: () => void;
-  /** Toggle find-in-this-chat. Separate from model search. */
   onFindInChat?: () => void;
-  /** The spoken label for the middle control. */
+  onOpenControls?: () => void;
   titleLabel: string;
 }) {
   const theme = useTheme();
@@ -53,14 +41,14 @@ export function ChatHeader({
         <Pressable
           onPress={onMenu}
           hitSlop={TOUCH_SLOP}
-          style={styles.menuButton}
+          style={[styles.circle, { backgroundColor: theme.surfaceSunken }]}
           accessibilityRole="button"
           accessibilityLabel="Open menu"
         >
           <Icon name="menu" size={20} color={theme.ink} />
         </Pressable>
       ) : (
-        <View style={styles.menuButton} />
+        <View style={styles.circle} />
       )}
 
       <Pressable
@@ -79,36 +67,46 @@ export function ChatHeader({
         <Text style={[styles.pillText, { color: theme.accent }]} numberOfLines={1}>
           {title}
         </Text>
-        <Icon name="chevronDown" size={12} color={theme.inkFaint} />
+        <Icon name="chevronDown" size={12} color={theme.inkSoft} />
       </Pressable>
 
-      <View style={styles.spacer} />
+      <View style={styles.controls}>
+        {onFindInChat ? (
+          <Pressable
+            onPress={onFindInChat}
+            hitSlop={TOUCH_SLOP}
+            style={styles.control}
+            accessibilityRole="button"
+            accessibilityLabel="Find in this chat"
+          >
+            <Icon name="search" size={17} color={theme.inkSoft} />
+          </Pressable>
+        ) : null}
 
-      {onFindInChat ? (
-        <Pressable
-          onPress={onFindInChat}
-          hitSlop={TOUCH_SLOP}
-          style={styles.menuButton}
-          accessibilityRole="button"
-          accessibilityLabel="Find in this chat"
-        >
-          <Icon name="search" size={17} color={theme.inkSoft} />
-        </Pressable>
-      ) : null}
+        {onSearch ? (
+          <Pressable
+            onPress={onSearch}
+            hitSlop={TOUCH_SLOP}
+            style={styles.control}
+            accessibilityRole="button"
+            accessibilityLabel="Search models"
+          >
+            <Icon name="layers" size={18} color={theme.inkSoft} />
+          </Pressable>
+        ) : null}
 
-      {onSearch ? (
-        <Pressable
-          onPress={onSearch}
-          hitSlop={TOUCH_SLOP}
-          style={styles.menuButton}
-          accessibilityRole="button"
-          accessibilityLabel="Search models"
-        >
-          <Icon name="search" size={19} color={theme.ink} />
-        </Pressable>
-      ) : (
-        <View style={styles.menuButton} />
-      )}
+        {onOpenControls ? (
+          <Pressable
+            onPress={onOpenControls}
+            hitSlop={TOUCH_SLOP}
+            style={[styles.circle, { backgroundColor: theme.surfaceSunken }]}
+            accessibilityRole="button"
+            accessibilityLabel="Chat controls"
+          >
+            <Icon name="sliders" size={18} color={theme.ink} />
+          </Pressable>
+        ) : null}
+      </View>
     </View>
   );
 }
@@ -118,25 +116,38 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.sm,
-    // Atomic Chat's page header is 3rem; a touch taller than the old 44
-    // because the pill inside it is 32 tall plus its padding.
-    height: 48,
+    minHeight: 52,
+    gap: spacing.xs,
   },
-  spacer: { flex: 1 },
+  circle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   pill: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing.xs,
-    maxWidth: '62%',
-    height: 32,
+    minWidth: 0,
+    maxWidth: 300,
+    height: 36,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
+    alignSelf: 'center',
   },
   pillText: { ...typography.footnote, fontWeight: '500', flexShrink: 1 },
-  menuButton: {
-    // 44dp so the icon is an easy target on a phone.
-    width: 44,
+  controls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 0,
+  },
+  control: {
+    width: 36,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',

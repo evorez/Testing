@@ -42,20 +42,22 @@ async function renderApp() {
   // machine a fixed wait ends before the bootstrap has, and the test
   // then asserts against a tree that is not ready.
   await waitFor(() =>
-    collectText(tree.toJSON()).includes('How can I help you today?'),
+    collectText(tree.toJSON()).includes('What can I help with?'),
   );
 
   return tree.toJSON();
 }
 
 test('renders the app shell without crashing', async () => {
-  const texts = collectText(await renderApp());
+  const json = await renderApp();
+  const texts = collectText(json);
 
-  expect(texts).toContain('How can I help you today?');
-  expect(texts).toContain('Choose a model');
-  expect(texts).toContain('Chat');
-  expect(texts).toContain('Models');
-  expect(texts).toContain('Settings');
+  expect(texts).toContain('What can I help with?');
+  expect(texts).toContain('Evorez Ai');
+  const labels = collectLabels(json);
+  expect(labels).toContain('Open menu');
+  expect(labels).toContain('Chat controls');
+  expect(labels).toContain('Search models');
 });
 
 test('keeps Models and Discover as one section', async () => {
@@ -71,7 +73,7 @@ test('renders without a model selected and without crashing', async () => {
 
   // With no model loaded the header falls back to the app name.
   expect(texts).toContain('Evorez Ai');
-  expect(texts).toContain('Choose a model');
+  expect(texts).toContain('What can I help with?');
 });
 
 test('the conversation drawer is mounted on a phone, not only on a tablet', async () => {

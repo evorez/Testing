@@ -67,6 +67,8 @@ export type PersistedSettings = ChatSettings & {
   freeModelsOnly: boolean;
   /** Estimated USD/day budget for cloud sends; 0 = no limit. */
   dailyLimitUsd: number;
+  /** Maximum model-download rate in bytes/second; 0 = unlimited. */
+  downloadSpeedLimitBps: number;
   /**
    * Active performance profile (V2 section 08). Moving a perf
    * slider flips this to 'custom' — the label follows the values.
@@ -111,6 +113,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   cloudScope: 'message-quote',
   freeModelsOnly: false,
   dailyLimitUsd: 0,
+  downloadSpeedLimitBps: 0,
   perfProfile: 'balanced',
   activeAgentId: null,
   memoryEnabled: false,
@@ -217,6 +220,15 @@ export async function loadSettings(): Promise<PersistedSettings> {
           : 0,
         0,
         1000,
+      ),
+      downloadSpeedLimitBps: Math.round(
+        clamp(
+          typeof parsed.downloadSpeedLimitBps === 'number'
+            ? parsed.downloadSpeedLimitBps
+            : 0,
+          0,
+          100 * 1024 * 1024,
+        ),
       ),
     };
   } catch {

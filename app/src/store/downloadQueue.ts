@@ -5,21 +5,20 @@ import type { ModelEntry } from '../types';
  * Persistent download queue records (V2 section 07).
  *
  * Every download the person starts is recorded here and survives the
- * app being killed: what was fetching, how far it got is *not*
- * resumable on this stack (the native downloader cannot append to a
- * partial file, so no fake resume is offered), but the record is —
- * an interrupted download reappears as "Interrupted" with a Retry
- * that starts it again cleanly, instead of vanishing silently.
+ * app being killed, the record is restored as "Interrupted". The
+ * stable .part file is retained, so Retry can request the remaining
+ * bytes with a Range request instead of starting over blindly.
  *
- * Pause is likewise not offered: stop = cancel, and the record says
- * so. Records settle to done/failed/cancelled; only records that
- * still need the person's attention (queued, active, failed,
- * interrupted, cancelled) are worth keeping across launches.
+ * Pause is a native state too: the record remains paused while the
+ * partial file and native job are retained. Records settle to
+ * done/failed/cancelled; only records that still need attention are
+ * kept across launches.
  */
 
 export type QueueState =
   | 'queued'
   | 'active'
+  | 'paused'
   | 'done'
   | 'failed'
   | 'cancelled'
@@ -78,7 +77,9 @@ export function recordFromModel(
  */
 export function recoverQueue(records: QueueRecord[]): QueueRecord[] {
   return records.map(r =>
-    r.state === 'active' ? { ...r, state: 'interrupted' as const } : r,
+    r.state === 'active' || r.state === 'paused'
+      ? { ...r, state: 'interrupted' as const }
+      : r,
   );
 }
 
