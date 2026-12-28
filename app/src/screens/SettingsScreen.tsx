@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,6 +18,7 @@ import { IOSSegmented } from '../components/IOSSegmented';
 import { IOSSlider } from '../components/IOSSlider';
 import { IOSSwitch } from '../components/IOSSwitch';
 import { Icon, type IconName } from '../components/Icon';
+import { PERF_PROFILES, applyProfile } from '../llama/perfProfiles';
 
 /**
  * The settings screen.
@@ -273,12 +275,84 @@ export function SettingsScreen({
             max={2048}
             step={32}
             format={v => String(v)}
-            onChange={v => updateSettings({ maxTokens: v })}
+            onChange={v =>
+              updateSettings({ maxTokens: v, perfProfile: 'custom' })
+            }
             hint="How long an answer may get before it is cut off."
           />
         </ListSection>
 
         <ListSection header="Performance">
+          <View style={styles.profileRow}>
+            {PERF_PROFILES.map(profile => {
+              const selected = settings.perfProfile === profile.id;
+              return (
+                <Pressable
+                  key={profile.id}
+                  onPress={() =>
+                    updateSettings({
+                      ...applyProfile(profile.id, device?.cores),
+                      perfProfile: profile.id,
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`${profile.label} profile`}
+                  accessibilityState={{ selected }}
+                  style={[
+                    styles.profileChip,
+                    {
+                      borderColor: theme.border,
+                      backgroundColor: selected
+                        ? theme.accentWash
+                        : theme.surface,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.profileChipText,
+                      { color: selected ? theme.accent : theme.ink },
+                    ]}
+                  >
+                    {profile.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            <View
+              style={[
+                styles.profileChip,
+                {
+                  borderColor: theme.border,
+                  backgroundColor:
+                    settings.perfProfile === 'custom'
+                      ? theme.accentWash
+                      : theme.surface,
+                },
+              ]}
+              accessibilityLabel="Custom profile — sliders below set the values"
+            >
+              <Text
+                style={[
+                  styles.profileChipText,
+                  {
+                    color:
+                      settings.perfProfile === 'custom'
+                        ? theme.accent
+                        : theme.inkSoft,
+                  },
+                ]}
+              >
+                Custom
+              </Text>
+            </View>
+          </View>
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            {settings.perfProfile === 'custom'
+              ? 'Your own mix of the sliders below.'
+              : PERF_PROFILES.find(p => p.id === settings.perfProfile)
+                  ?.blurb}
+          </Text>
           <IOSSlider
             label="Context size"
             value={settings.contextSize}
@@ -286,7 +360,9 @@ export function SettingsScreen({
             max={8192}
             step={512}
             format={v => String(v)}
-            onChange={v => updateSettings({ contextSize: v })}
+            onChange={v =>
+              updateSettings({ contextSize: v, perfProfile: 'custom' })
+            }
             hint="The KV cache grows linearly with this. Doubling it roughly doubles the memory the model needs — on a phone, keep it small."
           />
           <IOSSlider
@@ -296,7 +372,9 @@ export function SettingsScreen({
             max={device?.cores ?? 8}
             step={1}
             format={v => String(v)}
-            onChange={v => updateSettings({ threads: v })}
+            onChange={v =>
+              updateSettings({ threads: v, perfProfile: 'custom' })
+            }
             hint="Phones mix fast and slow cores. Start at 4 and compare with 2 or 6 — more threads than big cores is usually slower."
           />
           <IOSSlider
@@ -308,6 +386,27 @@ export function SettingsScreen({
             format={v => (v === 99 ? 'All' : String(v))}
             onChange={v => updateSettings({ gpuLayers: v })}
             hint="Android GPU backends are device-specific and crash with flash attention, so Evorez Ai keeps Android on CPU. On iOS, 99 offloads everything to Metal."
+          />
+          <ListRow
+            title="Batch size"
+            detail="Set by the engine on this build — not adjustable."
+            value="256"
+          />
+          <ListRow
+            title="KV cache quantisation"
+            detail="Not supported by this llama.cpp build."
+            value="—"
+          />
+          <ListRow
+            title="FlashAttention"
+            detail="Not exposed by this build's loader."
+            value="—"
+          />
+          <ListRow
+            title="Memory mapping"
+            detail="Models are memory-mapped and locked while loaded."
+            value="On"
+            last
           />
         </ListSection>
 
@@ -409,6 +508,26 @@ const styles = StyleSheet.create({
   },
   hint: { fontSize: 12.5, lineHeight: 17, marginTop: 4, marginBottom: spacing.sm },
 
+  profileRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
+  },
+  profileChip: {
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+  },
+  profileChipText: { fontSize: 12.5, fontWeight: '600' },
+  profileBlurb: {
+    fontSize: 12,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xs,
+  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -2,6 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_SETTINGS, type ChatSettings } from '../types';
 import type { ModelEntry } from '../types';
 import type { DisclosureScope } from '../agent/quotes';
+import {
+  inferProfile,
+  isPerfProfileId,
+  type PerfProfileId,
+} from '../llama/perfProfiles';
 
 const SETTINGS_KEY = 'phoneai.settings.v1';
 
@@ -61,6 +66,11 @@ export type PersistedSettings = ChatSettings & {
   freeModelsOnly: boolean;
   /** Estimated USD/day budget for cloud sends; 0 = no limit. */
   dailyLimitUsd: number;
+  /**
+   * Active performance profile (V2 section 08). Moving a perf
+   * slider flips this to 'custom' — the label follows the values.
+   */
+  perfProfile: PerfProfileId;
 };
 
 export type CloudProviderSettings = {
@@ -85,6 +95,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   cloudScope: 'message-quote',
   freeModelsOnly: false,
   dailyLimitUsd: 0,
+  perfProfile: 'balanced',
 };
 
 export async function loadSettings(): Promise<PersistedSettings> {
@@ -131,6 +142,25 @@ export async function loadSettings(): Promise<PersistedSettings> {
         parsed.cloudScope === 'full-thread'
           ? parsed.cloudScope
           : 'message-quote',
+      // Saved before profiles existed: earn the name only on an
+      // exact preset match, otherwise the honest label is Custom.
+      perfProfile: isPerfProfileId(parsed.perfProfile)
+        ? parsed.perfProfile
+        : inferProfile({
+            threads: Math.round(
+              clamp(parsed.threads ?? DEFAULT_PERSISTED.threads, 1, 16),
+            ),
+            contextSize: Math.round(
+              clamp(
+                parsed.contextSize ?? DEFAULT_PERSISTED.contextSize,
+                512,
+                32768,
+              ),
+            ),
+            maxTokens: Math.round(
+              clamp(parsed.maxTokens ?? DEFAULT_PERSISTED.maxTokens, 32, 4096),
+            ),
+          }),
       freeModelsOnly: parsed.freeModelsOnly === true,
       dailyLimitUsd: clamp(
         typeof parsed.dailyLimitUsd === 'number'
