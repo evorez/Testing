@@ -113,6 +113,9 @@ export function conversationToMarkdown(conv: Conversation): string {
       lines.push('');
     }
     lines.push(m.content, '');
+    if (m.toolSourceUrl) {
+      lines.push(`_Source: ${m.toolSourceUrl}_`, '');
+    }
     if (m.toolCalls?.length) {
       lines.push(
         `_Tools used: ${m.toolCalls.map(c => c.name).join(', ')}_`,

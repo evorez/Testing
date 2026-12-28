@@ -21,6 +21,7 @@ export type QuoteSelection = {
 /** Who a source message is attributed to when it is quoted. */
 export function authorLabelFor(message: ChatMessage): string {
   if (message.role === 'user') return 'You';
+  if (message.role === 'tool') return message.toolName ?? 'tool';
   return message.modelLabel?.trim() || 'Evorez Ai';
 }
 

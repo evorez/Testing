@@ -374,6 +374,12 @@ export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
         content: output,
         toolCallId: call.id,
         toolName: call.name,
+        // The citation handle: which page this came from.
+        toolSourceUrl:
+          call.name === 'web_fetch' &&
+          typeof call.args.url === 'string'
+            ? call.args.url
+            : undefined,
         isError,
         createdAt: Date.now(),
       });

@@ -9,6 +9,7 @@ import {
   TextInput,
   Vibration,
   View,
+  Linking,
   type AccessibilityActionEvent,
 } from 'react-native';
 import type { ChatMessage, QuoteRef } from '../types';
@@ -143,7 +144,7 @@ export const MessageBubble = memo(function MessageBubbleView({
   );
 
   if (message.role === 'tool') {
-    return <ToolCard message={message} />;
+    return <ToolCard message={message} onReply={onReply} />;
   }
 
   const glyphOpacity = offset.interpolate({
@@ -551,9 +552,23 @@ export const MessageBubble = memo(function MessageBubbleView({
   );
 });
 
-function ToolCard({ message }: { message: ChatMessage }) {
+function ToolCard({
+  message,
+  onReply,
+}: {
+  message: ChatMessage;
+  onReply?: (message: ChatMessage, selectionExcerpt?: string) => void;
+}) {
   const theme = useTheme();
   const failed = message.isError;
+  const [openError, setOpenError] = useState(false);
+  const sourceUrl = message.toolSourceUrl;
+
+  const openSource = () => {
+    if (!sourceUrl) return;
+    setOpenError(false);
+    Linking.openURL(sourceUrl).catch(() => setOpenError(true));
+  };
 
   return (
     <View style={styles.toolWrap}>
@@ -581,7 +596,56 @@ function ToolCard({ message }: { message: ChatMessage }) {
               failed
             </Text>
           ) : null}
+          {sourceUrl ? (
+            <Pressable
+              onPress={failed ? undefined : openSource}
+              disabled={!!failed}
+              accessibilityRole="button"
+              accessibilityLabel={
+                failed
+                  ? `Source unavailable: ${sourceUrl}`
+                  : `Open source: ${sourceUrl}`
+              }
+              accessibilityState={{ disabled: !!failed }}
+              hitSlop={8}
+              style={[
+                styles.sourceChip,
+                {
+                  backgroundColor: theme.accentWash,
+                  opacity: failed ? 0.55 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.sourceChipText, { color: theme.accent }]}
+                numberOfLines={1}
+              >
+                {failed ? 'Source unavailable' : 'Source'}
+              </Text>
+            </Pressable>
+          ) : null}
+          {onReply ? (
+            <Pressable
+              onPress={() => onReply(message, undefined)}
+              accessibilityRole="button"
+              accessibilityLabel="Reply about this tool result"
+              hitSlop={8}
+              style={styles.toolReply}
+            >
+              <Icon name="reply" size={12} color={theme.accent} />
+              <Text
+                style={[styles.sourceChipText, { color: theme.accent }]}
+              >
+                Reply
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
+        {openError ? (
+          <Text style={[styles.toolStatus, { color: theme.danger }]}>
+            Could not open this link.
+          </Text>
+        ) : null}
         <Text
           style={[
             styles.toolBody,
@@ -681,6 +745,20 @@ const styles = StyleSheet.create({
   toolHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 6 },
   toolDot: { width: 7, height: 7, borderRadius: 4, marginRight: 6 },
   toolName: { fontSize: 12, fontWeight: '500', letterSpacing: 0.2 },
+  sourceChip: {
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 3,
+    marginLeft: spacing.xs,
+  },
+  sourceChipText: { fontSize: 11.5, fontWeight: '600' },
+  toolReply: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginLeft: spacing.xs,
+    paddingVertical: 3,
+  },
   toolStatus: { fontSize: 12, fontWeight: '500', marginLeft: spacing.sm },
   toolBody: {},
 });

@@ -44,6 +44,12 @@ export type ChatMessage = {
   /** Set on role === 'tool'. */
   toolCallId?: string;
   toolName?: string;
+  /**
+   * URL a fetch tool read (V2 section 14): the citation handle.
+   * Rendered as a source chip that opens the page; absent when
+   * the tool has no source.
+   */
+  toolSourceUrl?: string;
   /** True when a tool returned an error. */
   isError?: boolean;
   createdAt: number;

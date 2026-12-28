@@ -262,6 +262,9 @@ const webFetch: ToolSpec = {
     if (!/^https?:\/\//i.test(url)) {
       return 'Error: only http(s) URLs are supported.';
     }
+    if (isPrivateHost(url)) {
+      return 'Error: private or local addresses are not fetched. Use a public URL.';
+    }
     try {
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 15000);
@@ -296,6 +299,47 @@ const webFetch: ToolSpec = {
     }
   },
 };
+
+/**
+ * Private/loopback hosts are never fetched (V2 section 14):
+ * research reads the public web, not the user's router or LAN.
+ * This is a hostname-level guard — DNS rebinding to a private
+ * address is still possible in principle and is not claimed
+ * solved here.
+ */
+export function isPrivateHost(rawUrl: string): boolean {
+  let host: string;
+  try {
+    host = new URL(rawUrl).hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  } catch {
+    return true;
+  }
+  if (host === 'localhost' || host.endsWith('.local')) {
+    return true;
+  }
+  // IPv6 literals only — an ordinary DNS name may start with 'fc'.
+  if (
+    host.includes(':') &&
+    (host === '::1' ||
+      host.startsWith('fe8') ||
+      host.startsWith('fe9') ||
+      host.startsWith('fea') ||
+      host.startsWith('feb') ||
+      host.startsWith('fc') ||
+      host.startsWith('fd'))
+  ) {
+    return true;
+  }
+  const parts = host.split('.');
+  if (parts.length === 4 && parts.every(p => /^\d+$/.test(p))) {
+    const [a, b] = parts.map(Number);
+    if (a === 10 || a === 127 || a === 0) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 169 && b === 254) return true;
+  }
+  return false;
+}
 
 export const TOOLS: ToolSpec[] = [
   calculator,
