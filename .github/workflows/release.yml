@@ -489,28 +489,19 @@ jobs:
           run-id: ${{ inputs.debug_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Emit Kotlin diagnostics
+      - name: Emit complete Gradle log
         run: |
           LOG=$(find /tmp/evorez-gradle-log -type f -name '*.log' | head -1)
           CLEAN="$RUNNER_TEMP/gradle-build-clean.log"
           tr '\r' '\n' < "$LOG" | sed -r 's/\x1B\[[0-9;]*[mK]//g' > "$CLEAN"
-          grep -nE 'e: .*\\.(kt|java)|error: .*\\.(kt|java)|Compilation error|Caused by|FAILURE:' "$CLEAN" | tail -10 | while IFS= read -r line; do
-            escaped=${line//%/%25}
-            echo "::error::$escaped"
-          done
-
-      - name: Emit Gradle failure context
-        run: |
-          LOG=$(find /tmp/evorez-gradle-log -type f -name '*.log' | head -1)
-          CLEAN="$RUNNER_TEMP/gradle-build-clean.log"
-          if [ ! -f "$CLEAN" ]; then
-            tr '\r' '\n' < "$LOG" | sed -r 's/\x1B\[[0-9;]*[mK]//g' > "$CLEAN"
-          fi
-          grep -n -B 3 -A 8 -m 1 -E 'e: .*\\.(kt|java)|error: .*\\.(kt|java)|Compilation error' "$CLEAN" | head -10 | while IFS= read -r line; do
-            escaped=${line//%/%25}
-            echo "::notice::$escaped"
-          done
-          tail -30 "$CLEAN" | nl -ba | head -10 | while IFS= read -r line; do
-            escaped=${line//%/%25}
-            echo "::notice::TAIL=$escaped"
-          done
+          rm -f "$RUNNER_TEMP"/gradle-chunk-*
+          split -l 120 "$CLEAN" "$RUNNER_TEMP/gradle-chunk-"
+          python3 - <<'PY'
+          import glob
+          import os
+          for path in sorted(glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "gradle-chunk-*"))):
+              with open(path, "r", encoding="utf-8", errors="replace") as source:
+                  data = source.read()
+              data = data.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::notice::CHUNK=" + os.path.basename(path) + ":" + data)
+          PY
