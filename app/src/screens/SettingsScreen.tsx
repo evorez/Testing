@@ -19,6 +19,11 @@ import { IOSSlider } from '../components/IOSSlider';
 import { IOSSwitch } from '../components/IOSSwitch';
 import { Icon, type IconName } from '../components/Icon';
 import { PERF_PROFILES, applyProfile } from '../llama/perfProfiles';
+import {
+  SAMPLING_PRESETS,
+  detectPreset,
+  presetByName,
+} from '../store/presets';
 import { cancelBenchmark, runBenchmark } from '../llama/benchmark';
 import { CATALOG } from '../llama/catalog';
 import { pick, keepLocalCopy } from '@react-native-documents/picker';
@@ -598,6 +603,98 @@ export function SettingsScreen({
         </ListSection>
 
         <ListSection header="Generation">
+          <View style={styles.profileRow}>
+            {SAMPLING_PRESETS.map(preset => {
+              const active =
+                detectPreset({
+                  temperature: settings.temperature,
+                  topP: settings.topP,
+                  enableThinking: settings.enableThinking,
+                }) === preset.name;
+              return (
+                <Pressable
+                  key={preset.name}
+                  onPress={() =>
+                    updateSettings({
+                      temperature: preset.values.temperature,
+                      topP: preset.values.topP,
+                      ...(preset.values.enableThinking !== undefined
+                        ? { enableThinking: preset.values.enableThinking }
+                        : {}),
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`${preset.label} preset`}
+                  accessibilityState={{ selected: active }}
+                  style={[
+                    styles.profileChip,
+                    {
+                      borderColor: theme.border,
+                      backgroundColor: active
+                        ? theme.accentWash
+                        : theme.surface,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.profileChipText,
+                      { color: active ? theme.accent : theme.ink },
+                    ]}
+                  >
+                    {preset.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            <View
+              style={[
+                styles.profileChip,
+                {
+                  borderColor: theme.border,
+                  backgroundColor:
+                    detectPreset({
+                      temperature: settings.temperature,
+                      topP: settings.topP,
+                      enableThinking: settings.enableThinking,
+                    }) === 'custom'
+                      ? theme.accentWash
+                      : theme.surface,
+                },
+              ]}
+              accessibilityLabel="Custom sampling — the sliders below set the values"
+            >
+              <Text
+                style={[
+                  styles.profileChipText,
+                  {
+                    color:
+                      detectPreset({
+                        temperature: settings.temperature,
+                        topP: settings.topP,
+                        enableThinking: settings.enableThinking,
+                      }) === 'custom'
+                        ? theme.accent
+                        : theme.ink,
+                  },
+                ]}
+              >
+                Custom
+              </Text>
+            </View>
+          </View>
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            {(() => {
+              const active = detectPreset({
+                temperature: settings.temperature,
+                topP: settings.topP,
+                enableThinking: settings.enableThinking,
+              });
+              return active === 'custom'
+                ? 'Your own mix. Moving a slider reclassifies the preset as Custom — nothing is hidden.'
+                : presetByName(active).hint;
+            })()}
+          </Text>
           <IOSSlider
             label="Temperature"
             value={settings.temperature}
