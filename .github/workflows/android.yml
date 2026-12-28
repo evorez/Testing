@@ -170,6 +170,28 @@ jobs:
             fi
           done
 
+      # Cold-launch smoke (static half): a build that compiles but
+      # cannot launch is the failure this guards against. Assert the
+      # APK declares a launchable MainActivity under the app package
+      # and carries the dex that activity loads. On-device launch is
+      # still verified separately (KI-002) — this catches missing /
+      # misnamed activities before an artifact is ever uploaded.
+      - name: Verify launchable activity (cold-launch smoke)
+        working-directory: app
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          test -n "$APK"
+          AAPT2=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          if [ -z "$AAPT2" ]; then echo "::error::aapt2 not found under $ANDROID_HOME/build-tools"; exit 1; fi
+          BADGING=$("$AAPT2" dump badging "$APK")
+          echo "$BADGING" | grep -E "^package:|^launchable-activity:"
+          echo "$BADGING" | grep -q "name='com.phoneai'"
+          LAUNCH=$(echo "$BADGING" | grep "^launchable-activity:" | head -1)
+          echo "$LAUNCH" | grep -q "MainActivity"
+          unzip -l "$APK" | grep -q "classes.dex"
+          unzip -l "$APK" | grep -q "assets/index.android.bundle"
+          echo "Cold-launch smoke OK: $LAUNCH"
+
       # Artifact only — this workflow never publishes a release. Artifacts
       # expire per GitHub retention; releases stay tag-driven (release.yml).
       - name: Upload APK artifact

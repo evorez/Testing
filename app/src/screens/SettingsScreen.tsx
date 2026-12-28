@@ -14,6 +14,10 @@ import { formatBytes, radius, spacing } from '../theme';
 import type { MaterialPreference, ThemePreference } from '../store/settings';
 import { LargeTitle } from '../components/NavBar';
 import { ListRow, ListSection } from '../components/ListSection';
+import {
+  matchingSettingSections,
+  sectionVisibleForQuery,
+} from './settingsSearch';
 import { IOSSegmented } from '../components/IOSSegmented';
 import { IOSSlider } from '../components/IOSSlider';
 import { IOSSwitch } from '../components/IOSSwitch';
@@ -296,6 +300,7 @@ export function SettingsScreen({
   const [tplBody, setTplBody] = useState('');
   const [tplImport, setTplImport] = useState('');
   const [tplNotice, setTplNotice] = useState<string | null>(null);
+  const [settingsQuery, setSettingsQuery] = useState('');
   const [voiceTesting, setVoiceTesting] = useState(false);
 
 
@@ -616,10 +621,36 @@ export function SettingsScreen({
       >
         <LargeTitle>Settings</LargeTitle>
 
+        <View
+          style={[
+            styles.settingsSearchBox,
+            { borderColor: theme.border, backgroundColor: theme.surface },
+          ]}
+        >
+          <Icon name="search" size={15} color={theme.inkSoft} />
+          <TextInput
+            value={settingsQuery}
+            onChangeText={setSettingsQuery}
+            placeholder="Search settings"
+            placeholderTextColor={theme.inkFaint}
+            accessibilityLabel="Search settings"
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            style={[styles.settingsSearchInput, { color: theme.ink }]}
+          />
+        </View>
+        {settingsQuery.trim() &&
+        matchingSettingSections(settingsQuery).length === 0 ? (
+          <Text style={[styles.segmentCaption, { color: theme.inkSoft }]}>
+            {`No settings match "${settingsQuery.trim()}". Clear the search to see everything.`}
+          </Text>
+        ) : null}
+
         <ListSection
           header="Appearance"
           footer="Dark is AMOLED: the canvas is true black, so the pixels that are off use no power."
-        >
+         hidden={!sectionVisibleForQuery(settingsQuery, "Appearance")}>
           <IOSSegmented
             value={settings.theme}
             options={themes.map(t => ({
@@ -637,7 +668,7 @@ export function SettingsScreen({
         <ListSection
           header="Material"
           footer="Glass is the iOS 26 material: the bar, the sheets and the composer float translucently over the content, and the content itself stays solid so it stays readable."
-        >
+         hidden={!sectionVisibleForQuery(settingsQuery, "Material")}>
           <IOSSegmented
             value={settings.material}
             options={materials.map(m => ({
@@ -655,7 +686,7 @@ export function SettingsScreen({
         <ListSection
           header="Cloud models"
           footer="Run a model on somebody else's server instead of this phone. Put in a provider's key and its models join the ones already on the device in the model picker."
-        >
+         hidden={!sectionVisibleForQuery(settingsQuery, "Cloud models")}>
           <ListRow
             title="Providers"
             detail={
@@ -680,7 +711,7 @@ export function SettingsScreen({
           </ListRow>
         </ListSection>
 
-        <ListSection header="Cloud spending">
+        <ListSection header="Cloud spending" hidden={!sectionVisibleForQuery(settingsQuery, "Cloud spending")}>
           <ListRow
             title="Free models only"
             detail="Block sends to paid models — and to models whose price is unknown. Unknown is never treated as free."
@@ -703,7 +734,7 @@ export function SettingsScreen({
           />
         </ListSection>
 
-        <ListSection header="Persona">
+        <ListSection header="Persona" hidden={!sectionVisibleForQuery(settingsQuery, "Persona")}>
           <View style={styles.personaHead}>
             <View style={[styles.switchIcon, { backgroundColor: '#5E5CE6' }]}>
               <Icon name="person" size={16} color="#FFFFFF" />
@@ -734,7 +765,7 @@ export function SettingsScreen({
           </Text>
         </ListSection>
 
-        <ListSection header="Generation">
+        <ListSection header="Generation" hidden={!sectionVisibleForQuery(settingsQuery, "Generation")}>
           <View style={styles.profileRow}>
             {SAMPLING_PRESETS.map(preset => {
               const active =
@@ -896,7 +927,7 @@ export function SettingsScreen({
           />
         </ListSection>
 
-        <ListSection header="Performance">
+        <ListSection header="Performance" hidden={!sectionVisibleForQuery(settingsQuery, "Performance")}>
           <View style={styles.profileRow}>
             {PERF_PROFILES.map(profile => {
               const selected = settings.perfProfile === profile.id;
@@ -1024,7 +1055,7 @@ export function SettingsScreen({
           />
         </ListSection>
 
-        <ListSection header="Benchmark">
+        <ListSection header="Benchmark" hidden={!sectionVisibleForQuery(settingsQuery, "Benchmark")}>
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             {selectedModel?.cloud
               ? 'Benchmarks run on this phone only — cloud models are never benchmarked, so no credits are spent measuring.'
@@ -1151,7 +1182,7 @@ export function SettingsScreen({
           ) : null}
         </ListSection>
 
-        <ListSection header="Model Doctor">
+        <ListSection header="Model Doctor" hidden={!sectionVisibleForQuery(settingsQuery, "Model Doctor")}>
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             Checks the model files on this device — present, right size,
             checksum on record, memory fit — and offers a fix for each
@@ -1221,7 +1252,7 @@ export function SettingsScreen({
           ))}
         </ListSection>
 
-        <ListSection header="Agent">
+        <ListSection header="Agent" hidden={!sectionVisibleForQuery(settingsQuery, "Agent")}>
           <View style={styles.profileRow}>
             {CHAT_MODES.map(m => {
               const selected = resolveMode(settings) === m.mode;
@@ -1286,7 +1317,7 @@ export function SettingsScreen({
           />
         </ListSection>
 
-        <ListSection header="Agents">
+        <ListSection header="Agents" hidden={!sectionVisibleForQuery(settingsQuery, "Agents")}>
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             An agent adds its persona and instructions to every chat
             (and its temperature, when set). Built-ins can be edited
@@ -1499,7 +1530,7 @@ export function SettingsScreen({
           })}
         </ListSection>
 
-        <ListSection header="Prompt templates">
+        <ListSection header="Prompt templates" hidden={!sectionVisibleForQuery(settingsQuery, "Prompt templates")}>
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             Reusable drafts. Using one puts its text in your chat
             draft — placeholders like {'{{topic}}'} stay visible
@@ -1682,7 +1713,7 @@ export function SettingsScreen({
           ) : null}
         </ListSection>
 
-        <ListSection header="Voice">
+        <ListSection header="Voice" hidden={!sectionVisibleForQuery(settingsQuery, "Voice")}>
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             Dictation uses this device’s speech recogniser — on
             some phones it may use the network; Evorez Ai cannot
@@ -1802,7 +1833,7 @@ export function SettingsScreen({
           </View>
         </ListSection>
 
-        <ListSection header="Storage">
+        <ListSection header="Storage" hidden={!sectionVisibleForQuery(settingsQuery, "Storage")}>
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             Measured on this phone just now. App-data counts are
             counts — the storage layer does not report their byte
@@ -1850,7 +1881,7 @@ export function SettingsScreen({
           </Pressable>
         </ListSection>
 
-        <ListSection header="Offline readiness">
+        <ListSection header="Offline readiness" hidden={!sectionVisibleForQuery(settingsQuery, "Offline readiness")}>
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             Checks what still works with no network, measured now.
             Nothing here contacts a server.
@@ -1917,7 +1948,7 @@ export function SettingsScreen({
           </Pressable>
         </ListSection>
 
-        <ListSection header="Knowledge">
+        <ListSection header="Knowledge" hidden={!sectionVisibleForQuery(settingsQuery, "Knowledge")}>
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             Text documents you add stay on this phone. When one is
             active, matching passages join your questions — by
@@ -2085,7 +2116,7 @@ export function SettingsScreen({
           ) : null}
         </ListSection>
 
-        <ListSection header="Personal memory">
+        <ListSection header="Personal memory" hidden={!sectionVisibleForQuery(settingsQuery, "Personal memory")}>
           <SwitchRow
             title="Remember things"
             detail={
@@ -2269,7 +2300,7 @@ export function SettingsScreen({
           ) : null}
         </ListSection>
 
-        <ListSection header="Context">
+        <ListSection header="Context" hidden={!sectionVisibleForQuery(settingsQuery, "Context")}>
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             Character estimates for the active chat (about 4
             characters ≈ 1 token). Document passages and quotes
@@ -2295,7 +2326,7 @@ export function SettingsScreen({
           />
         </ListSection>
 
-        <ListSection header="Memory">
+        <ListSection header="Memory" hidden={!sectionVisibleForQuery(settingsQuery, "Memory")}>
           <ListRow
             title={
               engineStatus.state === 'ready'
@@ -2319,7 +2350,7 @@ export function SettingsScreen({
         <ListSection
           header="About"
           footer="Evorez Ai runs every token on this device via llama.cpp (llama.rn). No account, no API key, no usage meter. Models are downloaded from HuggingFace under their own licences — check them before you redistribute anything. A model from a provider is the one exception, and only when you pick one."
-        >
+         hidden={!sectionVisibleForQuery(settingsQuery, "About")}>
           <ListRow title="Version" value="0.5.0" last />
         </ListSection>
       </ScrollView>
@@ -2456,5 +2487,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
+  settingsSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    marginBottom: spacing.md,
+    minHeight: 48,
+  },
+  settingsSearchInput: { flex: 1, fontSize: 16, paddingVertical: spacing.sm },
+
   rowDetail: { fontSize: 13, lineHeight: 17, marginTop: 2 },
 });

@@ -55,6 +55,7 @@ export function ListSection({
   footer,
   children,
   style,
+  hidden,
 }: {
   /** The heading above the card, set in the small all-caps iOS style. */
   header?: string;
@@ -62,8 +63,12 @@ export function ListSection({
   footer?: string;
   children: React.ReactNode;
   style?: object;
+  /** Settings search (040.3): render nothing when filtered out. */
+  hidden?: boolean;
 }) {
   const theme = useTheme();
+
+  if (hidden) return null;
 
   return (
     <View style={[styles.section, style]}>
