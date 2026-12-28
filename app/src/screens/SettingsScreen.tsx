@@ -20,6 +20,12 @@ import { IOSSwitch } from '../components/IOSSwitch';
 import { Icon, type IconName } from '../components/Icon';
 import { PERF_PROFILES, applyProfile } from '../llama/perfProfiles';
 import { cancelBenchmark, runBenchmark } from '../llama/benchmark';
+import { CATALOG } from '../llama/catalog';
+import {
+  collectCandidates,
+  diagnose,
+  type DoctorFinding,
+} from '../llama/doctor';
 import {
   appendBenchmark,
   clearBenchmarks,
@@ -93,9 +99,12 @@ function SwitchRow({
 
 export function SettingsScreen({
   onOpenCloud,
+  onOpenModels,
 }: {
   /** Opens the cloud model providers. */
   onOpenCloud?: () => void;
+  /** Opens Model Hub (used by Model Doctor recovery actions). */
+  onOpenModels?: () => void;
 }) {
   const theme = useTheme();
   const {
@@ -106,7 +115,74 @@ export function SettingsScreen({
     engineStatus,
     cloudProviders,
     selectedModel,
+    ensureModelLoaded,
   } = useApp();
+
+  // ── Model Doctor (V2 section 09) ───────────────────────────────
+  // Explicitly run: it stats model files, which is real work.
+  const [doctorFindings, setDoctorFindings] = useState<DoctorFinding[] | null>(
+    null,
+  );
+  const [doctorRunning, setDoctorRunning] = useState(false);
+
+  const runDoctor = useCallback(async () => {
+    setDoctorRunning(true);
+    try {
+      const entries = [
+        ...CATALOG,
+        ...(settings.customModels ?? []),
+        ...(selectedModel ? [selectedModel] : []),
+      ];
+      const candidates = await collectCandidates(entries);
+      setDoctorFindings(
+        diagnose({
+          candidates,
+          downloadedCount: candidates.filter(c => c.actualBytes != null)
+            .length,
+          usableRamMb: device?.usableRamMb ?? 0,
+          contextSize: settings.contextSize,
+          lastLoadError:
+            engineStatus.state === 'error' ? engineStatus.message : null,
+          selectedModelName: selectedModel?.name ?? null,
+          cloudKeyMissingFor:
+            selectedModel?.cloud &&
+            !cloudProviders[selectedModel.cloud.providerId]?.apiKey
+              ? selectedModel.name
+              : null,
+        }),
+      );
+    } finally {
+      setDoctorRunning(false);
+    }
+  }, [
+    settings.customModels,
+    settings.contextSize,
+    selectedModel,
+    device,
+    engineStatus,
+    cloudProviders,
+  ]);
+
+  const runDoctorAction = (finding: DoctorFinding) => {
+    switch (finding.action?.kind) {
+      case 'open-models':
+        onOpenModels?.();
+        break;
+      case 'open-cloud':
+        onOpenCloud?.();
+        break;
+      case 'lower-context':
+        updateSettings({ contextSize: 2048, perfProfile: 'custom' });
+        break;
+      case 'retry-load':
+        if (selectedModel && !selectedModel.cloud) {
+          void ensureModelLoaded(selectedModel);
+        }
+        break;
+      default:
+        break;
+    }
+  };
 
   // ── benchmark (V2 section 08) ──────────────────────────────────
   // Opt-in, bounded, local-only, never automatic. Results keep
@@ -603,6 +679,76 @@ export function SettingsScreen({
               }}
             />
           ) : null}
+        </ListSection>
+
+        <ListSection header="Model Doctor">
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            Checks the model files on this device — present, right size,
+            checksum on record, memory fit — and offers a fix for each
+            problem. Runs only when asked.
+          </Text>
+          <View style={styles.profileRow}>
+            <Pressable
+              onPress={() => void runDoctor()}
+              disabled={doctorRunning}
+              accessibilityRole="button"
+              accessibilityLabel="Run model doctor checks"
+              accessibilityState={{ disabled: doctorRunning }}
+              style={[
+                styles.profileChip,
+                {
+                  borderColor: theme.border,
+                  backgroundColor: theme.accentWash,
+                  opacity: doctorRunning ? 0.5 : 1,
+                },
+              ]}
+            >
+              <Text style={[styles.profileChipText, { color: theme.accent }]}>
+                {doctorRunning ? 'Checking…' : 'Run checks'}
+              </Text>
+            </Pressable>
+          </View>
+          {doctorFindings?.map((finding, i) => (
+            <ListRow
+              key={finding.id}
+              title={finding.title}
+              detail={finding.detail}
+              value={
+                finding.severity === 'ok'
+                  ? 'OK'
+                  : finding.severity === 'error'
+                    ? 'Problem'
+                    : finding.severity === 'warning'
+                      ? 'Check'
+                      : 'Info'
+              }
+              last={i === doctorFindings.length - 1 && !finding.action}
+            >
+              {finding.action ? (
+                <Pressable
+                  onPress={() => runDoctorAction(finding)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${finding.action.label} — ${finding.title}`}
+                  style={[
+                    styles.profileChip,
+                    {
+                      borderColor: theme.border,
+                      backgroundColor: theme.surface,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.profileChipText,
+                      { color: theme.accent },
+                    ]}
+                  >
+                    {finding.action.label}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </ListRow>
+          ))}
         </ListSection>
 
         <ListSection header="Agent">

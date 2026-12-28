@@ -57,7 +57,10 @@ function Shell() {
         ) : null}
         {tab === 'models' ? <ModelsScreen /> : null}
         {tab === 'settings' ? (
-          <SettingsScreen onOpenCloud={() => setCloudOpen(true)} />
+          <SettingsScreen
+            onOpenCloud={() => setCloudOpen(true)}
+            onOpenModels={() => setTab('models')}
+          />
         ) : null}
       </View>
 
