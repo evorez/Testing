@@ -65,6 +65,9 @@ export function ChatScreen({
   const [pickerOpen, setPickerOpen] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const abortRef = useRef(false);
+  // The signal a cloud turn watches, so that Stop actually stops the
+  // request rather than only hiding the text that has arrived.
+  const cloudSignalRef = useRef<{ aborted: boolean } | null>(null);
 
   /**
    * The cloud models the person has set up.
@@ -171,6 +174,9 @@ export function ChatScreen({
           return;
         }
 
+        const signal = { aborted: false };
+        cloudSignalRef.current = signal;
+
         const produced = await runCloudTurn({
           providerId: selectedModel.cloud.providerId,
           apiKey: provider.apiKey,
@@ -179,7 +185,7 @@ export function ChatScreen({
           history,
           userInput: text,
           settings,
-          signal: { aborted: false },
+          signal,
           events: {
             onDelta: piece => {
               if (abortRef.current) return;
@@ -188,6 +194,7 @@ export function ChatScreen({
           },
         });
 
+        cloudSignalRef.current = null;
         appendMessages(
           abortRef.current
             ? produced.map(m => ({ ...m, content: m.content || '(stopped)' }))
@@ -294,6 +301,9 @@ export function ChatScreen({
 
   const stop = useCallback(async () => {
     abortRef.current = true;
+    // A cloud turn is stopped by its signal; a local one by the
+    // engine's own interrupt.
+    if (cloudSignalRef.current) cloudSignalRef.current.aborted = true;
     await interrupt();
   }, [interrupt]);
 

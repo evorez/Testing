@@ -50,6 +50,10 @@ export function CloudScreen({
   if (openProvider) {
     return (
       <ProviderDetail
+        // The key forces a fresh screen for each provider. Without it
+        // React would keep the state of the one that was open before,
+        // and one provider's key would appear under another's name.
+        key={openProvider.id}
         provider={openProvider}
         onBack={() => setOpenProvider(null)}
         onSave={(patch) => setCloudProvider(openProvider.id, patch)}
