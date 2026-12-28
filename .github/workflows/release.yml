@@ -489,14 +489,28 @@ jobs:
           run-id: ${{ inputs.debug_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Emit compiler diagnostics
+      - name: Emit Kotlin diagnostics
         run: |
-          find /tmp/evorez-gradle-log -type f -print0 | while IFS= read -r -d '' FILE; do
-            echo "::notice::FILE=$FILE"
-            wc -l -c "$FILE" | while IFS= read -r line; do echo "::notice::SIZE=$line"; done
-            tr '\r' '\n' < "$FILE" | sed -r 's/\x1B\[[0-9;]*[mK]//g' | nl -ba | while IFS= read -r line; do
-              escaped=${line//%/%25}
-              escaped=${escaped//$'\r'/%0D}
-              echo "::notice::$escaped"
-            done
+          LOG=$(find /tmp/evorez-gradle-log -type f -name '*.log' | head -1)
+          CLEAN="$RUNNER_TEMP/gradle-build-clean.log"
+          tr '\r' '\n' < "$LOG" | sed -r 's/\x1B\[[0-9;]*[mK]//g' > "$CLEAN"
+          grep -nE 'e:|error:|Compilation error|Caused by' "$CLEAN" | head -10 | while IFS= read -r line; do
+            escaped=${line//%/%25}
+            echo "::error::$escaped"
+          done
+
+      - name: Emit Gradle failure context
+        run: |
+          LOG=$(find /tmp/evorez-gradle-log -type f -name '*.log' | head -1)
+          CLEAN="$RUNNER_TEMP/gradle-build-clean.log"
+          if [ ! -f "$CLEAN" ]; then
+            tr '\r' '\n' < "$LOG" | sed -r 's/\x1B\[[0-9;]*[mK]//g' > "$CLEAN"
+          fi
+          grep -n -B 3 -A 8 -m 1 -E 'e:|error:|Compilation error' "$CLEAN" | head -10 | while IFS= read -r line; do
+            escaped=${line//%/%25}
+            echo "::notice::$escaped"
+          done
+          tail -30 "$CLEAN" | nl -ba | head -10 | while IFS= read -r line; do
+            escaped=${line//%/%25}
+            echo "::notice::TAIL=$escaped"
           done
