@@ -106,6 +106,27 @@ export function wireContentFor(message: ChatMessage): string {
  * gone (deleted, another conversation, a temporary session). Callers
  * show the unavailable state instead of guessing a position.
  */
+/**
+ * The honest notice when a quote's source is not in this chat:
+ * cross-chat quotes name their origin and reassure that the excerpt
+ * still travels; same-chat quotes whose source vanished say so.
+ */
+export function quoteJumpNotice(
+  quote: QuoteRef,
+  activeConversationId: string | null,
+): string {
+  if (
+    quote.sourceConversationId &&
+    quote.sourceConversationId !== activeConversationId
+  ) {
+    return (
+      `That quote came from another chat (“${quote.excerpt.slice(0, 60)}…”). ` +
+      'The excerpt travels with your message; the original stays in its own chat.'
+    );
+  }
+  return 'That original message is no longer in this chat.';
+}
+
 export function findQuoteTargetIndex(
   messages: ChatMessage[],
   sourceMessageId: string,

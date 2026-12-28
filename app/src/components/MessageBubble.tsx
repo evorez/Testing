@@ -11,7 +11,7 @@ import {
   View,
   type AccessibilityActionEvent,
 } from 'react-native';
-import type { ChatMessage } from '../types';
+import type { ChatMessage, QuoteRef } from '../types';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
 import { Markdown } from './Markdown';
@@ -57,8 +57,8 @@ export const MessageBubble = memo(function MessageBubbleView({
    * memo() below holds while a reply streams in.
    */
   onReply?: (message: ChatMessage, selectionExcerpt?: string) => void;
-  /** Jump to a quoted message's source. */
-  onJumpToQuote?: (sourceMessageId: string) => void;
+  /** Jump to a quoted message's source (or explain why it cannot). */
+  onJumpToQuote?: (quote: QuoteRef) => void;
   /**
    * Return to this user message's exact reply context: its quote and
    * its sent text are restored into the composer (V2 section 16).
@@ -264,7 +264,7 @@ export const MessageBubble = memo(function MessageBubbleView({
           >
             {message.quote ? (
               <Pressable
-                onPress={() => onJumpToQuote?.(message.quote!.sourceMessageId)}
+                onPress={() => onJumpToQuote?.(message.quote!)}
                 accessibilityRole="button"
                 accessibilityLabel={`Quoted ${message.quote.authorLabel}. Go to original message`}
                 style={[

@@ -23,6 +23,12 @@ export type QuoteRef = {
   sourceRole: 'user' | 'assistant';
   /** Whole message, or an exact user selection within it. */
   kind: 'message' | 'selection';
+  /**
+   * Conversation the source lives in, when quoted across chats.
+   * Absent for same-chat quotes. The excerpt stays a snapshot —
+   * this is provenance for the jump-unavailable message, not a link.
+   */
+  sourceConversationId?: string;
 };
 
 export type ChatMessage = {

@@ -46,11 +46,13 @@ import {
 } from '../store/cloudSpend';
 import {
   DISCLOSURE_SCOPES,
+  authorLabelFor,
   buildQuote,
   buildSendPreview,
   findQuoteTargetIndex,
   historyForScope,
   quoteForScope,
+  quoteJumpNotice,
   type DisclosureScope,
 } from '../agent/quotes';
 import { loadDraft, saveDraft } from '../store/drafts';
@@ -99,6 +101,12 @@ export function ChatScreen({
   // The user message currently being edited, if any. Sending while
   // set replaces that message (revision kept) instead of a new turn.
   const [editingId, setEditingId] = useState<string | null>(null);
+  // Cross-chat quoting: {conversationId, title} while picking a
+  // source message from another conversation (V2 section 16).
+  const [quoteSource, setQuoteSource] = useState<{
+    conversationId: string;
+    title: string;
+  } | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [jumpNotice, setJumpNotice] = useState<string | null>(null);
   const [preflight, setPreflight] = useState<{
@@ -320,6 +328,30 @@ export function ChatScreen({
     [input, quote],
   );
 
+  const handleQuoteFromConversation = useCallback(
+    (conversationId: string) => {
+      const conv = conversations.find(c => c.id === conversationId);
+      if (!conv) return;
+      setDrawerOpen(false);
+      setQuoteSource({ conversationId, title: conv.title });
+    },
+    [conversations],
+  );
+
+  const pickCrossChatQuote = useCallback(
+    (message: ChatMessage) => {
+      if (!quoteSource) return;
+      setQuote({
+        ...buildQuote(message),
+        sourceConversationId: quoteSource.conversationId,
+      });
+      setQuoteSource(null);
+      setJumpNotice(null);
+      inputRef.current?.focus();
+    },
+    [quoteSource],
+  );
+
   const cancelEdit = useCallback(() => {
     setEditingId(null);
     const stash = preEditDraft.current;
@@ -343,10 +375,11 @@ export function ChatScreen({
 
   /** Jump from a sent quote back to its source card and highlight it. */
   const jumpToSource = useCallback(
-    (sourceMessageId: string) => {
+    (quote: QuoteRef) => {
+      const sourceMessageId = quote.sourceMessageId;
       const index = findQuoteTargetIndex(activeMessages, sourceMessageId);
       if (index < 0) {
-        setJumpNotice('That original message is no longer in this chat.');
+        setJumpNotice(quoteJumpNotice(quote, activeConversationId));
         return;
       }
       setJumpNotice(null);
@@ -360,7 +393,7 @@ export function ChatScreen({
       if (highlightTimer.current) clearTimeout(highlightTimer.current);
       highlightTimer.current = setTimeout(() => setHighlightedId(null), 2600);
     },
-    [activeMessages],
+    [activeMessages, activeConversationId],
   );
 
   /**
@@ -833,6 +866,7 @@ export function ChatScreen({
       onClose={() => setDrawerOpen(false)}
       onNewChat={handleNewChat}
       onDelete={deleteConversation}
+      onQuoteFromConversation={handleQuoteFromConversation}
     />
   );
 
@@ -1039,12 +1073,86 @@ export function ChatScreen({
             onRemoveQuote={() => setQuote(null)}
             editing={!!editingId}
             onCancelEdit={cancelEdit}
-            onPressQuote={() =>
-              quote && jumpToSource(quote.sourceMessageId)
-            }
+            onPressQuote={() => quote && jumpToSource(quote)}
             inputRef={inputRef}
           />
         </KeyboardAvoidingView>
+
+        {quoteSource ? (
+          <View style={styles.preflightOverlay}>
+            <View
+              style={[
+                styles.preflightSheet,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+              ]}
+            >
+              <Text style={[styles.preflightTitle, { color: theme.ink }]}>
+                Quote from “{quoteSource.title}”
+              </Text>
+              <Text style={[styles.preflightSub, { color: theme.inkSoft }]}>
+                Pick the message to quote. It is copied as a snapshot —
+                the other chat does not change.
+              </Text>
+              <ScrollView style={styles.preflightParts}>
+                {(
+                  conversations.find(
+                    c => c.id === quoteSource.conversationId,
+                  )?.messages ?? []
+                )
+                  .filter(m => m.role !== 'tool' && m.content.trim())
+                  .map(m => (
+                    <Pressable
+                      key={m.id}
+                      onPress={() => pickCrossChatQuote(m)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Quote ${authorLabelFor(m)}: ${m.content.slice(0, 80)}`}
+                      style={[
+                        styles.scopeRow,
+                        {
+                          borderColor: theme.border,
+                          backgroundColor: theme.accentWash,
+                        },
+                      ]}
+                    >
+                      <View style={styles.scopeText}>
+                        <Text
+                          style={[styles.scopeLabel, { color: theme.accent }]}
+                        >
+                          {authorLabelFor(m)}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.scopeDetail,
+                            { color: theme.inkSoft },
+                          ]}
+                          numberOfLines={3}
+                        >
+                          {m.content.replace(/\s+/g, ' ').trim()}
+                        </Text>
+                      </View>
+                    </Pressable>
+                  ))}
+              </ScrollView>
+              <View style={styles.preflightButtons}>
+                <Pressable
+                  onPress={() => setQuoteSource(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel quoting from another chat"
+                  style={styles.preflightCancel}
+                >
+                  <Text
+                    style={[
+                      styles.preflightCancelText,
+                      { color: theme.inkSoft },
+                    ]}
+                  >
+                    Cancel
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        ) : null}
 
         {preflight && preflightPreview ? (
           <View style={styles.preflightOverlay}>

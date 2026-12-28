@@ -46,6 +46,7 @@ export function Drawer({
   onClose,
   onNewChat,
   onDelete,
+  onQuoteFromConversation,
 }: {
   visible: boolean;
   conversations: Conversation[];
@@ -54,6 +55,8 @@ export function Drawer({
   onClose: () => void;
   onNewChat: () => void;
   onDelete?: (id: string) => void;
+  /** Quote a message from this conversation into the current chat. */
+  onQuoteFromConversation?: (id: string) => void;
 }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -208,6 +211,17 @@ export function Drawer({
                     branch
                   </Text>
                 ) : null}
+                {onQuoteFromConversation ? (
+                  <Pressable
+                    onPress={() => onQuoteFromConversation(conversation.id)}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Quote from ${conversation.title}`}
+                    style={styles.quoteButton}
+                  >
+                    <Icon name="reply" size={13} color={theme.inkFaint} />
+                  </Pressable>
+                ) : null}
                 {onDelete ? (
                   <Pressable
                     onPress={() => onDelete(conversation.id)}
@@ -312,5 +326,6 @@ const styles = StyleSheet.create({
   },
   itemText: { flex: 1, fontSize: 13, lineHeight: 18 },
   branchTag: { fontSize: 10.5, fontWeight: '600', letterSpacing: 0.4 },
+  quoteButton: { padding: spacing.xs },
   itemTextActive: { fontWeight: '500' },
 });
