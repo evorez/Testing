@@ -40,6 +40,7 @@ export type IconName =
   | 'shield'
   | 'cpu'
   | 'sparkle'
+  | 'heart'
   | 'reply';
 
 export function Icon({
@@ -389,6 +390,52 @@ export function Icon({
               height: thick,
               borderRadius: thick,
               backgroundColor: color,
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'heart': {
+      // Two filled circles over a rotated square: at icon sizes the
+      // union reads as a heart. Filled in the caller's colour, so a
+      // favourite is the same glyph in a stronger colour, not a
+      // different drawing.
+      const c = size * 0.38;
+      const d = size * 0.58;
+      const circle = {
+        position: 'absolute' as const,
+        width: c,
+        height: c,
+        borderRadius: c / 2,
+        backgroundColor: color,
+      };
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              ...circle,
+              left: size * 0.12,
+              top: size * 0.1,
+            }}
+          />
+          <View
+            style={{
+              ...circle,
+              left: size * 0.5,
+              top: size * 0.1,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              width: d,
+              height: d,
+              borderRadius: d * 0.1,
+              backgroundColor: color,
+              left: size * 0.5 - d / 2,
+              top: size * 0.52 - d / 2,
+              transform: [{ rotate: '45deg' }],
             }}
           />
         </View>

@@ -589,6 +589,7 @@ export function ChatScreen({
         activeId={selectedModel?.id}
         downloadedIds={downloadedIds}
         cloudIds={cloudIds}
+        favoriteIds={settings.favoriteModelIds}
         onSelect={handlePickModel}
         onClose={() => setPickerOpen(false)}
         onBrowse={onOpenModels}

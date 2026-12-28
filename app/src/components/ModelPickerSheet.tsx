@@ -35,6 +35,7 @@ export function ModelPickerSheet({
   activeId,
   downloadedIds,
   cloudIds,
+  favoriteIds,
   onSelect,
   onClose,
   onBrowse,
@@ -47,6 +48,8 @@ export function ModelPickerSheet({
   downloadedIds: string[];
   /** Ids of models that run on a provider rather than on the device. */
   cloudIds?: string[];
+  /** Favourited catalogue ids — shown in their own first section. */
+  favoriteIds?: string[];
   onSelect: (model: ModelEntry) => void;
   onClose: () => void;
   onBrowse?: () => void;
@@ -83,15 +86,19 @@ export function ModelPickerSheet({
       (m.quant ?? '').toLowerCase().includes(q);
     const filtered = available.filter(matches);
     const out: { title: string; data: ModelEntry[] }[] = [];
-    const local = filtered.filter(m => !remote.includes(m.id));
-    const cloud = filtered.filter(m => remote.includes(m.id));
+    const favIds = favoriteIds ?? [];
+    const favs = filtered.filter(m => favIds.includes(m.id));
+    const notFav = filtered.filter(m => !favIds.includes(m.id));
+    if (favs.length) out.push({ title: 'Favorites', data: favs });
+    const local = notFav.filter(m => !remote.includes(m.id));
+    const cloud = notFav.filter(m => remote.includes(m.id));
     if (local.length) out.push({ title: 'On this device', data: local });
     if (cloud.length) out.push({ title: 'In the cloud', data: cloud });
     return out;
     // `available`/`remote` are rebuilt per render from props; the
     // memo keys on the inputs that actually change the result.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [models, downloadedIds, cloudIds, query]);
+  }, [models, downloadedIds, cloudIds, favoriteIds, query]);
 
   return (
     <Modal

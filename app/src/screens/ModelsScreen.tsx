@@ -82,7 +82,23 @@ export function ModelsScreen() {
     registerCustomModel,
     removeCustomModel,
     cloudProviders,
+    settings,
+    updateSettings,
   } = useApp();
+
+  const favoriteIds = useMemo(
+    () => settings.favoriteModelIds ?? [],
+    [settings.favoriteModelIds],
+  );
+  const toggleFavorite = useCallback(
+    (id: string) => {
+      const next = favoriteIds.includes(id)
+        ? favoriteIds.filter(f => f !== id)
+        : [...favoriteIds, id];
+      void updateSettings({ favoriteModelIds: next });
+    },
+    [favoriteIds, updateSettings],
+  );
 
   const [sizes, setSizes] = useState<Record<string, number>>({});
   const [downloaded, setDownloaded] = useState<Record<string, boolean>>({});
@@ -300,6 +316,12 @@ export function ModelsScreen() {
     }
     return models;
   }, [customModels, catalogue, downloaded]);
+
+  /** Favourited models from the whole catalogue (V2 section 06). */
+  const favorites = useMemo(
+    () => catalogue.filter(m => favoriteIds.includes(m.id)),
+    [catalogue, favoriteIds],
+  );
 
   const handleDownload = useCallback(
     async (model: ModelEntry) => {
@@ -689,11 +711,37 @@ export function ModelsScreen() {
           />
         </ListSection>
 
+        {favorites.length ? (
+          <ListSection header="Favorites">
+            {favorites.map(model => (
+              <ModelCard
+                key={`fav:${model.id}`}
+                model={model}
+                theme={theme}
+                sizeBytes={model.sizeBytes}
+                usableRamBytes={
+                  device ? device.usableRamMb * 1024 * 1024 : undefined
+                }
+                downloaded={!!downloaded[model.id]}
+                progress={progress[model.id]}
+                active={selectedModel?.id === model.id && selectedModelReady}
+                favorite
+                onToggleFavorite={() => toggleFavorite(model.id)}
+                onLoad={() => handleLoad(model)}
+                onDownload={() => handleDownload(model)}
+                onCancel={() => cancelDownload(model)}
+              />
+            ))}
+          </ListSection>
+        ) : null}
+
         {onDevice.length ? (
           <ListSection header="On this device">
             {onDevice.map(model => (
               <ModelCard
                 key={`local:${model.id}`}
+                favorite={favoriteIds.includes(model.id)}
+                onToggleFavorite={() => toggleFavorite(model.id)}
                 model={model}
                 theme={theme}
                 sizeBytes={model.sizeBytes}
@@ -736,6 +784,8 @@ export function ModelsScreen() {
             sorted.map(model => (
               <ModelCard
                 key={model.id}
+                favorite={favoriteIds.includes(model.id)}
+                onToggleFavorite={() => toggleFavorite(model.id)}
                 model={model}
                 theme={theme}
                 sizeBytes={model.sizeBytes}
@@ -891,6 +941,8 @@ function ModelCard({
   downloaded,
   progress,
   active,
+  favorite,
+  onToggleFavorite,
   onLoad,
   onDownload,
   onCancel,
@@ -898,6 +950,9 @@ function ModelCard({
 }: {
   model: ModelEntry;
   theme: ReturnType<typeof useTheme>;
+  /** True when this model is a favourite (filled heart). */
+  favorite?: boolean;
+  onToggleFavorite?: () => void;
   sizeBytes?: number;
   /** RAM the device probe reports as usable for a model (fit rating). */
   usableRamBytes?: number;
@@ -940,6 +995,26 @@ function ModelCard({
               VISION
             </Text>
           </View>
+        ) : null}
+        {onToggleFavorite ? (
+          <Pressable
+            onPress={onToggleFavorite}
+            accessibilityRole="button"
+            accessibilityLabel={
+              favorite
+                ? `Remove ${model.name} from favorites`
+                : `Add ${model.name} to favorites`
+            }
+            accessibilityState={{ selected: !!favorite }}
+            hitSlop={8}
+            style={styles.favoriteButton}
+          >
+            <Icon
+              name="heart"
+              size={17}
+              color={favorite ? theme.ember : theme.inkFaint}
+            />
+          </Pressable>
         ) : null}
       </View>
 
@@ -1165,6 +1240,7 @@ const styles = StyleSheet.create({
   },
   cardHeader: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap' },
   cardName: { marginRight: spacing.sm, flexShrink: 1, fontWeight: '500' },
+  favoriteButton: { marginLeft: 'auto', padding: spacing.xs },
   badge: { borderRadius: radius.sm, paddingHorizontal: 6, paddingVertical: 2, marginRight: 4 },
   badgeText: { fontSize: 9.5, fontWeight: '600', letterSpacing: 0.4 },
   cardMeta: { fontSize: 12, marginTop: 4 },

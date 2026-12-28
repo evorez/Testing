@@ -45,6 +45,12 @@ export type PersistedSettings = ChatSettings & {
    * nothing leaves the device, even with a provider configured.
    */
   allowCloudModels: boolean;
+  /**
+   * Catalogue ids the person has favourited (V2 section 06).
+   * Favourites surface in their own Hub section and at the top of
+   * the chat model picker.
+   */
+  favoriteModelIds: string[];
 };
 
 export type CloudProviderSettings = {
@@ -65,6 +71,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   customModels: [],
   cloudProviders: {},
   allowCloudModels: true,
+  favoriteModelIds: [],
 };
 
 export async function loadSettings(): Promise<PersistedSettings> {
@@ -102,6 +109,9 @@ export async function loadSettings(): Promise<PersistedSettings> {
       cloudProviders: readCloudProviders(parsed.cloudProviders),
       // Anything saved before this setting existed counts as "on".
       allowCloudModels: parsed.allowCloudModels !== false,
+      favoriteModelIds: Array.isArray(parsed.favoriteModelIds)
+        ? parsed.favoriteModelIds.filter(id => typeof id === 'string')
+        : [],
     };
   } catch {
     return { ...DEFAULT_PERSISTED };
