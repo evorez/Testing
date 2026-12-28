@@ -5,6 +5,11 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
+    inputs:
+      verify_apk_run_id:
+        description: Optional successful run whose APK artifact should be verified
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -12,6 +17,7 @@ permissions:
 jobs:
   test:
     name: Typecheck, lint and test
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.verify_apk_run_id == '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -85,6 +91,7 @@ jobs:
 
   build-apk:
     name: Build release APK
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.verify_apk_run_id == '' }}
     runs-on: ubuntu-latest
     needs: test
     timeout-minutes: 90
@@ -433,6 +440,7 @@ jobs:
 
   verify-native-artifacts:
     name: Verify published native artifacts
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.verify_apk_run_id == '' }}
     runs-on: ubuntu-latest
     needs: test
     # A failure here must not block the release: it reports on artifacts that
@@ -465,3 +473,91 @@ jobs:
           name: native-artifact-report
           path: app/native-artifact-report.md
           if-no-files-found: ignore
+
+  verify-apk-artifact:
+    name: Verify downloaded APK artifact
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_apk_run_id != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Download APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: evorez-ai-apk
+          path: /tmp/evorez-apk
+          run-id: ${{ inputs.verify_apk_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify APK integrity and native contents
+        run: |
+          set -euo pipefail
+          APK=$(find /tmp/evorez-apk -type f -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then
+            echo "::error::No APK was found in the artifact"
+            exit 1
+          fi
+          SIZE=$(stat -c %s "$APK")
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          unzip -t "$APK" > /dev/null
+          LIBRARIES=$(unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sort || true)
+          MISSING=""
+          for library in \
+            lib/arm64-v8a/librnllama.so \
+            lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so \
+            lib/arm64-v8a/librnllama_jni.so \
+            lib/arm64-v8a/librnllama_jni_v8_2_dotprod_i8mm.so \
+            lib/x86_64/librnllama_x86_64.so \
+            lib/x86_64/librnllama_jni_x86_64.so; do
+            COUNT=$(printf '%s\n' "$LIBRARIES" | grep -cxF "$library" || true)
+            if [ "${COUNT:-0}" = "0" ]; then MISSING="${MISSING} ${library}"; fi
+          done
+          rm -rf /tmp/evorez-apk-dex
+          mkdir -p /tmp/evorez-apk-dex
+          unzip -o -q "$APK" 'classes*.dex' -d /tmp/evorez-apk-dex
+          if grep -a -q -F 'SM8850)[A-Z]?' /tmp/evorez-apk-dex/*.dex; then PATCHED=yes; else PATCHED=no; fi
+          if grep -a -q -F 'EvorezDownloadsModule' /tmp/evorez-apk-dex/*.dex; then DOWNLOADER=yes; else DOWNLOADER=no; fi
+          if grep -a -q -F 'Lin/evorez/ai/MainActivity;' /tmp/evorez-apk-dex/*.dex; then DEX_PACKAGE=yes; else DEX_PACKAGE=no; fi
+
+          AAPT=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -type f -path '*/build-tools/*/aapt' 2>/dev/null | sort -V | tail -1)
+          if [ -z "$AAPT" ]; then
+            echo "::error::Could not find aapt to verify the APK package and label"
+            exit 1
+          fi
+          BADGING=$("$AAPT" dump badging "$APK")
+          PACKAGE=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -1)
+          LABEL=$(printf '%s\n' "$BADGING" | sed -n "s/^application-label:'\\(.*\\)'/\\1/p" | head -1)
+
+          ICONS_OK=yes
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            for icon in ic_launcher ic_launcher_round; do
+              ENTRY=$(unzip -Z1 "$APK" | grep -E "mipmap-${density}(-v[0-9]+)?/${icon}\\.png$" | head -1 || true)
+              if [ -z "$ENTRY" ]; then
+                echo "::error::Missing launcher resource: ${density}/${icon}.png"
+                ICONS_OK=no
+              fi
+            done
+          done
+          LOGO_COUNT=$(unzip -Z1 "$APK" | awk '/mipmap-.*\/ic_launcher(_round)?\.png$/ {count++} END {print count+0}')
+
+          echo "::notice::APK: $(basename "$APK") ($SIZE bytes)"
+          echo "::notice::SHA-256: $SHA"
+          echo "::notice::ZIP integrity: OK"
+          echo "::notice::APK package: $PACKAGE"
+          echo "::notice::APK label: $LABEL"
+          echo "::notice::DEX package in.evorez.ai: $DEX_PACKAGE"
+          echo "::notice::Launcher PNG resources: $LOGO_COUNT"
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing native libraries:$MISSING"
+          else
+            echo "::notice::Native libraries: all expected libraries present"
+          fi
+          echo "::notice::llama.rn patch: $PATCHED"
+          echo "::notice::Downloader class present: $DOWNLOADER"
+          test -z "$MISSING"
+          test "$PATCHED" = yes
+          test "$DOWNLOADER" = yes
+          test "$DEX_PACKAGE" = yes
+          test "$PACKAGE" = in.evorez.ai
+          test "$LABEL" = "Evorez Ai"
+          test "$ICONS_OK" = yes
