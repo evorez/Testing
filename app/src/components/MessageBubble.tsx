@@ -43,6 +43,7 @@ export const MessageBubble = memo(function MessageBubbleView({
   onJumpToQuote,
   onBackToReply,
   onBranch,
+  onEdit,
 }: {
   message: ChatMessage;
   streaming?: boolean;
@@ -68,6 +69,12 @@ export const MessageBubble = memo(function MessageBubbleView({
    * everything up to and including it is cloned into a new chat.
    */
   onBranch?: (message: ChatMessage) => void;
+  /**
+   * Edit this user message (V2 section 16): loads its text (and
+   * quote) into the composer; sending replaces it and keeps the
+   * previous text in the message's revision history.
+   */
+  onEdit?: (message: ChatMessage) => void;
 }) {
   const theme = useTheme();
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -157,6 +164,8 @@ export const MessageBubble = memo(function MessageBubbleView({
       onBackToReply?.(message);
     } else if (action === 'customBranch') {
       onBranch?.(message);
+    } else if (action === 'customEdit' && isUser) {
+      onEdit?.(message);
     }
   };
 
@@ -219,6 +228,9 @@ export const MessageBubble = memo(function MessageBubbleView({
                         },
                       ]
                     : []),
+                  ...(isUser && onEdit
+                    ? [{ name: 'customEdit', label: 'Edit message' }]
+                    : []),
                 ]
               : undefined
           }
@@ -267,9 +279,9 @@ export const MessageBubble = memo(function MessageBubbleView({
             ) : null}
 
             {isUser ? (
-              // Read-only TextInput for the same reason as code blocks:
-              // RN 0.87 Text exposes no selection event to JS, and a
-              // quoted selection must be byte-exact.
+              <>
+              {/* Read-only TextInput: RN 0.87 Text exposes no selection
+                  event to JS, and a quoted selection must be byte-exact. */}
               <TextInput
                 editable={false}
                 multiline
@@ -290,6 +302,12 @@ export const MessageBubble = memo(function MessageBubbleView({
                   typography.body,
                 ]}
               />
+              {message.revisions?.length ? (
+                <Text style={[styles.editedNote, { color: theme.inkFaint }]}>
+                  Edited
+                </Text>
+              ) : null}
+              </>
             ) : (
               <>
                 {message.modelLabel ? (
@@ -369,6 +387,25 @@ export const MessageBubble = memo(function MessageBubbleView({
                 Reply to selection
               </Text>
             </Pressable>
+            {onEdit && isUser ? (
+              <Pressable
+                onPress={() => {
+                  setActionsOpen(false);
+                  onEdit(message);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Edit message"
+                style={[
+                  styles.actionChip,
+                  { backgroundColor: theme.accentWash },
+                ]}
+              >
+                <Icon name="pencil" size={14} color={theme.accent} />
+                <Text style={[styles.actionText, { color: theme.accent }]}>
+                  Edit
+                </Text>
+              </Pressable>
+            ) : null}
             {onBranch ? (
               <Pressable
                 onPress={() => {
@@ -496,6 +533,7 @@ const styles = StyleSheet.create({
   },
   body: {},
   userInputReset: { padding: 0, margin: 0, backgroundColor: 'transparent' },
+  editedNote: { fontSize: 11, marginTop: 2 },
 
   quoteInset: {
     borderLeftWidth: 3,

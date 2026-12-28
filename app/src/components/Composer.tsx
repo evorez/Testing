@@ -51,6 +51,8 @@ export function Composer({
   quote,
   onRemoveQuote,
   onPressQuote,
+  editing,
+  onCancelEdit,
   inputRef,
 }: {
   value: string;
@@ -78,6 +80,13 @@ export function Composer({
   onRemoveQuote?: () => void;
   /** Tap the quote chip to jump to its source message. */
   onPressQuote?: () => void;
+  /**
+   * True while an existing user message is being edited: sending
+   * replaces it (previous text kept in its revisions) instead of
+   * starting a new turn.
+   */
+  editing?: boolean;
+  onCancelEdit?: () => void;
   /** Lets the screen focus the field after a swipe-to-reply. */
   inputRef?: React.RefObject<any>;
 }) {
@@ -136,6 +145,35 @@ export function Composer({
             </Pressable>
           ) : null}
         </Pressable>
+      ) : null}
+
+      {editing ? (
+        <View
+          style={[
+            styles.editingChip,
+            {
+              backgroundColor: theme.surfaceSunken,
+              borderLeftColor: theme.accent,
+            },
+          ]}
+        >
+          <Icon name="pencil" size={14} color={theme.accent} />
+          <Text style={[styles.editingText, { color: theme.inkSoft }]}>
+            Editing your message — sending replaces it; the previous
+            text is kept.
+          </Text>
+          {onCancelEdit ? (
+            <Pressable
+              onPress={onCancelEdit}
+              hitSlop={TOUCH_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel editing"
+              style={styles.quoteRemove}
+            >
+              <Icon name="close" size={15} color={theme.inkSoft} />
+            </Pressable>
+          ) : null}
+        </View>
       ) : null}
 
       <View
@@ -314,6 +352,17 @@ const styles = StyleSheet.create({
   },
   modelText: { fontSize: 13.5, fontWeight: '500' },
 
+  editingChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderLeftWidth: 3,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
+    gap: spacing.sm,
+  },
+  editingText: { flex: 1, fontSize: 13, lineHeight: 18 },
   quoteChip: {
     flexDirection: 'row',
     alignItems: 'flex-start',

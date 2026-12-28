@@ -76,6 +76,7 @@ export function ChatScreen({
     deleteConversation,
     appendMessages,
     branchConversation,
+    editMessage,
     settings,
     updateSettings,
     engineStatus,
@@ -94,6 +95,9 @@ export function ChatScreen({
   // V2 quoted replies: the quote attached to the draft, a jump target
   // highlight, a missing-source notice, and the cloud preflight.
   const [quote, setQuote] = useState<QuoteRef | null>(null);
+  // The user message currently being edited, if any. Sending while
+  // set replaces that message (revision kept) instead of a new turn.
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [jumpNotice, setJumpNotice] = useState<string | null>(null);
   const [preflight, setPreflight] = useState<{
@@ -293,6 +297,33 @@ export function ChatScreen({
     },
     [activeConversationId, branchConversation],
   );
+
+  const preEditDraft = useRef<{ text: string; quote: QuoteRef | null } | null>(
+    null,
+  );
+
+  const handleEdit = useCallback(
+    (message: ChatMessage) => {
+      if (message.role !== 'user') return;
+      // Stash the current draft so cancelling an edit restores it
+      // instead of silently discarding what was being typed.
+      preEditDraft.current = { text: input, quote };
+      setEditingId(message.id);
+      setInput(message.content);
+      setQuote(message.quote ?? null);
+      setJumpNotice(null);
+      inputRef.current?.focus();
+    },
+    [input, quote],
+  );
+
+  const cancelEdit = useCallback(() => {
+    setEditingId(null);
+    const stash = preEditDraft.current;
+    preEditDraft.current = null;
+    setInput(stash?.text ?? '');
+    setQuote(stash?.quote ?? null);
+  }, []);
 
   /**
    * Back to an earlier reply (V2 section 16): restore that user
@@ -602,6 +633,17 @@ export function ChatScreen({
     const text = input.trim();
     if (!text || !selectedModel || isBusy) return;
 
+    // Editing replaces the existing message in place (revision
+    // kept) — it is not a new turn and nothing is sent anywhere.
+    if (editingId && activeConversationId) {
+      editMessage(activeConversationId, editingId, text);
+      preEditDraft.current = null;
+      setEditingId(null);
+      setInput('');
+      setQuote(null);
+      return;
+    }
+
     if (selectedModel.cloud) {
       const provider = cloudProviders?.[selectedModel.cloud.providerId];
       if (provider?.apiKey?.trim() && settings.allowCloudModels) {
@@ -615,7 +657,18 @@ export function ChatScreen({
     }
 
     void doSend(text, quote);
-  }, [input, isBusy, selectedModel, quote, cloudProviders, settings, doSend]);
+  }, [
+    input,
+    isBusy,
+    selectedModel,
+    quote,
+    cloudProviders,
+    settings,
+    doSend,
+    editingId,
+    activeConversationId,
+    editMessage,
+  ]);
 
   const stop = useCallback(async () => {
     abortRef.current = true;
@@ -656,6 +709,7 @@ export function ChatScreen({
   }, [isBusy, engineStatus, selectedModel]);
 
   const resetQuoteState = useCallback(() => {
+    setEditingId(null);
     setQuote(null);
     setHighlightedId(null);
     setPreflight(null);
@@ -777,6 +831,7 @@ export function ChatScreen({
                   ? undefined
                   : handleBranch
               }
+              onEdit={item.role === 'user' ? handleEdit : undefined}
             />
           )}
           contentContainerStyle={styles.listContent}
@@ -891,6 +946,8 @@ export function ChatScreen({
             onPressNewChat={handleNewChat}
             quote={quote}
             onRemoveQuote={() => setQuote(null)}
+            editing={!!editingId}
+            onCancelEdit={cancelEdit}
             onPressQuote={() =>
               quote && jumpToSource(quote.sourceMessageId)
             }

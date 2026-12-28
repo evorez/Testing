@@ -59,6 +59,15 @@ type AppContextValue = {
    * Returns the new conversation id, or null when not found.
    */
   branchConversation: (fromId: string, messageId: string) => string | null;
+  /**
+   * Replace a user message's content, keeping the previous text in
+   * its revision history. Returns false when not found.
+   */
+  editMessage: (
+    conversationId: string,
+    messageId: string,
+    content: string,
+  ) => boolean;
   renameConversation: (id: string, title: string) => void;
 
   engineStatus: EngineStatus;
@@ -271,6 +280,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setConversations(prev => [branched, ...prev]);
       setActiveConversationId(branched.id);
       return branched.id;
+    },
+    [conversations],
+  );
+
+  const editMessage = useCallback(
+    (conversationId: string, messageId: string, content: string): boolean => {
+      // Validity is decided from current state up front (a setState
+      // updater runs at render time, so a flag set inside it cannot
+      // be read back synchronously); the mutation itself recomputes
+      // from `prev` so back-to-back edits keep revisions honest.
+      const conv = conversations.find(c => c.id === conversationId);
+      const target = conv?.messages.find(m => m.id === messageId);
+      if (!target || target.role !== 'user' || target.content === content) {
+        return false;
+      }
+      setConversations(prev =>
+        prev.map(c => {
+          if (c.id !== conversationId) return c;
+          const index = c.messages.findIndex(m => m.id === messageId);
+          if (index < 0) return c;
+          const current = c.messages[index];
+          if (current.role !== 'user') return c;
+          const messages = [...c.messages];
+          messages[index] = {
+            ...current,
+            content,
+            revisions: [...(current.revisions ?? []), current.content],
+          };
+          return { ...c, messages, updatedAt: Date.now() };
+        }),
+      );
+      return true;
     },
     [conversations],
   );
@@ -509,6 +550,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteConversation,
       appendMessages,
       branchConversation,
+      editMessage,
       renameConversation,
       engineStatus,
       selectedModel,
@@ -538,6 +580,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteConversation,
       appendMessages,
       branchConversation,
+      editMessage,
       renameConversation,
       engineStatus,
       selectedModel,

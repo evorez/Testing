@@ -49,6 +49,12 @@ export type ChatMessage = {
    * complete answer (V2 section 16).
    */
   stopped?: boolean;
+  /**
+   * Previous contents of an edited user message, oldest first.
+   * Editing replaces the live content and keeps the history here —
+   * revisions are never silently discarded (V2 section 16).
+   */
+  revisions?: string[];
 };
 
 export type ToolCall = {
