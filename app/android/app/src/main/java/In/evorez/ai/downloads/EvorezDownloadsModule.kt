@@ -64,6 +64,8 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
         .emit(EVENT_NAME, body)
   }
 
+  private enum class State { RUNNING, PAUSED, CANCELLED, FINISHED }
+
   private inner class DownloadJob(
       private val id: Int,
       private val url: String,
@@ -71,8 +73,6 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       private val headers: Map<String, String>,
       private val initialMaxBytesPerSecond: Double,
   ) {
-    private enum class State { RUNNING, PAUSED, CANCELLED, FINISHED }
-
     @Volatile private var state = State.RUNNING
     @Volatile private var connection: HttpURLConnection? = null
     @Volatile private var pausedNotified = false
