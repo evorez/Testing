@@ -7,6 +7,26 @@ file and summarize the shipped change set.
 
 ## [Unreleased]
 
+### Added — V2 autonomous continuation (local, not yet released)
+
+- Stopped replies keep their partial text, labelled "Stopped by
+  you", and are marked stopped in later context; "Back to reply
+  context" restores an earlier quote + text into the composer;
+  drafts (text + quote) persist per conversation across restarts.
+- Model hub: device-fit rating in words on every card; downloads
+  verified (exact size, GGUF magic, SHA-256 when published) before
+  a file is kept; favourites (heart) with hub + picker sections;
+  a Downloads section remembers interrupted/failed downloads after
+  the app restarts, with Retry (resumable pause is not faked).
+- Chat model picker: searchable, virtualized, grouped
+  (Favorites / On this device / In the cloud).
+- Cloud: per-provider model catalogues fetch and cache (the key is
+  never stored with them); every cloud send previews exactly what
+  leaves the phone with a minimal-disclosure scope choice
+  (message+quote by default, remembered).
+- llama.cpp pinned and recorded (b13679); manual Android build
+  workflow prepared (runs only when deliberately dispatched).
+
 ### Added — V2 first slice (P1 opening-demo core, not yet released)
 
 - Quoted replies: swipe or long-press any message (or use the

@@ -8,8 +8,9 @@ alone, and do not restart completed milestones.
 ## Current milestone
 
 V2 delivery. The owner's V2 master prompt (2026-12-28) is merged into
-MASTER_SPEC.md (stable IDs EV-REQ-019..044, milestones P0–P11), and
-the P1 opening-demo core has landed on the unreleased branch:
+MASTER_SPEC.md (stable IDs EV-REQ-019..050 after the 32-section
+audit, milestones P0–P11), and the P1 opening-demo core has landed
+on the unreleased branch:
 quoted replies (swipe/long-press/accessibility, byte-exact code and
 user-text selections, snapshot storage, tap-to-jump with highlight),
 quote-aware prompt assembly in the single runner, the cloud
@@ -46,6 +47,19 @@ complete and green in CI.
 
 ## Pending requirements (in priority order)
 
+0. **Local-only continuation (2026-12-27):** per the owner's
+   autonomous-development instruction, P1 was completed and
+   P2 (fit, integrity, picker search/virtualization, favourites,
+   persistent download queue) plus P3 slices 1–2 (per-provider
+   cloud catalogues, disclosure scopes) were built as LOCAL
+   commits on this branch: 4317726, 5a100f7, ae8f74b, a9ab155,
+   0f1848d, 175df4b, bb5f70b, 299f460, 0aa2ff8 (+ this docs sync).
+   NOT pushed — origin still has de90b0d; no CI run, no release.
+   Gates at HEAD: tsc PASS, eslint 0 errors, Jest 32/279 PASS,
+   preview 17 PASS, validator PASS, pipeline tests 14/14. Do not
+   push without fresh owner authorization. Resume at P3 remainder
+   (cost policy/Free Models Only/modes, vault gap EV-REQ-027) or
+   P4 (branches/cross-chat), per MASTER_SPEC audit statuses.
 1. Owner-device verification (KI-002 plus V2 slice): Hub download +
    load, scroll-indicator bar gone, control feel, live cloud chat
    with the owner's own key, composer/keyboard — and the new
@@ -54,13 +68,14 @@ complete and green in CI.
    draft+quote intact, cloud preflight cancel (zero sends) and
    confirm (exactly one), tap sent quote to jump + highlight.
    Screenshots close items.
-2. V2 P2 — Model Hub completion and reliable download/install
-   (section 06/07 requirements in MASTER_SPEC) on top of the v0.4.1
-   hardening.
-3. V2 P3 — credential vault, full in-chat provider catalogues
-   (pagination/cache/multi-model storage; this is KI-001, now
-   explicitly authorized by the V2 prompt, superseding the earlier
-   note-only direction), full preflight scopes and cost policy.
+2. V2 P2 remainder — range-resume only with matching validators
+   (native append unverifiable locally), Wi-Fi-only confirmations,
+   ETA/notifications, hub filters parity (section 06/07 residuals
+   in the MASTER_SPEC audit).
+3. V2 P3 remainder — credential vault (EV-REQ-027, blocked on
+   native/Keystore milestone, KI-010), catalogue pagination +
+   stale labelling, cost policy (Free Models Only, daily limits,
+   cost dashboard), Cloud Only/Hybrid/Manual modes.
 4. Next release once a verified slice is ready: new tag from a
    verified tree; published tags never move. V2 target is 1.0.0 at
    P11 per the spec header.

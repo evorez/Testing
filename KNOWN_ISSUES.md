@@ -29,6 +29,20 @@ close only with the evidence named here, recorded in
   direction for this item: implementation is authorized and scheduled
   as P3, but it has not been built yet, so the behaviour above is
   still what ships today.
+- **Update (2026-12-27, autonomous V2 continuation):** P3 slice 1
+  landed locally (unpushed): per-provider catalogues are fetched
+  (`GET /models`) when the chat picker opens, when the hub opens,
+  and when a key is saved while the hub is mounted; cached
+  per provider+endpoint (key never stored); the picker and "In the
+  cloud" now list the full fetched catalogue with the configured
+  model first. Still true: exactly one *configured/default* model
+  per provider is stored (by design — catalogue entries become
+  permanent only when picked, then restore by `cloud:` id), and
+  real-provider behaviour is unverified until exercised with the
+  owner's keys (fixture-tested only). Pagination, last-refresh
+  timestamps and pull-to-refresh *stale labelling* in the picker UI
+  remain partial (pull-to-refresh landed; stale errors are surfaced
+  via hook state, not yet rendered per-provider).
 - **Unblocker:** P3 implementation (per-provider adapters, pagination
   and caching, multi-model catalogue storage).
 

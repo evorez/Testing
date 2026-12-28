@@ -307,16 +307,20 @@ device/Android-compile evidence still pending throughout):
   URL, HTTPS URL, SAF import 🟡; 022.5 rescan + reconcile 🟡;
   022.6 filters incl. Hindi/lightweight/vision/embeddings/
   provider-labelled uncensored 🔧; 022.7 fit rating in words +
-  colour-aware equivalents ⬜→P2; 022.8 download-availability vs
+  colour-aware equivalents 🟡 (fit.ts words on hub cards; colour
+  equivalents partial); 022.8 download-availability vs
   execution-support distinction 🔧.
 - **§07 / EV-REQ-023** — 023.1 persistent queue with pause/resume/
-  retry/cancel/progress/speed/ETA/notifications 🔧 (single live
-  downloads with progress/cancel 🟡; persistent queue, pause,
-  notifications, ETA ⬜); 023.2 Wi-Fi-only + mobile-data confirm ⬜;
+  retry/cancel/progress/speed/ETA/notifications 🔧 (persistent
+  records + crash-recovery Retry + live progress/cancel 🟡; pause/
+  resume honestly not offered — native append-resume unverifiable
+  here; notifications/ETA ⬜); 023.2 Wi-Fi-only + mobile-data confirm ⬜;
   023.3 free-space preflight 🟡; 023.4 crash recovery 🔧 (stale
   staging cleanup ✅); 023.5 range-resume only on matching
-  validators ⬜; 023.6 GGUF header/bounds/split validation ⬜→P2;
-  023.7 SHA-256 vs trusted published hashes when available ⬜→P2
+  validators ⬜; 023.6 GGUF header/bounds validation 🟡 (magic +
+  exact size; split-file bounds ⬜);
+  023.7 SHA-256 vs trusted published hashes when available 🟡
+  (HF LFS oid plumbed + verified pre-commit; fail-closed)
   (HF `lfs.oid` available in the client); 023.8 atomic commit +
   quarantine + duplicate prevention 🟡 (staged move; dedupe by key);
   023.9 one library, selectable shared folder, seekable descriptors
@@ -340,13 +344,16 @@ device/Android-compile evidence still pending throughout):
   025.7 Model Doctor with actionable recovery 🔧 (load-failure
   explanations exist; full doctor ⬜ P5).
 - **§10 / EV-REQ-026** — 026.1 mandatory header pill → searchable
-  sheet 🔧 (sheet exists; search ⬜→P2, virtualization ⬜→P2);
+  sheet 🟡 (search + virtualized SectionList landed; draggable
+  sheet mechanics partial);
   026.2 sections current/pinned/recents/provider groups 🔧;
   026.3 filters All/Local/Cloud/Free/Vision/Tools/Reasoning/context
-  ⬜; 026.4 search by provider/alias/name/exact ID ⬜→P2;
+  ⬜; 026.4 search by provider/alias/name/exact ID 🟡 (name/repo/
+  provider/model-ID/params/quant match);
   026.5 per-provider authorized catalogues w/ pagination, cache,
   last-refresh, pull-to-refresh, partial errors, stale states 🔧
-  (single-model-per-provider today, KI-001 → P3); 026.6 manual ID +
+  (fetch+cache+pull-refresh landed P3 slice 1; pagination and
+  per-provider stale labelling partial, KI-001); 026.6 manual ID +
   deployment entry 🔧 (custom cloud model entry exists);
   026.7 add-connection from sheet returning to same draft 🔧;
   026.8 one-turn override / next-reply-only / new-chat default /
@@ -371,7 +378,9 @@ device/Android-compile evidence still pending throughout):
   gate exists; full policy ⬜ P3); 028.2 preflight with host/model/
   messages/quote/files/memories/passages/tools + token/cost
   estimates 🔧 (exact-text parts ✅; files/memories/passages/cost
-  estimates ⬜); 028.3 minimal-disclosure default scopes ⬜;
+  estimates ⬜); 028.3 minimal-disclosure default scopes 🟡
+  (message-quote default; per-send scope selector in preflight;
+  choice persisted);
   028.4 exact included text on demand ✅ (preview lists parts);
   028.5 explicit consent, cancel sends zero ✅ (tested);
   028.6 picking a model never uploads ✅; 028.7 fresh remote

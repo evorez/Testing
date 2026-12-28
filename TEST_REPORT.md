@@ -76,6 +76,31 @@ on a real device, RN 0.87 prose-selection limits (KI-009), live
 provider behaviour with a real key, and the native Kotlin baseline
 (KI-010).
 
+## Autonomous V2 continuation — 2026-12-27 (local commits, NOT pushed)
+
+Owner instruction for this phase: continue P1–P11 locally, commit
+incrementally, do NOT push / trigger CI / publish. All evidence
+below is local gates only; Android compilation and device
+verification remain pending (KI-002/KI-010) and are not claimed.
+
+| Slice (commit) | New tests | Gates at slice |
+|---|---|---|
+| P1 completion `4317726` (stopped label, back-to-reply, drafts) | reply-context 7/7 | Jest 247 PASS |
+| Audit+CI foundation `5a100f7` (32-section audit EV-REQ-045..050, llama.cpp pin b13679@3829b077 verified upstream, manual-only android.yml) | validator definition-semantics fix `175df4b` +3 pipeline tests | validator PASS 45 skills |
+| P2-A integrity+fit `ae8f74b` | fit 6/6, download-verification 6/6 | Jest 259 PASS |
+| P2-B picker search/virtualize `a9ab155` | model-picker +2 | Jest 261 PASS |
+| P2-C favourites `0f1848d` | favourites 3/3 (incl. hub heart press → persisted) | Jest 264 PASS |
+| P2-D download queue `bb5f70b` | download-queue 4/4 | Jest 268 PASS |
+| P3-1 cloud catalogues `299f460` | cloud-catalog 6/6 (key never stored; Local Only zero-network) | Jest 274 PASS |
+| P3-2 disclosure scopes `0aa2ff8` | quotes scope matrix 5/5 | Jest 279 PASS |
+
+Final local gates for the phase: `tsc --noEmit` PASS,
+`eslint` 0 errors, Jest **32 suites / 279 tests PASS**, preview
+check **17 assertions PASS**, pipeline validator PASS, pipeline
+tests **14/14 PASS**. Branch `arena/c31ed2f6-testing` is ahead of
+the pushed `de90b0d` by these local commits only; no push, no CI
+run, no release was triggered. Published release remains v0.5.0.
+
 ## Standing verification menu (by change type)
 
 - TypeScript/logic: `npx tsc --noEmit`, `npx eslint . --quiet`,
