@@ -57,10 +57,10 @@ complete and green in CI.
    b874534, 468243a, e18e380, a83a696, da9ff59, 9b9e54c, 6821fa3
    (+ docs syncs).
    NOT pushed — origin has de90b0d; no CI run, no release.
-   Gates at HEAD: tsc PASS, eslint 0 errors, Jest 45/346 PASS,
+   Gates at HEAD: tsc PASS, eslint 0 errors, Jest 49/372 PASS,
    preview 17 PASS, validator PASS, pipeline tests 14/14. Do not
-   push without fresh owner authorization. Resume at P6 (agents/
-   tools/research), per MASTER_SPEC audit statuses. P4+P5 complete;
+   push without fresh owner authorization. Resume at P7 (memory +
+   documents), per MASTER_SPEC audit statuses. P4+P5+P6 complete;
    vault (EV-REQ-027) stays blocked on the native milestone
    (KI-010).
 1. Owner-device verification (KI-002 plus V2 slice): Hub download +

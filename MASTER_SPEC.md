@@ -397,14 +397,17 @@ device/Android-compile evidence still pending throughout):
   P3 slice 3; cost *dashboard* UI and hard provider-side caps
   remain; ledger is labelled estimates, never a bill).
 - **§13 / EV-REQ-029** — 029.1 modes Chat/Think/Research/Agent/
-  Code/Study/Write 🔧 (agent-mode flag exists); 029.2 editable
-  concise plan, progress/results/sources/failures 🔧; 029.3 private
-  reasoning stays private 🔧; 029.4 typed tool schemas + capability
-  detection 🟡 (tool runner exists); 029.5 bounded retries,
-  pause/resume/stop/retry-step, time/token/cost limits ⬜ P6;
-  029.6 readable action log + persisted checkpoints ⬜;
-  029.7 no automatic replay of external side effects ✅ (by design);
-  029.8 unsupported models offered chat/manual fallback 🔧.
+  Code/Study/Write ✅ (P6 slice 1: pure mode bundles, network gate
+  absolute, legacy agentMode migrates, Settings chips + composer chip);
+  029.2 editable plan/progress/sources/failures 🔧 (tool steps +
+  source chips visible in transcript; plan editing remains);
+  029.3 private reasoning stays private 🔧; 029.4 typed tool schemas
+  + capability detection 🟡; 029.5 bounded loop ✅-lite (P6 slice 2:
+  turn/tool-call/clock budgets, labelled stops; pause/resume and
+  retry-step UI remain); 029.6 readable action log 🟡 (tool rows +
+  exports; persisted checkpoints remain); 029.7 no automatic replay
+  of external side effects ✅; 029.8 unsupported-models fallback 🔧
+  (modes state local-tools-only honestly).
 - **§14 / EV-REQ-030** — 030.1 tool registry (calculator, conversion,
   search APIs, page/PDF readers, summaries, notes, reminders, file
   creation, formatting, CSV/code analysis, translation, local
@@ -413,15 +416,19 @@ device/Android-compile evidence still pending throughout):
   external/destructive/cost actions ✅-pattern (network tools
   opt-in, sandbox root); 030.4 no unrestricted shell/credentials,
   retrieved content untrusted, no arbitrary private-network fetches
-  🟡; 030.5 research citations open excerpt + URL, follow-ups about
-  a source, unavailable marked, never invented ⬜ P6.
-- **§15 / EV-REQ-031** — 031.1 six editable presets (Niko, Forge,
-  Atlas, Nova, Scholar, Cipher) ⬜ P6; 031.2 avatar/description/
-  personality/instructions/model/voice/permissions/memory/files/
-  style/temperature/context fields ⬜; 031.3 duplicate/import/
-  export/share without secrets ⬜; 031.4 imported permissions
-  reviewed before enabling ⬜; 031.5 separate histories/memories/
-  grants ⬜; 031.6 "Ask another agent" on selected excerpt only ⬜.
+  🟡 (P6 slice 3: private/loopback hosts refused pre-fetch,
+  hostname-level — DNS rebinding documented unsolved); 030.5
+  research citations ✅ (source chip opens URL, failed marked
+  unavailable, Reply-about-source quotes the source, runner records
+  toolSourceUrl, exports carry it).
+- **§15 / EV-REQ-031** — 031.1 six editable presets ✅ (P6 slice 4);
+  031.2 fields 🟡 (name/description/personality/instructions/
+  temperature honoured; avatar/model/voice/permissions/memory/
+  files/style/context not promised on this stack); 031.3
+  duplicate ✅ / import-export-share ⬜; 031.4 imported-permission
+  review ⬜ (no import path yet); 031.5 separate histories/
+  memories/grants ⬜ P7; 031.6 "Ask another agent" 🔧 (switch agent
+  then quote — excerpt-only by construction; dedicated flow ⬜).
 - **§16 / EV-REQ-032** — 032.1 both sides replyable ✅; 032.2 Cards
   default, Reading/Compact styles 🔧 (Cards ✅); 032.3 swipe w/
   resistance, glyph, single haptic, spring-back, focus, short-swipe
