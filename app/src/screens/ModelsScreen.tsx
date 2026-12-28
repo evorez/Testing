@@ -39,6 +39,7 @@ import {
   readGgufMetadata,
 } from '../llama/gguf';
 import { sortModels, type ModelSort } from '../llama/sort';
+import { CLOUD_PROVIDERS, cloudModelEntry } from '../llama/cloud/providers';
 import { Icon } from '../components/Icon';
 import { SortChips } from '../components/SortChips';
 import { LargeTitle } from '../components/NavBar';
@@ -79,6 +80,7 @@ export function ModelsScreen() {
     customModels,
     registerCustomModel,
     removeCustomModel,
+    cloudProviders,
   } = useApp();
 
   const [sizes, setSizes] = useState<Record<string, number>>({});
@@ -257,6 +259,24 @@ export function ModelsScreen() {
     () => sortModels(filtered, sort, sizeOf),
     [filtered, sort, sizeOf],
   );
+
+  /**
+   * The models that run on a provider.
+   *
+   * They sit in the Models section beside the local ones, because that
+   * is where a person looks for a model — whether it is on the phone or
+   * not is a detail of where it runs.
+   */
+  const cloudModels = useMemo(() => {
+    const out: ModelEntry[] = [];
+    for (const [providerId, config] of Object.entries(cloudProviders ?? {})) {
+      if (!config?.apiKey?.trim()) continue;
+      const modelId = config.model?.trim();
+      if (!modelId) continue;
+      out.push(cloudModelEntry(providerId, modelId));
+    }
+    return out;
+  }, [cloudProviders]);
 
   /** The models that are already on this device. */
   const onDevice = useMemo(() => {
@@ -673,6 +693,23 @@ export function ModelsScreen() {
           </ListSection>
         ) : null}
 
+        {cloudModels.length ? (
+          <ListSection
+            header="In the cloud"
+            footer="These run on a provider rather than on this phone. Pick one to use it in the chat."
+          >
+            {cloudModels.map(model => (
+              <CloudModelCard
+                key={model.id}
+                model={model}
+                theme={theme}
+                active={selectedModel?.id === model.id && selectedModelReady}
+                onUse={() => handleLoad(model)}
+              />
+            ))}
+          </ListSection>
+        ) : null}
+
         <ListSection header="HuggingFace">
           {sorted.length ? (
             sorted.map(model => (
@@ -734,6 +771,85 @@ export function ModelsScreen() {
         </Text>
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * A model that runs on a provider.
+ *
+ * The card is simpler than a local one: there is nothing to download and
+ * nothing to delete, so the only action is "Use it". The provider and
+ * the model id are both on the card, because a person with two
+ * providers needs to know which is which.
+ */
+function CloudModelCard({
+  model,
+  theme,
+  active,
+  onUse,
+}: {
+  model: ModelEntry;
+  theme: ReturnType<typeof useTheme>;
+  active: boolean;
+  onUse: () => void;
+}) {
+  const providerName =
+    CLOUD_PROVIDERS.find(p => p.id === model.cloud?.providerId)?.name ??
+    model.cloud?.providerId ??
+    'provider';
+
+  return (
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: active ? theme.surface : theme.surfaceSunken,
+          borderColor: active ? theme.ink : theme.border,
+        },
+      ]}
+    >
+      <View style={styles.cardHeader}>
+        <Text style={[styles.cardName, { color: theme.ink }, typography.body]}>
+          {model.name}
+        </Text>
+        <View style={[styles.badge, { backgroundColor: theme.accentWash }]}>
+          <Text style={[styles.badgeText, { color: theme.inkSoft }]}>CLOUD</Text>
+        </View>
+      </View>
+
+      <Text style={[styles.cardMeta, { color: theme.inkFaint }]}>
+        {providerName} · runs on the provider's server
+      </Text>
+
+      <Text style={[styles.repo, { color: theme.inkFaint }]} numberOfLines={1}>
+        {model.cloud?.modelId}
+      </Text>
+
+      <View style={styles.statsRow}>
+        <Text style={[styles.stat, { color: theme.inkFaint }]}>
+          {active ? '✓ in use' : 'ready to use'}
+        </Text>
+      </View>
+
+      <View style={styles.actions}>
+        <Pressable
+          onPress={onUse}
+          style={({ pressed }) => [
+            styles.button,
+            {
+              backgroundColor: active ? theme.accentWash : theme.accentFill,
+              opacity: pressed ? 0.85 : 1,
+            },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={`Use ${model.name}`}
+        >
+          <Text style={[styles.buttonText, { color: theme.onAccent }]}>
+            {active ? 'In use' : 'Use'}
+          </Text>
+        </Pressable>
+      </View>
+    </View>
   );
 }
 
