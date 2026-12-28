@@ -29,6 +29,12 @@ import {
 } from '../llama/docIngest';
 import { applyAgent } from '../store/agents';
 import { memoryBlock } from '../store/memory';
+import {
+  listVoices,
+  speakText,
+  stopSpeaking,
+  type VoiceInfo,
+} from '../llama/voice';
 import { buildContextMeter } from '../store/contextMeter';
 import { CHAT_MODES, resolveMode } from '../agent/modes';
 import {
@@ -166,6 +172,37 @@ export function SettingsScreen({
       tempOn: agent.temperature != null,
       temp: agent.temperature ?? settings.temperature,
     });
+  };
+
+  // ── voice (V2 section 20) ──────────────────────────────────────
+  const [voiceList, setVoiceList] = useState<VoiceInfo[] | null>(null);
+  const [voiceTesting, setVoiceTesting] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    listVoices().then(v => {
+      if (alive) setVoiceList(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const toggleVoiceTest = async () => {
+    if (voiceTesting) {
+      await stopSpeaking();
+      setVoiceTesting(false);
+      return;
+    }
+    try {
+      await speakText('Hello, this is Evorez Ai reading aloud.', {
+        rate: settings.ttsRate,
+        voiceId: settings.ttsVoiceId,
+      });
+      setVoiceTesting(true);
+    } catch {
+      setVoiceTesting(false);
+    }
   };
 
   // ── knowledge library (V2 section 19) ──────────────────────────
@@ -1196,6 +1233,117 @@ export function SettingsScreen({
               </ListRow>
             );
           })}
+        </ListSection>
+
+        <ListSection header="Voice">
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            Dictation uses this device’s speech recogniser — on
+            some phones it may use the network; Evorez Ai cannot
+            promise otherwise. The microphone only ever starts from
+            the mic button, and transcripts land in your draft for
+            review, never sent automatically.
+          </Text>
+          <View style={styles.profileRow}>
+            {(
+              [
+                ['en-IN', 'English (India)'],
+                ['hi-IN', 'हिन्दी'],
+                ['en-US', 'English (US)'],
+              ] as Array<[string, string]>
+            ).map(([locale, label]) => {
+              const selected = settings.voiceLocale === locale;
+              return (
+                <Pressable
+                  key={locale}
+                  onPress={() => updateSettings({ voiceLocale: locale })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${label} voice language`}
+                  accessibilityState={{ selected }}
+                  style={[
+                    styles.profileChip,
+                    {
+                      borderColor: theme.border,
+                      backgroundColor: selected
+                        ? theme.accentWash
+                        : theme.surface,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.profileChipText,
+                      { color: selected ? theme.accent : theme.ink },
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <IOSSlider
+            label="Reading speed"
+            value={settings.ttsRate}
+            min={0.5}
+            max={2}
+            step={0.1}
+            format={v => `${v.toFixed(1)}×`}
+            onChange={v => updateSettings({ ttsRate: v })}
+            hint="How fast read-aloud speaks. Per-answer, from the message actions."
+          />
+          {voiceList == null ? (
+            <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+              Looking for voices on this device…
+            </Text>
+          ) : voiceList.length === 0 ? (
+            <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+              No TTS voices were reported by this device, so read-aloud
+              may not work. Dictation is separate (system recogniser).
+            </Text>
+          ) : (
+            voiceList.slice(0, 8).map((v, i) => (
+              <ListRow
+                key={v.id}
+                title={v.name}
+                detail={v.language}
+                value={
+                  settings.ttsVoiceId === v.id
+                    ? 'Chosen'
+                    : settings.ttsVoiceId == null && i === 0
+                      ? 'Default'
+                      : undefined
+                }
+                last={i === Math.min(voiceList.length, 8) - 1}
+                onPress={() =>
+                  updateSettings({
+                    ttsVoiceId: settings.ttsVoiceId === v.id ? null : v.id,
+                  })
+                }
+              />
+            ))
+          )}
+          <View style={styles.profileRow}>
+            <Pressable
+              onPress={() => void toggleVoiceTest()}
+              accessibilityRole="button"
+              accessibilityLabel={
+                voiceTesting ? 'Stop voice test' : 'Test voice'
+              }
+              style={[
+                styles.profileChip,
+                {
+                  borderColor: theme.border,
+                  backgroundColor: theme.accentWash,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.profileChipText, { color: theme.accent }]}
+              >
+                {voiceTesting ? 'Stop test' : 'Test voice'}
+              </Text>
+            </Pressable>
+          </View>
         </ListSection>
 
         <ListSection header="Knowledge">

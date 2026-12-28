@@ -228,6 +228,8 @@ export function buildSendPreview(args: {
   history: ChatMessage[];
   userText: string;
   quote?: QuoteRef;
+  /** Image the user attached (V2 section 20) — shown in preview. */
+  image?: { name: string; sizeBytes?: number };
 }): SendPreview {
   const parts: SendPreviewPart[] = [];
 
@@ -254,6 +256,18 @@ export function buildSendPreview(args: {
     label: 'New message',
     text: formatUserContent(args.userText, args.quote),
   });
+
+  if (args.image) {
+    parts.push({
+      kind: 'new-message',
+      label: 'Image attachment',
+      text: `${args.image.name}${
+        args.image.sizeBytes
+          ? ` (${(args.image.sizeBytes / 1024).toFixed(0)} KB, sent as image data)`
+          : ' (sent as image data)'
+      }`,
+    });
+  }
 
   return {
     providerId: args.providerId,

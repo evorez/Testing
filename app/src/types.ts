@@ -39,6 +39,11 @@ export type ChatMessage = {
   quote?: QuoteRef;
   /** Display name of the model that produced an assistant message. */
   modelLabel?: string;
+  /**
+   * Name of an image attached to this user message (V2 section 20).
+   * The image data itself is not stored in the transcript.
+   */
+  imageName?: string;
   /** Set when the assistant requested a tool. */
   toolCalls?: ToolCall[];
   /** Set on role === 'tool'. */

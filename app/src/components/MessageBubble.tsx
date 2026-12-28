@@ -46,6 +46,8 @@ export const MessageBubble = memo(function MessageBubbleView({
   onBranch,
   onEdit,
   onRegenerate,
+  onToggleSpeak,
+  speaking,
 }: {
   message: ChatMessage;
   streaming?: boolean;
@@ -83,6 +85,13 @@ export const MessageBubble = memo(function MessageBubbleView({
    * into the replacement's revisions.
    */
   onRegenerate?: (message: ChatMessage) => void;
+  /**
+   * Read this answer aloud / stop reading (V2 section 20).
+   * Assistant messages only; `speaking` marks the one currently
+   * being read so its chip offers Stop.
+   */
+  onToggleSpeak?: (message: ChatMessage) => void;
+  speaking?: boolean;
 }) {
   const theme = useTheme();
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -175,6 +184,8 @@ export const MessageBubble = memo(function MessageBubbleView({
       onBranch?.(message);
     } else if (action === 'customEdit' && isUser) {
       onEdit?.(message);
+    } else if (action === 'customSpeak' && !isUser) {
+      onToggleSpeak?.(message);
     } else if (action === 'customRegenerate' && !isUser) {
       onRegenerate?.(message);
     }
@@ -245,6 +256,16 @@ export const MessageBubble = memo(function MessageBubbleView({
                   ...(!isUser && onRegenerate
                     ? [{ name: 'customRegenerate', label: 'Regenerate' }]
                     : []),
+                  ...(onToggleSpeak && !isUser && !streaming
+                    ? [
+                        {
+                          name: 'customSpeak',
+                          label: speaking
+                            ? 'Stop reading aloud'
+                            : 'Read aloud',
+                        },
+                      ]
+                    : []),
                 ]
               : undefined
           }
@@ -290,6 +311,15 @@ export const MessageBubble = memo(function MessageBubbleView({
                   {message.quote.excerpt}
                 </Text>
               </Pressable>
+            ) : null}
+
+            {isUser && message.imageName ? (
+              <Text
+                style={[styles.editedNote, { color: theme.inkSoft }]}
+                numberOfLines={1}
+              >
+                {`Image attached: ${message.imageName}`}
+              </Text>
             ) : null}
 
             {isUser ? (
@@ -534,6 +564,26 @@ export const MessageBubble = memo(function MessageBubbleView({
                 <Icon name="reply" size={14} color={theme.accent} />
                 <Text style={[styles.actionText, { color: theme.accent }]}>
                   Back to reply context
+                </Text>
+              </Pressable>
+            ) : null}
+            {onToggleSpeak && !isUser && !streaming ? (
+              <Pressable
+                onPress={() => {
+                  onToggleSpeak(message);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={
+                  speaking ? 'Stop reading aloud' : 'Read aloud'
+                }
+                style={[
+                  styles.actionChip,
+                  { backgroundColor: theme.accentWash },
+                ]}
+              >
+                <Icon name="speaker" size={14} color={theme.accent} />
+                <Text style={[styles.actionText, { color: theme.accent }]}>
+                  {speaking ? 'Stop' : 'Read aloud'}
                 </Text>
               </Pressable>
             ) : null}

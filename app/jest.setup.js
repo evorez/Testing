@@ -22,6 +22,67 @@ jest.mock('llama.rn', () => ({
   releaseAllLlama: jest.fn(async () => {}),
 }));
 
+jest.mock('react-native-tts', () => ({
+  __esModule: true,
+  default: {
+    voices: jest.fn(async () => [
+      { id: 'v-en', name: 'English (India)', language: 'en-IN', quality: 1, latency: 1, networkConnectionRequired: false, notInstalled: false },
+      { id: 'v-hi', name: 'Hindi', language: 'hi-IN', quality: 1, latency: 1, networkConnectionRequired: false, notInstalled: false },
+    ]),
+    speak: jest.fn(() => 'utt-1'),
+    stop: jest.fn(async () => true),
+    setDefaultRate: jest.fn(async () => 'success'),
+    setDefaultVoice: jest.fn(async () => 'success'),
+    setDefaultLanguage: jest.fn(async () => 'success'),
+    getInitStatus: jest.fn(async () => 'success'),
+    addListener: jest.fn(() => ({ remove: jest.fn() })),
+    removeAllListeners: jest.fn(),
+  },
+}));
+
+// react-native-image-picker mock (P8 images slice).
+jest.mock('react-native-image-picker', () => ({
+  launchCamera: jest.fn(async () => ({
+    assets: [
+      {
+        uri: 'file:///tmp/camera.jpg',
+        fileName: 'camera.jpg',
+        type: 'image/jpeg',
+        fileSize: 2048,
+        base64: 'ZmFrZQ==',
+      },
+    ],
+  })),
+  launchImageLibrary: jest.fn(async () => ({
+    assets: [
+      {
+        uri: 'file:///tmp/photo.png',
+        fileName: 'photo.png',
+        type: 'image/png',
+        fileSize: 1024,
+        base64: 'ZmFrZQ==',
+      },
+    ],
+  })),
+}));
+
+jest.mock('@react-native-voice/voice', () => ({
+  __esModule: true,
+  default: {
+    start: jest.fn(async () => {}),
+    stop: jest.fn(async () => {}),
+    cancel: jest.fn(async () => {}),
+    destroy: jest.fn(async () => {}),
+    isAvailable: jest.fn(async () => 1),
+    isRecognizing: jest.fn(async () => 0),
+    getSpeechRecognitionServices: jest.fn(async () => []),
+    onSpeechResults: null,
+    onSpeechError: null,
+    onSpeechEnd: null,
+    removeAllListeners: jest.fn(),
+  },
+}));
+
 jest.mock('@dr.pogodin/react-native-fs', () => ({
   DocumentDirectoryPath: '/tmp/documents',
   CachesDirectoryPath: '/tmp/caches',

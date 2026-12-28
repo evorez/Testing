@@ -88,7 +88,10 @@ export const CATALOG: ModelEntry[] = [
     license: 'Apache 2.0',
     uncensored: true,
     vision: true,
-    notes: 'Uncensored and multimodal — the most capable phone-sized build.',
+    notes:
+      'Uncensored and multimodal — the most capable phone-sized build. ' +
+      'Honestly: on-device image input is not wired in this build yet; ' +
+      'use a vision cloud model for images.',
   },
   {
     id: 'mradermacher/SmolLM2-1.7B-Instruct-abliterated-GGUF@SmolLM2-1.7B-Instruct-abliterated.Q4_K_M.gguf',
@@ -160,8 +163,9 @@ export const CATALOG: ModelEntry[] = [
     vision: true,
     companionFile: 'mmproj-F16.gguf',
     notes:
-      'Small and multimodal. Add the mmproj file to unlock image input on ' +
-      'phones with RAM to spare.',
+      'Small and multimodal. Ships with an mmproj projector file. ' +
+      'Honestly: this build cannot load the projector yet, so image ' +
+      'input on-device is not wired — use a vision cloud model.',
   },
   {
     id: '1bit-MONSTER/granite-4.1-3b-GGUF@granite-4.1-3b-Q4_K_M.gguf',

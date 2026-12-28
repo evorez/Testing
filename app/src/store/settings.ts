@@ -79,6 +79,12 @@ export type PersistedSettings = ChatSettings & {
   memoryEnabled: boolean;
   /** Document whose passages retrieval may include (V2 section 19). */
   activeDocumentId: string | null;
+  /** Read-aloud rate (V2 section 20); 1 = engine default speed. */
+  ttsRate: number;
+  /** Dictation/TTS locale preference, e.g. 'en-IN', 'hi-IN'. */
+  voiceLocale: string;
+  /** Chosen TTS voice id; null = engine default. */
+  ttsVoiceId: string | null;
   /** Active custom agent (V2 section 15); null = no agent. */
   activeAgentId: string | null;
 };
@@ -109,6 +115,9 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   activeAgentId: null,
   memoryEnabled: false,
   activeDocumentId: null,
+  ttsRate: 1,
+  voiceLocale: 'en-IN',
+  ttsVoiceId: null,
   chatMode: 'chat',
 };
 
@@ -184,6 +193,17 @@ export async function loadSettings(): Promise<PersistedSettings> {
             agentMode: parsed.agentMode === true,
           }),
       memoryEnabled: parsed.memoryEnabled === true,
+      ttsRate: clamp(
+        typeof parsed.ttsRate === 'number' ? parsed.ttsRate : 1,
+        0.5,
+        2,
+      ),
+      voiceLocale:
+        typeof parsed.voiceLocale === 'string' && parsed.voiceLocale
+          ? parsed.voiceLocale
+          : 'en-IN',
+      ttsVoiceId:
+        typeof parsed.ttsVoiceId === 'string' ? parsed.ttsVoiceId : null,
       activeDocumentId:
         typeof parsed.activeDocumentId === 'string'
           ? parsed.activeDocumentId

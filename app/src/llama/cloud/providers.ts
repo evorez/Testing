@@ -26,6 +26,8 @@
  * new build to point at it.
  */
 
+import { cloudModelLooksVision } from '../images';
+
 export type ProviderId = string;
 
 export type CloudProvider = {
@@ -168,6 +170,9 @@ export function cloudModelEntry(
   family: string;
   license: string;
   uncensored: boolean;
+  /** Set when the id is recognisably a vision model, so the picker
+   * badge can say so — the send guard still decides at chat time. */
+  vision?: boolean;
   cloud: { providerId: ProviderId; modelId: string };
 } {
   return {
@@ -180,6 +185,7 @@ export function cloudModelEntry(
     family: 'cloud',
     license: 'provider',
     uncensored: false,
+    ...(cloudModelLooksVision(modelId) ? { vision: true } : {}),
     cloud: { providerId, modelId },
   };
 }

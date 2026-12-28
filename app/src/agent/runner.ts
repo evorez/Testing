@@ -98,6 +98,12 @@ export type CloudRunOptions = {
   /** Flipped to true to stop the turn. */
   signal?: { aborted: boolean };
   events?: RunEvents;
+  /**
+   * Attached image (V2 section 20), sent as a data URL part of the
+   * user message. Cloud turns only — local turns refuse images
+   * honestly (the vision projector is not loaded in this build).
+   */
+  image?: { name: string; dataUrl: string };
 };
 
 let turnCounter = 0;
@@ -154,11 +160,26 @@ export async function runCloudTurn(
     quote,
   } = options;
 
-  const messages = toWire(history, settings).map(m => ({
+  const messages: Array<{ role: string; content: any }> = toWire(
+    history,
+    settings,
+  ).map(m => ({
     role: m.role,
     content: m.content,
   }));
-  messages.push({ role: 'user', content: formatUserContent(userInput, quote) });
+  const userText = formatUserContent(userInput, quote);
+  messages.push({
+    role: 'user',
+    content: options.image
+      ? [
+          { type: 'text' as const, text: userText },
+          {
+            type: 'image_url' as const,
+            image_url: { url: options.image.dataUrl },
+          },
+        ]
+      : userText,
+  });
 
   const startedAt = Date.now();
 

@@ -47,6 +47,11 @@ export function Composer({
   onPressModel,
   modeLabel,
   onPressMode,
+  micActive,
+  onPressMic,
+  imageName,
+  onPressAttachImage,
+  onRemoveImage,
   onPressNewChat,
   canStop,
   cloudProvider,
@@ -70,6 +75,16 @@ export function Composer({
   modeLabel?: string;
   /** Tap the mode chip to change mode. */
   onPressMode?: () => void;
+  /** Dictation is listening (explicit tap started it). */
+  micActive?: boolean;
+  /** Start/stop dictation. Transcript lands in the draft only. */
+  onPressMic?: () => void;
+  /** Attached image's file name (V2 section 20), shown as a chip. */
+  imageName?: string | null;
+  /** Attach an image (camera / photo library choice lives here). */
+  onPressAttachImage?: () => void;
+  /** Drop the attachment without sending. */
+  onRemoveImage?: () => void;
   onPressNewChat?: () => void;
   canStop?: boolean;
   /**
@@ -153,6 +168,43 @@ export function Composer({
         </Pressable>
       ) : null}
 
+      {imageName ? (
+        <View
+          style={[
+            styles.quoteChip,
+            {
+              backgroundColor: theme.surfaceSunken,
+              borderLeftColor: theme.accent,
+            },
+          ]}
+        >
+          <Icon name="image" size={15} color={theme.accent} />
+          <View style={styles.quoteTexts}>
+            <Text
+              style={[styles.quoteAuthor, { color: theme.accent }]}
+              numberOfLines={1}
+            >
+              {imageName}
+            </Text>
+            <Text style={[styles.quoteText, { color: theme.inkSoft }]}>
+              Attached — sent only with your next message, only if the
+              model can read images.
+            </Text>
+          </View>
+          {onRemoveImage ? (
+            <Pressable
+              onPress={onRemoveImage}
+              hitSlop={TOUCH_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Remove image attachment"
+              style={styles.quoteRemove}
+            >
+              <Icon name="close" size={15} color={theme.inkSoft} />
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
       {editing ? (
         <View
           style={[
@@ -222,6 +274,44 @@ export function Composer({
           )}
 
           <View style={styles.spacer} />
+
+          {onPressAttachImage ? (
+            <Pressable
+              onPress={onPressAttachImage}
+              style={[styles.circle, { backgroundColor: theme.accentWash }]}
+              accessibilityRole="button"
+              accessibilityLabel="Attach image"
+              hitSlop={TOUCH_SLOP}
+            >
+              <Icon name="camera" size={17} color={theme.inkSoft} />
+            </Pressable>
+          ) : null}
+
+          {onPressMic ? (
+            <Pressable
+              onPress={onPressMic}
+              style={[
+                styles.circle,
+                {
+                  backgroundColor: micActive
+                    ? theme.danger
+                    : theme.accentWash,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={
+                micActive ? 'Stop dictation' : 'Dictate message'
+              }
+              accessibilityState={{ selected: !!micActive }}
+              hitSlop={TOUCH_SLOP}
+            >
+              <Icon
+                name="mic"
+                size={17}
+                color={micActive ? '#FFFFFF' : theme.inkSoft}
+              />
+            </Pressable>
+          ) : null}
 
           {onPressMode && modeLabel ? (
             <Pressable

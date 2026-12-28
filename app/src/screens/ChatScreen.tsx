@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Pressable,
@@ -27,6 +28,23 @@ import { modeLabel, nextMode, resolveMode } from '../agent/modes';
 import { applyAgent } from '../store/agents';
 import { memoryBlock } from '../store/memory';
 import { retrievalBlock, searchChunks } from '../llama/docIngest';
+import {
+  onSpeakingFinished,
+  speakText,
+  startDictation,
+  stopDictation,
+  stopSpeaking,
+} from '../llama/voice';
+import {
+  launchCamera,
+  launchImageLibrary,
+  type PhotoQuality,
+} from 'react-native-image-picker';
+import {
+  imageRefusalFor,
+  toAttachedImage,
+  type AttachedImage,
+} from '../llama/images';
 import type { ChatMessage } from '../types';
 import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
@@ -126,6 +144,15 @@ export function ChatScreen({
   // Find-in-this-chat (V2 section 16/24): a bar under the header that
   // jumps between messages containing the query, reusing the same
   // scroll+highlight path as quote jumps.
+  // Voice (V2 section 20): dictation listening flag + which
+  // message is being read aloud. Both stop on send/switch.
+  const [listening, setListening] = useState(false);
+  const [speakingId, setSpeakingId] = useState<string | null>(null);
+  // Image attachment (V2 section 20): held in memory only until the
+  // next send; the transcript keeps just the file name.
+  const [attachedImage, setAttachedImage] = useState<AttachedImage | null>(
+    null,
+  );
   const [findOpen, setFindOpen] = useState(false);
   const [findQuery, setFindQuery] = useState('');
   const [findIndex, setFindIndex] = useState(0);
@@ -133,6 +160,8 @@ export function ChatScreen({
   const [preflight, setPreflight] = useState<{
     text: string;
     quote: QuoteRef | null;
+    /** Image attachment riding on this send, when one is attached. */
+    image?: AttachedImage | null;
     /** When set, confirming replaces this assistant message. */
     regenerateId?: string;
   } | null>(null);
@@ -253,6 +282,9 @@ export function ChatScreen({
       history: historyForScope(activeMessages, preflightScope),
       userText: preflight.text,
       quote: quoteForScope(preflight.quote, preflightScope),
+      image: preflight.image
+        ? { name: preflight.image.name, sizeBytes: preflight.image.sizeBytes }
+        : undefined,
     });
   }, [
     preflight,
@@ -522,8 +554,20 @@ export function ChatScreen({
       activeQuote: QuoteRef | null,
       scope: DisclosureScope = 'message-quote',
       regen?: { assistantId: string },
+      image?: AttachedImage | null,
     ) => {
     if (!selectedModel || isBusy) return;
+
+    // Capability guard, again at the wire: a model that cannot read
+    // images refuses here rather than silently dropping the
+    // attachment or pretending it was seen.
+    if (image) {
+      const refusal = imageRefusalFor(selectedModel);
+      if (refusal) {
+        setJumpNotice(refusal);
+        return;
+      }
+    }
 
     setInput('');
     setStreamingText('');
@@ -567,6 +611,7 @@ export function ChatScreen({
       role: 'user',
       content: text,
       ...(effectiveQuote ? { quote: effectiveQuote } : {}),
+      ...(image ? { imageName: image.name } : {}),
       createdAt: Date.now(),
     };
 
@@ -631,6 +676,9 @@ export function ChatScreen({
           history,
           userInput: text,
           quote: effectiveQuote ?? undefined,
+          image: image
+            ? { name: image.name, dataUrl: image.dataUrl }
+            : undefined,
           settings: effectiveSettings,
           signal,
           events: {
@@ -863,6 +911,11 @@ export function ChatScreen({
   const send = useCallback(() => {
     const text = input.trim();
     if (!text || !selectedModel || isBusy) return;
+    // Dictation/read-aloud never overlap a new turn.
+    void stopDictation();
+    setListening(false);
+    void stopSpeaking();
+    setSpeakingId(null);
 
     // Editing replaces the existing message in place (revision
     // kept) — it is not a new turn and nothing is sent anywhere.
@@ -875,19 +928,38 @@ export function ChatScreen({
       return;
     }
 
+    // An attached image rides on a normal send only — editing a
+    // past message cannot add one retroactively.
+    if (attachedImage && editingId) {
+      setJumpNotice(
+        'Images cannot be added while editing a message. Cancel the ' +
+          'edit, attach the image, and send as a new message.',
+      );
+      return;
+    }
+    if (attachedImage) {
+      const refusal = imageRefusalFor(selectedModel);
+      if (refusal) {
+        setJumpNotice(refusal);
+        return;
+      }
+    }
+
     if (selectedModel.cloud) {
       const provider = cloudProviders?.[selectedModel.cloud.providerId];
       if (provider?.apiKey?.trim() && settings.allowCloudModels) {
         // Every cloud send previews first: destination + exact parts
         // for the chosen disclosure scope. Cancelling sends nothing
-        // and keeps the draft and quote.
+        // and keeps the draft, quote and attachment.
         setPreflightScope(settings.cloudScope ?? 'message-quote');
-        setPreflight({ text, quote });
+        setPreflight({ text, quote, image: attachedImage });
         return;
       }
     }
 
-    void doSend(text, quote);
+    const imageToSend = attachedImage;
+    setAttachedImage(null);
+    void doSend(text, quote, 'message-quote', undefined, imageToSend);
   }, [
     input,
     isBusy,
@@ -896,6 +968,7 @@ export function ChatScreen({
     cloudProviders,
     settings,
     doSend,
+    attachedImage,
     editingId,
     activeConversationId,
     editMessage,
@@ -945,6 +1018,124 @@ export function ChatScreen({
     return selectedModel?.name ?? 'Evorez Ai';
   }, [isBusy, engineStatus, selectedModel]);
 
+  useEffect(() => onSpeakingFinished(() => setSpeakingId(null)), []);
+
+  const handleToggleSpeak = useCallback(
+    async (message: ChatMessage) => {
+      if (speakingId === message.id) {
+        await stopSpeaking();
+        setSpeakingId(null);
+        return;
+      }
+      try {
+        await speakText(message.content, {
+          rate: settings.ttsRate ?? 1,
+          voiceId: settings.ttsVoiceId,
+        });
+        setSpeakingId(message.id);
+      } catch (err) {
+        setJumpNotice((err as Error).message);
+      }
+    },
+    [speakingId, settings.ttsRate, settings.ttsVoiceId],
+  );
+
+  const handleToggleDictation = useCallback(async () => {
+    if (listening) {
+      await stopDictation();
+      setListening(false);
+      return;
+    }
+    try {
+      setListening(true);
+      await startDictation(settings.voiceLocale ?? 'en-IN', {
+        onText: text =>
+          setInput(prev => (prev.trim() ? `${prev} ${text}` : text)),
+        onError: message => setJumpNotice(message),
+        onEnd: () => setListening(false),
+      });
+    } catch (err) {
+      setListening(false);
+      setJumpNotice((err as Error).message);
+    }
+  }, [listening, settings.voiceLocale]);
+
+  const handleAttachFrom = useCallback(
+    async (source: 'camera' | 'library') => {
+      if (!selectedModel) {
+        setJumpNotice('Choose a model first — then attach an image.');
+        return;
+      }
+      // Refuse before opening the picker: no point capturing a photo
+      // the chosen model cannot read.
+      const refusal = imageRefusalFor(selectedModel);
+      if (refusal) {
+        setJumpNotice(refusal);
+        return;
+      }
+      try {
+        const options = {
+          mediaType: 'photo' as const,
+          includeBase64: true,
+          quality: 0.8 as PhotoQuality,
+        };
+        const res =
+          source === 'camera'
+            ? await launchCamera(options)
+            : await launchImageLibrary(options);
+        if (res.didCancel) return;
+        if (res.errorCode) {
+          setJumpNotice(
+            res.errorMessage ?? 'The image picker could not be opened.',
+          );
+          return;
+        }
+        const asset = res.assets?.[0];
+        if (!asset) {
+          setJumpNotice('No image was selected.');
+          return;
+        }
+        const built = toAttachedImage({
+          fileName: asset.fileName,
+          base64: asset.base64,
+          sizeBytes: asset.fileSize,
+        });
+        if ('error' in built) {
+          setJumpNotice(built.error);
+        } else {
+          setAttachedImage(built);
+          setJumpNotice(null);
+        }
+      } catch (err) {
+        setJumpNotice((err as Error).message);
+      }
+    },
+    [selectedModel],
+  );
+
+  const handlePressAttachImage = useCallback(() => {
+    if (!selectedModel) {
+      setJumpNotice('Choose a model first — then attach an image.');
+      return;
+    }
+    const refusal = imageRefusalFor(selectedModel);
+    if (refusal) {
+      setJumpNotice(refusal);
+      return;
+    }
+    Alert.alert('Attach image', 'Where should the image come from?', [
+      {
+        text: 'Take photo',
+        onPress: () => void handleAttachFrom('camera'),
+      },
+      {
+        text: 'Photo library',
+        onPress: () => void handleAttachFrom('library'),
+      },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
+  }, [handleAttachFrom, selectedModel]);
+
   const resetQuoteState = useCallback(() => {
     setEditingId(null);
     setQuote(null);
@@ -953,6 +1144,11 @@ export function ChatScreen({
     setJumpNotice(null);
     setFollowLatest(true);
     setFindOpen(false);
+    setSpeakingId(null);
+    void stopSpeaking();
+    void stopDictation();
+    setListening(false);
+    setAttachedImage(null);
     setFindQuery('');
     setFindIndex(0);
   }, []);
@@ -1169,6 +1365,10 @@ export function ChatScreen({
                   ? handleRegenerate
                   : undefined
               }
+              onToggleSpeak={
+                item.role === 'assistant' ? handleToggleSpeak : undefined
+              }
+              speaking={item.id === speakingId}
             />
           )}
           contentContainerStyle={styles.listContent}
@@ -1280,6 +1480,11 @@ export function ChatScreen({
                 : undefined
             }
             onPressModel={() => setPickerOpen(true)}
+            micActive={listening}
+            onPressMic={() => void handleToggleDictation()}
+            imageName={attachedImage?.name ?? null}
+            onPressAttachImage={handlePressAttachImage}
+            onRemoveImage={() => setAttachedImage(null)}
             modeLabel={modeLabel(resolveMode(settings))}
             onPressMode={() =>
               updateSettings({
@@ -1521,7 +1726,9 @@ export function ChatScreen({
                       pending.regenerateId
                         ? { assistantId: pending.regenerateId }
                         : undefined,
+                      pending.image ?? undefined,
                     );
+                    setAttachedImage(null);
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Send to ${preflightPreview.providerName}`}

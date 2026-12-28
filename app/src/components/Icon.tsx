@@ -41,6 +41,10 @@ export type IconName =
   | 'cpu'
   | 'sparkle'
   | 'heart'
+  | 'mic'
+  | 'speaker'
+  | 'image'
+  | 'camera'
   | 'reply';
 
 export function Icon({
@@ -436,6 +440,177 @@ export function Icon({
               left: size * 0.5 - d / 2,
               top: size * 0.52 - d / 2,
               transform: [{ rotate: '45deg' }],
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'mic': {
+      // A capsule over a cradle: the universal microphone mark,
+      // drawn from the same filled bars as the other glyphs.
+      const w = size * 0.36;
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              position: 'absolute',
+              width: w,
+              height: size * 0.58,
+              borderRadius: w / 2,
+              backgroundColor: color,
+              left: (size - w) / 2,
+              top: size * 0.04,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              width: size * 0.72,
+              height: size * 0.72,
+              borderRadius: size * 0.36,
+              borderWidth: Math.max(1.4, size * 0.08),
+              borderColor: color,
+              borderTopColor: 'transparent',
+              left: size * 0.14,
+              top: size * 0.18,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              width: Math.max(1.6, size * 0.09),
+              height: size * 0.2,
+              backgroundColor: color,
+              left: size / 2 - Math.max(1.6, size * 0.09) / 2,
+              top: size * 0.72,
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'speaker': {
+      // A speaker cone (rotated square point) with two sound bars.
+      const d = size * 0.42;
+      const bar = (h: number, left: number) => (
+        <View
+          key={left}
+          style={{
+            position: 'absolute',
+            width: Math.max(1.6, size * 0.09),
+            height: h,
+            borderRadius: size * 0.05,
+            backgroundColor: color,
+            left,
+            top: (size - h) / 2,
+          }}
+        />
+      );
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              position: 'absolute',
+              width: d,
+              height: d,
+              borderRadius: d * 0.12,
+              backgroundColor: color,
+              left: size * 0.16,
+              top: size / 2 - d / 2,
+              transform: [{ rotate: '45deg' }],
+            }}
+          />
+          {bar(size * 0.34, size * 0.48)}
+          {bar(size * 0.58, size * 0.66)}
+          {bar(size * 0.82, size * 0.84)}
+        </View>
+      );
+    }
+
+    case 'image': {
+      // A framed picture: border + sun dot + mountain slope.
+      const inset = Math.max(1.2, size * 0.07);
+      return (
+        <View
+          style={[
+            styles.box,
+            {
+              width: size,
+              height: size,
+              borderWidth: inset,
+              borderColor: color,
+              borderRadius: size * 0.14,
+            },
+            style,
+          ]}
+        >
+          <View
+            style={{
+              position: 'absolute',
+              width: size * 0.16,
+              height: size * 0.16,
+              borderRadius: size * 0.08,
+              backgroundColor: color,
+              left: size * 0.2,
+              top: size * 0.18,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              width: size * 0.62,
+              height: size * 0.4,
+              backgroundColor: color,
+              left: size * 0.14,
+              bottom: size * 0.1,
+              transform: [{ rotate: '-18deg' }],
+              borderTopLeftRadius: size * 0.18,
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'camera': {
+      // Body with a top nub and a lens ring.
+      const lens = size * 0.34;
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              position: 'absolute',
+              width: size * 0.3,
+              height: size * 0.14,
+              backgroundColor: color,
+              left: size * 0.35,
+              top: size * 0.1,
+              borderTopLeftRadius: size * 0.06,
+              borderTopRightRadius: size * 0.06,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              width: size * 0.86,
+              height: size * 0.62,
+              backgroundColor: color,
+              left: size * 0.07,
+              top: size * 0.26,
+              borderRadius: size * 0.12,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              width: lens,
+              height: lens,
+              borderRadius: lens / 2,
+              backgroundColor: 'transparent',
+              borderWidth: Math.max(1.4, size * 0.08),
+              borderColor: color,
+              left: (size - lens) / 2,
+              top: size * 0.4,
             }}
           />
         </View>

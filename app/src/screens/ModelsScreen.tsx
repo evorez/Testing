@@ -474,6 +474,29 @@ export function ModelsScreen() {
           received: lastReceived,
         });
 
+        // Vision models ship a second file — the mmproj projector
+        // that maps images into the model. Fetch it alongside so
+        // the pair is complete on disk. Honestly: this build does
+        // not load the projector into a chat session yet (036.7),
+        // so the file changes nothing today except being ready —
+        // and the chat refuses image sends to local models with
+        // that reason rather than pretending.
+        if (model.vision && model.companionFile) {
+          try {
+            const companion = downloadModel(
+              model.repo,
+              model.companionFile,
+              p => setProgress(prev => ({ ...prev, [model.id]: p })),
+            );
+            handles.current[model.id] = companion;
+            await companion.promise;
+            handles.current[model.id] = undefined;
+          } catch {
+            // The model itself downloaded fine; a missing projector
+            // only affects on-device vision, not wired yet.
+          }
+        }
+
         await selectModel(model);
         await ensureModelLoaded(model);
       } catch (err) {

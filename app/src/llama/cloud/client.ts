@@ -28,6 +28,12 @@ export type CloudModel = {
    * never read as free.
    */
   pricing?: { promptPerToken?: number; completionPerToken?: number };
+  /**
+   * Whether the provider says this model accepts images, when it
+   * says. Absent means unknown — image sends are refused until the
+   * id itself is recognisably a vision model (see llama/images).
+   */
+  vision?: boolean;
 };
 
 export type CloudError = Error & {
@@ -169,10 +175,18 @@ export async function listModels(
               : {}),
           }
         : undefined;
+      const modalities: unknown =
+        item?.architecture?.input_modalities ??
+        item?.capabilities?.input_modalities ??
+        item?.input_modalities;
+      const saysVision = Array.isArray(modalities)
+        ? modalities.includes('image')
+        : undefined;
       return {
         id,
         name: String(item?.name ?? item?.id ?? id),
         ...(contextLength ? { contextLength } : {}),
+        ...(saysVision !== undefined ? { vision: saysVision } : {}),
         ...(pricing ? { pricing } : {}),
       } satisfies CloudModel;
     })
@@ -225,12 +239,16 @@ export async function testProvider(
   }
 }
 
+export type CloudContentPart =
+  | { type: 'text'; text: string }
+  | { type: 'image_url'; image_url: { url: string } };
+
 export type ChatRequest = {
   providerId: ProviderId;
   apiKey: string;
   baseUrl?: string;
   model: string;
-  messages: Array<{ role: string; content: string }>;
+  messages: Array<{ role: string; content: string | CloudContentPart[] }>;
   temperature?: number;
   topP?: number;
   maxTokens?: number;
