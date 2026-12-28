@@ -1,96 +1,59 @@
 import React from 'react';
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import { Image, type ImageStyle, type StyleProp } from 'react-native';
+
+const evorezLogo = require('../assets/evorez-logo.png');
 
 /**
- * The Evorez Ai mark.
+ * The supplied Evorez Ai logo.
  *
- * An eight-pointed spark: four rounded bars crossing at the centre.
- * Atomic Chat's home page leads with a mark of the same family, so the
- * layout ports across, but this one is drawn here rather than taken
- * from anywhere — the shape is a generic spark, and the app's own
- * identity should not be a copy of another product's.
- *
- * It is built from plain views for the same reason the icons are: the
- * obvious way to draw this is `react-native-svg`, and that is a native
- * dependency this repository cannot build an APK to prove.
+ * The logo has its own silver and red colours, so the legacy `color` prop is
+ * retained for callers but is intentionally not used to tint the image.
  */
 export function BrandMark({
   size = 48,
-  color,
   style,
 }: {
   size?: number;
   color: string;
-  style?: ViewStyle;
+  style?: StyleProp<ImageStyle>;
 }) {
-  // The bars reach nearly to the edge of the box and are a little under
-  // a fifth of it thick, which is the proportion that reads as a spark
-  // rather than as a grid.
-  const length = size * 0.88;
-  const thickness = size * 0.18;
-
   return (
-    <View
-      style={[{ width: size, height: size }, styles.box, style]}
+    <Image
+      source={evorezLogo}
+      style={[{ width: size, height: size }, style]}
+      resizeMode="contain"
       accessibilityRole="image"
       accessibilityLabel="Evorez Ai"
-    >
-      {[0, 90, 45, 135].map(degrees => (
-        <View
-          key={degrees}
-          style={{
-            position: 'absolute',
-            width: length,
-            height: thickness,
-            borderRadius: thickness / 2,
-            backgroundColor: color,
-            transform: [{ rotate: `${degrees}deg` }],
-          }}
-        />
-      ))}
-    </View>
+    />
   );
 }
 
-/**
- * The mark on a filled tile, the way an app puts its logo in a corner.
- *
- * Atomic Chat draws its brand as a black rounded square with the mark
- * cut out of it; this is the same idea with Evorez Ai's ink.
- */
+/** The Evorez Ai logo on a filled tile. */
 export function BrandTile({
   size = 28,
   background,
-  color,
   style,
 }: {
   size?: number;
   background: string;
   color: string;
-  style?: ViewStyle;
+  style?: StyleProp<ImageStyle>;
 }) {
   return (
-    <View
+    <Image
+      source={evorezLogo}
       style={[
         {
           width: size,
           height: size,
           borderRadius: size * 0.32,
           backgroundColor: background,
-          alignItems: 'center',
-          justifyContent: 'center',
         },
         style,
       ]}
-    >
-      <BrandMark size={size * 0.72} color={color} />
-    </View>
+      resizeMode="contain"
+      accessibilityRole="image"
+      accessibilityLabel="Evorez Ai"
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  box: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

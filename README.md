@@ -14,7 +14,7 @@ Built for **Android**.
 | 🔎 **Discovery** | The Models section syncs HuggingFace's most-liked GGUF builds the moment it opens — no search required — and lets you sort them by size either way. Import a `.gguf` you already have and we read its real metadata out of the file header |
 | 🔌 **Engine** | llama.cpp compiled for arm64, wrapped as a React Native native module |
 | 🕵️ **Agent** | Tool-calling loop: calculator, file reads, optional web fetch |
-| 🎨 **UI** | Atomic-style neutral palette, AMOLED true-black dark mode, an optional iOS 26/27 **glass** material, markdown output, conversation drawer |
+| 🎨 **UI** | Evorez Ai neutral palette, AMOLED true-black dark mode, an optional iOS 26/27 **glass** material, markdown output, conversation drawer |
 | 📱 **Build** | One `npm install` → one gradle command → installable `.apk` |
 
 Everything runs **on the device**. Your prompts never leave it.

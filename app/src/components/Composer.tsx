@@ -121,7 +121,7 @@ export function Composer({
         // The composer's own field carries the border. The bar behind it
         // only draws the line that separates it from the thread — and
         // only when it is glass; in the solid material the composer sits
-        // straight on the canvas, the way Atomic Chat draws it.
+        // straight on the canvas, the way Evorez Ai draws it.
         theme.glass
           ? glassBar(theme, 'top')
           : { backgroundColor: theme.canvas },
@@ -352,7 +352,7 @@ export function Composer({
                 styles.circle,
                 styles.sendCircle,
                 {
-                  // Atomic Chat draws the send control as a filled circle
+                  // Evorez Ai draws the send control as a filled circle
                   // in ink; when there is nothing to send it greys out
                   // rather than disappearing.
                   backgroundColor: canSend ? theme.accentFill : theme.inkFaint,

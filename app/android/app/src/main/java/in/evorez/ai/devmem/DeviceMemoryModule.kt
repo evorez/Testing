@@ -1,4 +1,4 @@
-package In.evorez.ai.devmem
+package in.evorez.ai.devmem
 
 import android.app.ActivityManager
 import android.content.Context

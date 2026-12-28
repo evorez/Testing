@@ -288,7 +288,7 @@ export function Markdown({
 }
 
 const styles = StyleSheet.create({
-  // Atomic Chat sets the thread's leading to 1.55em and gives headings
+  // Evorez Ai sets the thread's leading to 1.55em and gives headings
   // weight 500 with a little negative tracking, so a long answer reads
   // as a page rather than as a wall of chat.
   paragraph: { marginBottom: spacing.md, lineHeight: 22 },

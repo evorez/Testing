@@ -12,7 +12,7 @@ import { radius, spacing } from '../theme';
  * *High RAM first* puts the best ones there.
  *
  * The control is one muted track with the selected segment lifted out of
- * it, and the labels centred — the same segmented control Atomic Chat
+ * it, and the labels centred — the same segmented control Evorez Ai
  * puts above its model list. The order itself is in the accessible name,
  * so a screen reader announces "Low RAM first, selected" rather than
  * just the chip's position.

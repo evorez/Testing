@@ -13,8 +13,8 @@ import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme';
 import { ListRow, ListSection } from '../components/ListSection';
-import { AtomicHeader } from '../components/AtomicHeader';
-import { AtomicRow, AtomicSection } from '../components/AtomicUI';
+import { EvorezHeader } from '../components/EvorezHeader';
+import { EvorezRow, EvorezSection } from '../components/EvorezUI';
 import { CLOUD_PROVIDERS, type CloudProvider } from '../llama/cloud/providers';
 import {
   listModels,
@@ -115,7 +115,7 @@ export function CloudScreen({
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
-      <AtomicHeader
+      <EvorezHeader
         title="API providers"
         onBack={onBack}
         backLabel="Back to Settings"
@@ -124,12 +124,12 @@ export function CloudScreen({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <AtomicSection title="Connected providers">
+        <EvorezSection title="Connected providers">
           {connected.length ? (
             connected.map((provider, index) => {
               const saved = cloudProviders[provider.id];
               return (
-                <AtomicRow
+                <EvorezRow
                   key={provider.id}
                   title={provider.name}
                   detail={saved.model ? 'Connected' : 'Needs attention'}
@@ -140,17 +140,17 @@ export function CloudScreen({
               );
             })
           ) : (
-            <AtomicRow
+            <EvorezRow
               title="No providers connected"
               detail="Choose a provider below to add an API key."
               last
             />
           )}
-        </AtomicSection>
+        </EvorezSection>
 
-        <AtomicSection title="Available providers">
+        <EvorezSection title="Available providers">
           {available.map((provider, index) => (
-            <AtomicRow
+            <EvorezRow
               key={provider.id}
               title={provider.name}
               iconLabel={providerMarks[provider.id]}
@@ -158,10 +158,10 @@ export function CloudScreen({
               last={index === available.length - 1}
             />
           ))}
-        </AtomicSection>
+        </EvorezSection>
 
-        <AtomicSection>
-          <AtomicRow
+        <EvorezSection>
+          <EvorezRow
             title="Custom endpoint"
             detail="Connect an OpenAI-compatible server."
             value={customSaved ? 'Connected' : undefined}
@@ -169,7 +169,7 @@ export function CloudScreen({
             onPress={() => setOpenProvider(custom)}
             last
           />
-        </AtomicSection>
+        </EvorezSection>
       </ScrollView>
     </SafeAreaView>
   );
@@ -247,7 +247,7 @@ function ProviderDetail({
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
-      <AtomicHeader
+      <EvorezHeader
         title={provider.name}
         onBack={onBack}
         backLabel="Back to API providers"

@@ -5,8 +5,8 @@ import type { Theme } from '../theme';
 import { spacing } from '../theme';
 import { Icon, type IconName } from './Icon';
 
-/** The neutral, iOS-like palette used by the Atomic Chat reference UI. */
-export function atomicColors(theme: Theme) {
+/** The neutral, iOS-like palette used by the Evorez Ai reference UI. */
+export function evorezColors(theme: Theme) {
   const dark = theme.mode === 'dark';
   return {
     canvas: dark ? '#000000' : '#F2F2F7',
@@ -22,7 +22,7 @@ export function atomicColors(theme: Theme) {
   };
 }
 
-export function AtomicSection({
+export function EvorezSection({
   title,
   children,
   style,
@@ -32,7 +32,7 @@ export function AtomicSection({
   style?: ViewStyle;
 }) {
   const theme = useTheme();
-  const colors = atomicColors(theme);
+  const colors = evorezColors(theme);
   return (
     <View style={[styles.section, style]}>
       {title ? (
@@ -47,7 +47,7 @@ export function AtomicSection({
   );
 }
 
-export function AtomicRow({
+export function EvorezRow({
   title,
   detail,
   value,
@@ -76,7 +76,7 @@ export function AtomicRow({
   children?: React.ReactNode;
 }) {
   const theme = useTheme();
-  const colors = atomicColors(theme);
+  const colors = evorezColors(theme);
   const content = (
     <View
       style={[
@@ -154,7 +154,7 @@ export function AtomicRow({
   );
 }
 
-export function AtomicBadge({
+export function EvorezBadge({
   label,
   color,
   outlined = false,
@@ -164,7 +164,7 @@ export function AtomicBadge({
   outlined?: boolean;
 }) {
   const theme = useTheme();
-  const colors = atomicColors(theme);
+  const colors = evorezColors(theme);
   return (
     <View
       style={[

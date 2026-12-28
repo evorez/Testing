@@ -729,7 +729,7 @@ export function Icon({
     }
 
     case 'send':
-      // An arrow pointing right, the way Atomic Chat draws its send
+      // An arrow pointing right, the way Evorez Ai draws its send
       // control: a shaft with a chevron head, rather than a solid
       // triangle.
       return (

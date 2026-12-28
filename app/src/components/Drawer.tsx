@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
 import { glassPanel, radius, spacing, typography } from '../theme';
 import { BrandMark } from './BrandMark';
-import { atomicColors } from './AtomicUI';
+import { evorezColors } from './EvorezUI';
 import { Icon } from './Icon';
 
 /** Grows a small control's touch target to 48dp without changing its size. */
@@ -36,7 +36,7 @@ export type Conversation = {
  * permanent sidebar. ChatGPT does the same thing — the layout responds to
  * available width rather than the device being a tablet.
  *
- * The sidebar is Atomic Chat's: a soft grey panel, the wordmark at the
+ * The sidebar is Evorez Ai's: a soft grey panel, the wordmark at the
  * top, a single prominent "New chat" action, and then a quiet list of
  * conversations. Nothing is coloured; the selected row is marked by a
  * wash of ink rather than by a blue tint.
@@ -96,7 +96,7 @@ export function Drawer({
   const [creatingProject, setCreatingProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
   const [toolsOpen, setToolsOpen] = useState(false);
-  const colors = atomicColors(theme);
+  const colors = evorezColors(theme);
   useEffect(() => {
     if (!visible) setToolsOpen(false);
   }, [visible]);
@@ -152,7 +152,7 @@ export function Drawer({
         <View style={styles.brandRow}>
           <BrandMark size={30} color={colors.ink} />
           <Text style={[styles.brand, { color: colors.ink }, typography.title3]}>
-            Atomic Chat
+            Evorez Ai
           </Text>
         </View>
         <View style={styles.headerActions}>

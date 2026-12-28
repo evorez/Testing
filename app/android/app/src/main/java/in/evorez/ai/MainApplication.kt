@@ -1,4 +1,4 @@
-package In.evorez.ai
+package in.evorez.ai
 
 import android.app.Application
 import com.facebook.react.PackageList
@@ -6,8 +6,8 @@ import com.facebook.react.ReactApplication
 import com.facebook.react.ReactHost
 import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
-import In.evorez.ai.devmem.DeviceMemoryPackage
-import In.evorez.ai.downloads.EvorezDownloadsPackage
+import in.evorez.ai.devmem.DeviceMemoryPackage
+import in.evorez.ai.downloads.EvorezDownloadsPackage
 
 class MainApplication : Application(), ReactApplication {
 

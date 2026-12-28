@@ -22,7 +22,7 @@ function withProviders(element: React.ReactElement) {
   );
 }
 
-describe('Atomic Chat reference screens', () => {
+describe('Evorez Ai reference screens', () => {
   it('shows the Catalog tabs and popular model cards', async () => {
     const { json } = await render(withProviders(<ModelsScreen />));
     const texts = collectText(json);
@@ -98,7 +98,7 @@ describe('Atomic Chat reference screens', () => {
         'Privacy',
         'Share the app',
         'Rate us',
-        'Follow Atomic Chat on X',
+        'Follow Evorez Ai on GitHub',
       ]),
     );
   });
@@ -123,7 +123,7 @@ describe('Atomic Chat reference screens', () => {
 
     expect(texts).toEqual(
       expect.arrayContaining([
-        'Atomic Chat',
+        'Evorez Ai',
         'Images',
         'History',
         'Settings',

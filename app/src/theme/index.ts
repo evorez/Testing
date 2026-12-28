@@ -47,7 +47,7 @@ export type Theme = {
   onAccent: string;
 
   /**
-   * The accent. Atomic Chat has no colour accent: the only emphasis it
+   * The accent. Evorez Ai has no colour accent: the only emphasis it
    * uses is its own ink, so a selected tab or a focused control is
    * darker rather than bluer.
    */

@@ -1997,7 +1997,7 @@ const styles = StyleSheet.create({
 
   listContent: { paddingVertical: spacing.lg, flexGrow: 1 },
 
-  // Atomic Chat centres its greeting in the space above the composer
+  // Evorez Ai centres its greeting in the space above the composer
   // rather than letting it sit at the top of the page.
   empty: {
     flex: 1,

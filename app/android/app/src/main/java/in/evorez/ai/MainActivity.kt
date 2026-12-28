@@ -1,4 +1,4 @@
-package In.evorez.ai
+package in.evorez.ai
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate

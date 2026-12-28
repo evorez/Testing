@@ -9,7 +9,7 @@ import { Icon, type IconName } from './Icon';
  * The tab bar.
  *
  * Four destinations, an icon above a short label. The selected one is
- * drawn in ink and the rest in the muted colour — Atomic Chat has no
+ * drawn in ink and the rest in the muted colour — Evorez Ai has no
  * colour accent, so the selection is a change of weight, not a change of
  * hue. The bar is separated from the content with a hairline rather than
  * a shadow.

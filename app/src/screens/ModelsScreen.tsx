@@ -55,9 +55,9 @@ import {
 } from '../llama/cloud/catalog';
 import { Icon } from '../components/Icon';
 import { BrandMark } from '../components/BrandMark';
-import { AtomicBadge, atomicColors } from '../components/AtomicUI';
+import { EvorezBadge, evorezColors } from '../components/EvorezUI';
 import { SortChips } from '../components/SortChips';
-import { AtomicHeader } from '../components/AtomicHeader';
+import { EvorezHeader } from '../components/EvorezHeader';
 import { ListRow, ListSection } from '../components/ListSection';
 import { IOSSlider } from '../components/IOSSlider';
 import { IOSSegmented } from '../components/IOSSegmented';
@@ -100,7 +100,7 @@ export function ModelsScreen({
   onOpenCloud?: () => void;
 }) {
   const theme = useTheme();
-  const colors = atomicColors(theme);
+  const colors = evorezColors(theme);
   const {
     device,
     selectedModel,
@@ -897,7 +897,7 @@ export function ModelsScreen({
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
-      <AtomicHeader
+      <EvorezHeader
         title="Models"
         onBack={onBack}
         backLabel="Back to Chat"
@@ -1433,7 +1433,7 @@ function ModelCard({
   onDelete?: () => void;
 }) {
   const [detailsOpen, setDetailsOpen] = useState(true);
-  const colors = atomicColors(theme);
+  const colors = evorezColors(theme);
   const ramNeeded = Math.round(((sizeBytes ?? 0) / (1024 * 1024)) * 1.5);
   const fit = fitRating(sizeBytes, usableRamBytes);
   const imported = isImportedModel(model);
@@ -1475,7 +1475,7 @@ function ModelCard({
               • {formatBytes(sizeBytes)}
             </Text>
           </View>
-          <AtomicBadge label="GGUF" color={colors.secondary} outlined />
+          <EvorezBadge label="GGUF" color={colors.secondary} outlined />
         </View>
       </View>
 
@@ -1543,16 +1543,16 @@ function ModelCard({
       <View style={styles.capabilityRow}>
         <View style={styles.capabilityBadges}>
           {model.vision ? (
-            <AtomicBadge label="vision" color="#64D2FF" />
+            <EvorezBadge label="vision" color="#64D2FF" />
           ) : null}
           {model.thinking ? (
-            <AtomicBadge label="thinking" color="#BF5AF2" />
+            <EvorezBadge label="thinking" color="#BF5AF2" />
           ) : null}
           {model.uncensored ? (
-            <AtomicBadge label="uncensored" color="#FF9F0A" />
+            <EvorezBadge label="uncensored" color="#FF9F0A" />
           ) : null}
           {model.multilingual ? (
-            <AtomicBadge label="multilingual" color={colors.secondary} />
+            <EvorezBadge label="multilingual" color={colors.secondary} />
           ) : null}
         </View>
         {onToggleFavorite ? (

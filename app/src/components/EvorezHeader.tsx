@@ -3,10 +3,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
 import { spacing } from '../theme';
 import { Icon } from './Icon';
-import { atomicColors } from './AtomicUI';
+import { evorezColors } from './EvorezUI';
 
 /** Header variants used by the Models, API providers and Settings screens. */
-export function AtomicHeader({
+export function EvorezHeader({
   title,
   onBack,
   backLabel = 'Back',
@@ -24,7 +24,7 @@ export function AtomicHeader({
   backCircle?: boolean;
 }) {
   const theme = useTheme();
-  const colors = atomicColors(theme);
+  const colors = evorezColors(theme);
   const back = onBack ? (
     <Pressable
       onPress={onBack}

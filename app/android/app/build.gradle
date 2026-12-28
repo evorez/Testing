@@ -77,9 +77,9 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    namespace "In.evorez.ai"
+    namespace "in.evorez.ai"
     defaultConfig {
-        applicationId "In.evorez.ai"
+        applicationId "in.evorez.ai"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

@@ -21,8 +21,8 @@ import { IOSSegmented } from '../components/IOSSegmented';
 import { IOSSlider } from '../components/IOSSlider';
 import { IOSSwitch } from '../components/IOSSwitch';
 import { Icon, type IconName } from '../components/Icon';
-import { AtomicHeader } from '../components/AtomicHeader';
-import { AtomicRow, AtomicSection } from '../components/AtomicUI';
+import { EvorezHeader } from '../components/EvorezHeader';
+import { EvorezRow, EvorezSection } from '../components/EvorezUI';
 import { PERF_PROFILES, applyProfile } from '../llama/perfProfiles';
 import { cancelBenchmark, runBenchmark } from '../llama/benchmark';
 import { CATALOG } from '../llama/catalog';
@@ -506,7 +506,7 @@ export function SettingsScreen({
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
-      <AtomicHeader
+      <EvorezHeader
         title="Settings"
         onBack={onBack}
         layout="stacked"
@@ -518,94 +518,94 @@ export function SettingsScreen({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <AtomicSection title="AI & Models">
-          <AtomicRow
+        <EvorezSection title="AI & Models">
+          <EvorezRow
             title="Assistants"
             icon="person"
             onPress={() => scrollToSection('agents')}
           />
-          <AtomicRow
+          <EvorezRow
             title="Local models"
             icon="cpu"
             onPress={onOpenModels}
           />
-          <AtomicRow
+          <EvorezRow
             title="Cloud models"
             icon="cloud"
             value={providerCount ? String(providerCount) : undefined}
             onPress={onOpenCloud}
           />
-          <AtomicRow
+          <EvorezRow
             title="Inference settings"
             icon="sliders"
             onPress={() => scrollToSection('generation')}
             last
           />
-        </AtomicSection>
+        </EvorezSection>
 
-        <AtomicSection title="App">
-          <AtomicRow
+        <EvorezSection title="App">
+          <EvorezRow
             title="Theme"
             icon="sparkle"
             value={settings.theme === 'system' ? 'System' : settings.theme === 'dark' ? 'Dark' : 'Light'}
             onPress={() => scrollToSection('appearance')}
           />
-          <AtomicRow
+          <EvorezRow
             title="Notifications"
             icon="bell"
             onPress={() => Alert.alert('Notifications', 'Notification preferences are managed by your device.')}
           />
-          <AtomicRow
+          <EvorezRow
             title="Remote access"
             icon="shield"
             value={settings.allowNetworkTools ? 'On' : 'Off'}
             onPress={() => updateSettings({ allowNetworkTools: !settings.allowNetworkTools })}
             last
           />
-        </AtomicSection>
+        </EvorezSection>
 
-        <AtomicSection title="Support & Legal">
-          <AtomicRow
+        <EvorezSection title="Support & Legal">
+          <EvorezRow
             title="Support"
             icon="mail"
             external
             onPress={() => Linking.openURL('https://github.com/evorez/Evorez-Ai')}
           />
-          <AtomicRow
+          <EvorezRow
             title="Terms"
             icon="document"
             external
             onPress={() => Alert.alert('Terms', 'No legal terms document is bundled in this build.')}
           />
-          <AtomicRow
+          <EvorezRow
             title="Privacy"
             icon="shield"
             external
             onPress={() => Alert.alert('Privacy', 'Model files and chats stay on this device unless you explicitly choose a cloud provider.')}
             last
           />
-        </AtomicSection>
+        </EvorezSection>
 
-        <AtomicSection title="Community">
-          <AtomicRow
+        <EvorezSection title="Community">
+          <EvorezRow
             title="Share the app"
             icon="share"
-            onPress={() => Share.share({ message: 'Atomic Chat' })}
+            onPress={() => Share.share({ message: 'Evorez Ai' })}
           />
-          <AtomicRow
+          <EvorezRow
             title="Rate us"
             icon="star"
             external
             onPress={() => Linking.openURL('https://github.com/evorez/Evorez-Ai')}
           />
-          <AtomicRow
-            title="Follow Atomic Chat on X"
-            icon="x"
+          <EvorezRow
+            title="Follow Evorez Ai on GitHub"
+            icon="share"
             external
-            onPress={() => Linking.openURL('https://x.com/atomic_chat_hq')}
+            onPress={() => Linking.openURL('https://github.com/evorez/Evorez-Ai')}
             last
           />
-        </AtomicSection>
+        </EvorezSection>
 
         <View
           onLayout={event => {

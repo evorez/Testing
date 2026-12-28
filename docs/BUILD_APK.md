@@ -219,7 +219,7 @@ And add to `app/android/app/proguard-rules.pro`:
 
 ```proguard
 -keep class com.rnllama.** { *; }
--keep class In.evorez.ai.devmem.** { *; }
+-keep class in.evorez.ai.devmem.** { *; }
 -keep class com.facebook.jni.** { *; }
 ```
 
@@ -287,7 +287,7 @@ full Gradle log as a workflow artifact.
 |---|---|---|
 | App dies on model load | Not enough RAM | Use a smaller quant (IQ4_XS / Q4_0) or a smaller model. Lower Context size in Settings. |
 | `Unable to verify certificate` during `npm install` | Corporate proxy / firewall | Set `NODE_EXTRA_CA_CERTS=/path/to/ca.pem`, or install with `RNLLAMA_SKIP_POSTINSTALL=1` and build llama.cpp from source. |
-| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Different signing key | `adb uninstall In.evorez.ai` then reinstall. |
+| `INSTALL_FAILED_UPDATE_INCOMPATIBLE` | Different signing key | `adb uninstall in.evorez.ai` then reinstall. |
 | `Build failed ... llama.cpp` | Missing NDK/CMake | Install NDK 27.x + CMake in SDK Manager; check `local.properties`. |
 | Gradle `OutOfMemoryError` | Low RAM on build machine | Add `org.gradle.jvmargs=-Xmx4g` to `android/gradle.properties`. |
 | Model loads but replies are garbage | Quant too low, or wrong chat template | Try Q4_K_M / Q5_K_M; use a model with an Instruct/Chat template. |
@@ -298,7 +298,7 @@ full Gradle log as a workflow artifact.
 ## 7. Where the model files live
 
 ```
-/data/data/In.evorez.ai/files/models/<repo>__<file>.gguf
+/data/data/in.evorez.ai/files/models/<repo>__<file>.gguf
 ```
 
 They're inside the app sandbox, so uninstalling the app deletes them. Use
