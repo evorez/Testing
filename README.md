@@ -129,6 +129,9 @@ Two things are worth being blunt about:
 - **A cloud model means the message leaves the phone.** A model that runs
   locally never does. Settings has a switch for it — *Send prompts to a
   provider* — and it can be turned off even with a provider configured.
+  While a cloud model is selected, the composer names the provider the
+  message is going to, because a person who believes everything stays on
+  the device should never be wrong about that.
 
 **How the stream works.** React Native's `fetch` is built on XHR and
 cannot hand back a readable body, so a response would arrive all at once
@@ -252,7 +255,7 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │                             SoC regex fix + thinking-tag fix
 │   ├── scripts/verify-native-artifacts.js
 │   │                             checks the published llama.rn prebuilts
-│   └── __tests__/                224 tests
+│   └── __tests__/                226 tests
 │
 ├── preview/                      browser preview of the interface (see below)
 │                                 renders the real components via
@@ -331,7 +334,7 @@ Reference implementations cloned into `tools/` (gitignored):
 cd app
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm test            # 224 tests
+npm test            # 226 tests
 ```
 
 All green. The test suite covers the parts that actually matter:
