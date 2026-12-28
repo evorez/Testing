@@ -368,9 +368,12 @@ device/Android-compile evidence still pending throughout):
   separately, never silently substitute 🟡 (cloud IDs encode
   provider+model; served-model capture ⬜ P3); 026.11 switch during
   streaming applies next turn ⬜→P3.
-- **§11 / EV-REQ-027** — 027.1 Keystore-backed AEAD for keys/secret
-  headers ❌ BLOCKED on native milestone (AsyncStorage today —
-  recorded gap, KI-010); 027.2 masked entry 🟡; 027.3
+- **§11 / EV-REQ-027** — 027.1 Keystore-backed AEAD ✅-impl (own
+  EvorezVault module, AES-256-GCM AndroidKeystore; settings
+  persist apiKey:'' + encrypted vault map; legacy plaintext
+  migrates on load; no-vault fallback documented, never
+  silent-claimed; §11 compile/device verification pending the
+  manual Android run that carries it); 027.2 masked entry 🟡; 027.3
   rotation/deletion 🔧; 027.4 profile+origin binding, destination
   reconfirmation, no cross-origin forwarding 🟡 (per-provider
   storage; origin binding ⬜ P3); 027.5 exclusion from prompts/
@@ -491,11 +494,14 @@ device/Android-compile evidence still pending throughout):
   cloud draft-stop for preflight; manual stop/send/switch breaks
   the loop; device proof pending)); 036.3 🟡 (en-IN/hi-IN/en-US locales where the device
   supports them; Hinglish is not a distinct recogniser setting);
-  036.4 whisper.cpp ⬜ (not in this build; offline transcription
-  is never claimed); 036.5 transcript review ✅ (transcripts land
+  036.4 whisper.cpp 🔧-evaluated (docs/WHISPER_EVALUATION.md:
+  llama.rn has no whisper targets; community bindings need a
+  compile-verified native slot; facade refuses plainly; offline
+  transcription never claimed); 036.5 transcript review ✅ (transcripts land
   in the draft only, never auto-sent); 036.6 🟡 (camera + photo
-  library ✅; share intents ⬜; OCR distinct from vision ⬜ —
-  document images are refused with a reason); 036.7 🟡 (mmproj
+  library ✅; share intents ⬜; OCR distinct from vision ✅-impl
+  (ML Kit bundled-model module; Extract text (OCR) on the attach
+  chip → labelled draft text for review); 036.7 🟡 (mmproj
   companion downloads with its model; projector attaches at load
   when the runtime supports it (initMultimodal use_gpu:false) and
   the guard allows local sends only then; template probe does not
@@ -504,7 +510,9 @@ device/Android-compile evidence still pending throughout):
   speech labelled in Settings; dictation blocked while network
   tools are off; cloud sends preflight-gated); 036.9 ✅ (mic only
   from an explicit tap; stops on send/switch/end); 036.10 image
-  generation/editing ⬜ (no such tool in this build).
+  generation/editing 🔧-gated (generate_image tool registered
+  capability-closed: no image provider configured, refuses with
+  nothing generated/charged; cost-preview flow ⬜).
 - **§21 / EV-REQ-037** — 037.1 presets Precise/Balanced/Creative/
   Coding/Reasoning/Storytelling/Custom ✅-impl (derived labels over
   raw temp/topP; manual edits reclassify to Custom; Reasoning also
@@ -543,9 +551,12 @@ device/Android-compile evidence still pending throughout):
   Knowledge, Performance, Settings) 🟡 (drawer search + projects +
   in-chat find landed P4; route set still lands per milestone); 040.2 power tools
   collapsible on small screens 🔧; 040.3 settings search across
-  sections ⬜; 040.4 no redundant tab bar ✅ (superseded by drawer);
+  sections ✅-impl (search box filters all sections by title +
+  known contents; dead-end query explains itself); 040.4 no redundant tab bar ✅ (superseded by drawer);
   040.5 empty/loading/failure/retry/populated per route 🔧.
-- **§25 / EV-REQ-041** — 041.1 biometric lock ⬜ P11; 041.2 optional
+- **§25 / EV-REQ-041** — 041.1 biometric lock ✅-impl (own
+  EvorezBiometrics module; engages only when the device can
+  prompt — no-lockout by design); 041.2 optional
   encrypted database w/ safe migration ⬜ (native milestone);
   041.3 screenshot protection toggle ⬜; 041.4 redacted diagnostics
   🔧; 041.5 permission dashboard ⬜; 041.6 content-free network log
@@ -564,26 +575,30 @@ device/Android-compile evidence still pending throughout):
   generation stoppable from notification ⬜; 042.7 no promises the
   OS cannot keep ✅-pattern.
 - **§27 / EV-REQ-043** — 043.1 storage breakdown 🔧→impl (real FS
-  bytes for models/staging/cache + free space; app data as counts
-  — AsyncStorage has no size API, none invented); 043.2 export (chats/
-  branches/quotes/projects/prompts/agents/settings/memories/model
-  config; weights optional w/ size+licence checks; keys + temp
-  sessions excluded) ⬜ P10; 043.3 authenticated encryption,
-  versioned schemas, integrity checks ⬜; 043.4 restore preview,
-  atomic commit/rollback, offline restore, explicit
-  reauthorization ⬜; 043.5 interrupted-restore/old-version/
-  bad-password/collision/missing-source tests ⬜.
+  bytes; app data as counts); 043.2 export ✅-impl (chats/projects/
+  agents/memories/documents/templates/settings-minus-keys/
+  overrides; model weights excluded by design; keys + temp
+  sessions excluded); 043.3 ✅-impl (PBKDF2-HMAC-SHA256 600k +
+  AES-256-GCM, versioned envelope, GCM integrity; primitives
+  verified against NIST/RFC vectors); 043.4 ✅-impl (decrypt →
+  preview counts → explicit restore; snapshot rollback on
+  mid-write failure; on-device cloud keys preserved;
+  restart-to-load stated plainly); 043.5 ✅-impl for
+  bad-password/tamper/wrong-format/future-version/rollback
+  (process-kill interrupted-restore remains device-side).
 - **§28 / EV-REQ-044** — 044.1 offline readiness report w/ repairs
   ✅-impl (6 measured checks w/ plain repairs, unknowns labelled);
-  044.2 answer workbench (editable doc, versions, line diff,
-  accept/reject, undo, export; model edits as proposals only; code
-  never auto-executed) ⬜ P10; 044.3 "Explain this part" side talks
+  044.2 answer workbench ✅-impl (editable per-answer doc,
+  append-only versions, restore-as-new-version undo, file export;
+  model text enters as a draft proposal only, nothing executes;
+  line diff + accept/reject still ⬜); 044.3 "Explain this part" side talks
   savable as branches ✅-impl via Ask-another-agent excerpt-only
-  side chats (in the 044.5 group; savable branches ⬜); 044.4 conversation map w/ jump +
-  return-to-position ⬜; 044.5 saved pairs/rankings/cost history/
+  side chats (in the 044.5 group; savable branches ⬜); 044.4 conversation map ✅-impl (header map lists turns w/
+  author+snippet; jump highlights, Latest returns); 044.5 saved pairs/rankings/cost history/
   workspaces/quick switch/Prompt Studio/incognito/Model Doctor
   reusing earlier components ⬜ P10.
-- **§29 / EV-REQ-047** — 047.1 domain tests 🟡 (247 passing);
+- **§29 / EV-REQ-047** — 047.1 domain tests 🟡 (494 passing at
+  HEAD incl. cold-launch smoke mounting the real App root);
   047.2 migration tests ⬜ (binds native milestone); 047.3 contract
   tests 🟡 (cloud client + provider shapes); 047.4 instrumentation/
   visual: preview harness 17 assertions 🟡, device screenshots

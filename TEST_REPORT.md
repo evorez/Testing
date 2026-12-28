@@ -126,6 +126,21 @@ verification remain pending (KI-002/KI-010) and are not claimed.
 | Temporary sessions `5da582b` | temp-session 3/3 | Jest 446 PASS |
 | Per-model overrides + stops `35ccd0a` | model-overrides 5/5 | Jest 451 PASS |
 | Ask agent `6c21241` | ask-agent 2/2 | Jest 453 PASS |
+| Settings search + cold-launch smoke `7189df0` | settings-search 4/4, cold-launch 4/4 (fresh/seeded/corrupt/restart) | — |
+| Encrypted backup `8a8d466` | backup 11/11 (NIST GCM TC1+TC2, RFC PBKDF2, rollback), backup-ui 2/2 | Jest 474 PASS |
+| Conversation map + workbench `0dcd191` | map 2/2, workbench 5/5 | Jest 481 PASS |
+| Native batch `38f816f` | native-facades 10/10, app-lock 3/3 | Jest 494 PASS |
+
+Android manual run `52275202696` (from `30d52f8`): **SUCCESS** —
+all steps green incl. JS gates; artifact `evorez-ai-manual-apk`
+(49,277,224 bytes, id 18043247261) uploaded with the 4 verified
+`.so` libraries. This proves the gradle patch set (jcenter,
+proguard-optimize, minSdk, appcompat) compiles natively. Run
+`52279160493` (from `8a8d466`, adds the aapt2 launchable-activity
+smoke step) and run `52279961420` (from `38f816f`, adds vault/
+biometrics/OCR native modules) — outcomes recorded in
+SESSION_HANDOFF.md when they complete; no claim is made here
+before then.
 
 Android manual workflow runs (dispatch-only): `52273457954` FAILED
 (removed setup-android step, fixed `f02285e`); `52273894293` FAILED
@@ -135,12 +150,11 @@ fixed `30d52f8`); `52275202696` — see SESSION_HANDOFF.md for the
 current outcome. Native compile is NOT claimed until a run goes
 green with the APK artifact verified.
 
-Final local gates at HEAD (`6c21241` + docs): `tsc --noEmit` PASS,
-`eslint` 0 errors, Jest **453 tests PASS** (54+ suites), preview
-check **17 assertions PASS**, pipeline validator PASS, pipeline
-tests **14/14 PASS**. Branch `arena/c31ed2f6-testing` pushed through
-`30d52f8`; `1d4c1eb` and later commits pushed in the same session
-batch. Published release remains v0.5.0 (no v0.5.1).
+Final local gates at HEAD (`38f816f`): `tsc --noEmit` PASS,
+`eslint` 0 errors, Jest **494 tests PASS**, preview check **17
+assertions PASS**, pipeline validator PASS, pipeline tests **14/14
+PASS**. Published release remains v0.5.0 (no v0.5.1); fresh APKs
+come from the manual Android workflow artifacts.
 
 ## Standing verification menu (by change type)
 

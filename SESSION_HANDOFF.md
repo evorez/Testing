@@ -65,9 +65,13 @@ complete and green in CI.
    35ccd0a (per-model overrides+stops), 6c21241 (Ask agent).
    Gates at HEAD: tsc PASS, eslint 0 errors, Jest 453 PASS,
    preview 17 PASS, validator PASS, pipeline tests 14/14.
-   Android manual run 52275202696 outcome: check `gh run view
-   52275202696` — native compile NOT yet proven green; verify the
-   evorez-ai-manual-apk artifact + 4 .so files before claiming it.
+   Android manual run 52275202696: SUCCESS (artifact
+   evorez-ai-manual-apk 49,277,224 B id 18043247261; 4 .so
+   verified). Run 52279160493 (8a8d466, +launchable-activity
+   smoke) and 52279961420 (38f816f, +vault/biometrics/OCR modules)
+   were in flight at docs time — check `gh run view <id>` and
+   only claim the new modules compile once 52279961420 is green
+   with its artifact verified. Gates at HEAD: Jest 494 PASS.
    Remaining: P8 remainders (whisper.cpp, share intents/OCR,
    image gen), P9 remainders (settings search 040.3, panel
    collapsibles), P10/P11 slices, device verification. Vault
