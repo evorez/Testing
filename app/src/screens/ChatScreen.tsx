@@ -24,6 +24,7 @@ import { Icon } from '../components/Icon';
 import { radius, spacing } from '../theme';
 import { runCloudTurn, runTurn } from '../agent/runner';
 import { modeLabel, nextMode, resolveMode } from '../agent/modes';
+import { applyAgent } from '../store/agents';
 import type { ChatMessage } from '../types';
 import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
@@ -77,6 +78,7 @@ export function ChatScreen({
     activeConversationId,
     conversations,
     projects,
+    activeAgent,
     createProjectAction,
     deleteProjectAction,
     moveConversationToProject,
@@ -182,6 +184,17 @@ export function ChatScreen({
     [cloudModels],
   );
 
+  /**
+   * Settings as this turn will actually run: the active agent's
+   * personality+instructions join the system prompt and its
+   * temperature (when set) overrides the chat setting — for local
+   * and cloud turns alike, and visible in the cloud preflight.
+   */
+  const turnSettings = useMemo(
+    () => applyAgent(settings, activeAgent),
+    [settings, activeAgent],
+  );
+
   const preflightPreview = useMemo(() => {
     if (!preflight || !selectedModel?.cloud) return null;
     const providerName =
@@ -192,7 +205,7 @@ export function ChatScreen({
       providerName,
       modelId: selectedModel.cloud.modelId,
       modelName: selectedModel.name,
-      systemPrompt: settings.systemPrompt,
+      systemPrompt: turnSettings.systemPrompt,
       history: historyForScope(activeMessages, preflightScope),
       userText: preflight.text,
       quote: quoteForScope(preflight.quote, preflightScope),
@@ -201,7 +214,7 @@ export function ChatScreen({
     preflight,
     preflightScope,
     selectedModel,
-    settings.systemPrompt,
+    turnSettings.systemPrompt,
     activeMessages,
   ]);
 
@@ -569,7 +582,7 @@ export function ChatScreen({
           history,
           userInput: text,
           quote: effectiveQuote ?? undefined,
-          settings,
+          settings: turnSettings,
           signal,
           events: {
             onDelta: piece => {
@@ -674,7 +687,7 @@ export function ChatScreen({
         history,
         userInput: text,
         quote: activeQuote ?? undefined,
-        settings,
+        settings: turnSettings,
         toolCtx: {
           sandboxRoot: fs.DocumentDirectoryPath,
           allowNetwork: settings.allowNetworkTools,
@@ -741,6 +754,7 @@ export function ChatScreen({
     appendMessages,
     ensureModelLoaded,
     settings,
+    turnSettings,
     setIsBusy,
     engineStatus,
     cloudProviders,

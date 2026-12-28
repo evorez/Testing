@@ -33,6 +33,14 @@ import {
   type Project,
 } from './projects';
 import {
+  loadAgents,
+  saveAgents,
+  duplicateAgent as buildDuplicateAgent,
+  removeAgent as buildRemoveAgent,
+  updateAgent as buildUpdateAgent,
+  type AgentPreset,
+} from './agents';
+import {
   loadSettings,
   saveSettings,
   DEFAULT_PERSISTED,
@@ -73,6 +81,19 @@ type AppContextValue = {
     conversationId: string,
     projectId: string | null,
   ) => void;
+  agents: AgentPreset[];
+  activeAgent: AgentPreset | null;
+  updateAgentAction: (
+    id: string,
+    patch: Partial<
+      Pick<
+        AgentPreset,
+        'name' | 'description' | 'personality' | 'instructions' | 'temperature'
+      >
+    >,
+  ) => void;
+  duplicateAgentAction: (id: string) => void;
+  deleteAgentAction: (id: string) => void;
   /**
    * Replace a user message's content, keeping the previous text in
    * its revision history. Returns false when not found.
@@ -190,6 +211,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [device, setDevice] = useState<DeviceProfile | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
+  const [agents, setAgents] = useState<AgentPreset[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(null);
@@ -226,6 +248,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       setConversations(stored);
       loadProjects().then(setProjects);
+      loadAgents().then(setAgents);
 
       const model =
         (loaded.selectedModelId
@@ -308,6 +331,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return branched.id;
     },
     [conversations],
+  );
+
+  const activeAgent = useMemo(
+    () =>
+      agents.find(a => a.id === settings.activeAgentId) ?? null,
+    [agents, settings.activeAgentId],
+  );
+
+  const updateAgentAction = useCallback(
+    (
+      id: string,
+      patch: Partial<
+        Pick<
+          AgentPreset,
+          'name' | 'description' | 'personality' | 'instructions' | 'temperature'
+        >
+      >,
+    ) => {
+      setAgents(prev => {
+        const next = buildUpdateAgent(prev, id, patch);
+        void saveAgents(next);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const duplicateAgentAction = useCallback((id: string) => {
+    const newId = `agent_${Date.now().toString(36)}${Math.floor(
+      Math.random() * 1e6,
+    ).toString(36)}`;
+    setAgents(prev => {
+      const next = buildDuplicateAgent(prev, id, newId);
+      void saveAgents(next);
+      return next;
+    });
+  }, []);
+
+  const deleteAgentAction = useCallback(
+    (id: string) => {
+      setAgents(prev => {
+        const next = buildRemoveAgent(prev, id);
+        void saveAgents(next);
+        return next;
+      });
+      // Deleting the active agent falls back to no agent.
+      if (settingsRef.current.activeAgentId === id) {
+        void updateSettings({ activeAgentId: null });
+      }
+    },
+    [updateSettings],
   );
 
   const createProjectAction = useCallback(
@@ -665,6 +739,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       createProjectAction,
       deleteProjectAction,
       moveConversationToProject,
+      agents,
+      activeAgent,
+      updateAgentAction,
+      duplicateAgentAction,
+      deleteAgentAction,
       editMessage,
       spliceReplaceMessage,
       renameConversation,
@@ -700,6 +779,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       createProjectAction,
       deleteProjectAction,
       moveConversationToProject,
+      agents,
+      activeAgent,
+      updateAgentAction,
+      duplicateAgentAction,
+      deleteAgentAction,
       editMessage,
       spliceReplaceMessage,
       renameConversation,

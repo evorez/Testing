@@ -117,7 +117,45 @@ export function SettingsScreen({
     cloudProviders,
     selectedModel,
     ensureModelLoaded,
+    agents,
+    updateAgentAction,
+    duplicateAgentAction,
+    deleteAgentAction,
   } = useApp();
+
+  // ── custom agents (V2 section 15) ──────────────────────────────
+  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
+  const [agentDraft, setAgentDraft] = useState<{
+    name: string;
+    personality: string;
+    instructions: string;
+    tempOn: boolean;
+    temp: number;
+  }>({ name: '', personality: '', instructions: '', tempOn: false, temp: 0.7 });
+
+  const startEditingAgent = (id: string) => {
+    const agent = agents.find(a => a.id === id);
+    if (!agent) return;
+    setEditingAgentId(id);
+    setAgentDraft({
+      name: agent.name,
+      personality: agent.personality,
+      instructions: agent.instructions,
+      tempOn: agent.temperature != null,
+      temp: agent.temperature ?? settings.temperature,
+    });
+  };
+
+  const saveAgentDraft = () => {
+    if (!editingAgentId) return;
+    updateAgentAction(editingAgentId, {
+      name: agentDraft.name,
+      personality: agentDraft.personality,
+      instructions: agentDraft.instructions,
+      temperature: agentDraft.tempOn ? agentDraft.temp : null,
+    });
+    setEditingAgentId(null);
+  };
 
   // ── Model Doctor (V2 section 09) ───────────────────────────────
   // Explicitly run: it stats model files, which is real work.
@@ -817,6 +855,219 @@ export function SettingsScreen({
           />
         </ListSection>
 
+        <ListSection header="Agents">
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            An agent adds its persona and instructions to every chat
+            (and its temperature, when set). Built-ins can be edited
+            and duplicated; only your own copies can be deleted.
+          </Text>
+          <ListRow
+            title="No agent"
+            detail="Plain chat with your system prompt and settings."
+            value={settings.activeAgentId == null ? 'Active' : undefined}
+            onPress={() => updateSettings({ activeAgentId: null })}
+          />
+          {agents.map((agent, i) => {
+            const isActive = settings.activeAgentId === agent.id;
+            const isEditing = editingAgentId === agent.id;
+            return (
+              <ListRow
+                key={agent.id}
+                title={agent.name}
+                detail={`${agent.description} · ${agent.personality}`}
+                value={
+                  isActive
+                    ? 'Active'
+                    : agent.temperature != null
+                      ? `temp ${agent.temperature}`
+                      : undefined
+                }
+                onPress={() => updateSettings({ activeAgentId: agent.id })}
+                last={i === agents.length - 1 && !isEditing}
+              >
+                <View style={styles.agentButtons}>
+                  <Pressable
+                    onPress={() =>
+                      isEditing
+                        ? setEditingAgentId(null)
+                        : startEditingAgent(agent.id)
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isEditing
+                        ? `Cancel editing ${agent.name}`
+                        : `Edit ${agent.name}`
+                    }
+                    style={[
+                      styles.profileChip,
+                      {
+                        borderColor: theme.border,
+                        backgroundColor: theme.surface,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.profileChipText,
+                        { color: theme.accent },
+                      ]}
+                    >
+                      {isEditing ? 'Close' : 'Edit'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => duplicateAgentAction(agent.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Duplicate ${agent.name}`}
+                    style={[
+                      styles.profileChip,
+                      {
+                        borderColor: theme.border,
+                        backgroundColor: theme.surface,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.profileChipText,
+                        { color: theme.accent },
+                      ]}
+                    >
+                      Duplicate
+                    </Text>
+                  </Pressable>
+                  {!agent.builtin ? (
+                    <Pressable
+                      onPress={() => deleteAgentAction(agent.id)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Delete ${agent.name}`}
+                      style={[
+                        styles.profileChip,
+                        {
+                          borderColor: theme.danger,
+                          backgroundColor: theme.surface,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.profileChipText,
+                          { color: theme.danger },
+                        ]}
+                      >
+                        Delete
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                {isEditing ? (
+                  <View style={styles.agentEditor}>
+                    <Text
+                      style={[styles.agentFieldLabel, { color: theme.inkFaint }]}
+                    >
+                      Name
+                    </Text>
+                    <TextInput
+                      value={agentDraft.name}
+                      onChangeText={name =>
+                        setAgentDraft(d => ({ ...d, name }))
+                      }
+                      accessibilityLabel="Agent name"
+                      autoCorrect={false}
+                      style={[
+                        styles.agentInput,
+                        { color: theme.ink, borderColor: theme.border },
+                      ]}
+                    />
+                    <Text
+                      style={[styles.agentFieldLabel, { color: theme.inkFaint }]}
+                    >
+                      Personality
+                    </Text>
+                    <TextInput
+                      value={agentDraft.personality}
+                      onChangeText={personality =>
+                        setAgentDraft(d => ({ ...d, personality }))
+                      }
+                      accessibilityLabel="Agent personality"
+                      autoCorrect={false}
+                      style={[
+                        styles.agentInput,
+                        { color: theme.ink, borderColor: theme.border },
+                      ]}
+                    />
+                    <Text
+                      style={[styles.agentFieldLabel, { color: theme.inkFaint }]}
+                    >
+                      Instructions
+                    </Text>
+                    <TextInput
+                      value={agentDraft.instructions}
+                      onChangeText={instructions =>
+                        setAgentDraft(d => ({ ...d, instructions }))
+                      }
+                      accessibilityLabel="Agent instructions"
+                      multiline
+                      autoCorrect={false}
+                      style={[
+                        styles.agentInput,
+                        styles.agentInputMulti,
+                        { color: theme.ink, borderColor: theme.border },
+                      ]}
+                    />
+                    <SwitchRow
+                      title="Override temperature"
+                      detail={
+                        agentDraft.tempOn
+                          ? undefined
+                          : 'Off uses the chat temperature setting.'
+                      }
+                      value={agentDraft.tempOn}
+                      onValueChange={tempOn =>
+                        setAgentDraft(d => ({ ...d, tempOn }))
+                      }
+                    />
+                    {agentDraft.tempOn ? (
+                      <IOSSlider
+                        label="Agent temperature"
+                        value={agentDraft.temp}
+                        min={0}
+                        max={2}
+                        step={0.1}
+                        format={v => v.toFixed(1)}
+                        onChange={temp =>
+                          setAgentDraft(d => ({ ...d, temp }))
+                        }
+                      />
+                    ) : null}
+                    <Pressable
+                      onPress={saveAgentDraft}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Save ${agent.name}`}
+                      style={[
+                        styles.profileChip,
+                        {
+                          borderColor: theme.border,
+                          backgroundColor: theme.accentWash,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.profileChipText,
+                          { color: theme.accent },
+                        ]}
+                      >
+                        Save agent
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+              </ListRow>
+            );
+          })}
+        </ListSection>
+
         <ListSection header="Memory">
           <ListRow
             title={
@@ -887,6 +1138,22 @@ const styles = StyleSheet.create({
   },
   hint: { fontSize: 12.5, lineHeight: 17, marginTop: 4, marginBottom: spacing.sm },
 
+  agentButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  agentEditor: { marginTop: spacing.sm, gap: spacing.xs },
+  agentFieldLabel: { fontSize: 11.5, fontWeight: '600' },
+  agentInput: {
+    borderWidth: 1,
+    borderRadius: radius.md ?? 10,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 7,
+    fontSize: 13.5,
+  },
+  agentInputMulti: { minHeight: 64, textAlignVertical: 'top' },
   profileRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',

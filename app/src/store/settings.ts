@@ -72,6 +72,8 @@ export type PersistedSettings = ChatSettings & {
    * slider flips this to 'custom' — the label follows the values.
    */
   perfProfile: PerfProfileId;
+  /** Active custom agent (V2 section 15); null = no agent. */
+  activeAgentId: string | null;
 };
 
 export type CloudProviderSettings = {
@@ -97,6 +99,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   freeModelsOnly: false,
   dailyLimitUsd: 0,
   perfProfile: 'balanced',
+  activeAgentId: null,
   chatMode: 'chat',
 };
 
@@ -171,6 +174,8 @@ export async function loadSettings(): Promise<PersistedSettings> {
         : resolveMode({
             agentMode: parsed.agentMode === true,
           }),
+      activeAgentId:
+        typeof parsed.activeAgentId === 'string' ? parsed.activeAgentId : null,
       freeModelsOnly: parsed.freeModelsOnly === true,
       dailyLimitUsd: clamp(
         typeof parsed.dailyLimitUsd === 'number'
