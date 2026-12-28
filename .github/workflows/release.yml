@@ -497,7 +497,8 @@ jobs:
             exit 1
           fi
           CLEAN="$RUNNER_TEMP/gradle-build-clean.log"
-          sed -r 's/\x1B\[[0-9;]*[mK]//g' "$LOG" > "$CLEAN"
+          find /tmp/evorez-gradle-log -type f -print
+          tr '\\r' '\\n' < "$LOG" | sed -r 's/\x1B\[[0-9;]*[mK]//g' > "$CLEAN"
           echo "::notice::Log: $LOG"
           wc -l -c "$CLEAN"
           nl -ba "$CLEAN" | while IFS= read -r line; do
