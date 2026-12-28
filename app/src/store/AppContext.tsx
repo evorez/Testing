@@ -28,8 +28,10 @@ import {
   loadSettings,
   saveSettings,
   DEFAULT_PERSISTED,
+  type CloudProviderSettings,
   type PersistedSettings,
 } from './settings';
+import { cloudModelId, parseCloudModelId } from '../llama/cloud/providers';
 
 export type EngineStatus =
   | { state: 'idle' }
@@ -63,6 +65,13 @@ type AppContextValue = {
   registerCustomModel: (model: ModelEntry) => Promise<void>;
   removeCustomModel: (id: string) => Promise<void>;
   ensureModelLoaded: (model: ModelEntry) => Promise<boolean>;
+  /** The cloud providers that have been set up. */
+  cloudProviders: Record<string, CloudProviderSettings>;
+  /** Save, change or clear a provider's key, URL and model. */
+  setCloudProvider: (
+    providerId: string,
+    patch: Partial<CloudProviderSettings> | null,
+  ) => Promise<void>;
   releaseModel: () => Promise<void>;
   interrupt: () => Promise<void>;
   isBusy: boolean;
@@ -70,6 +79,35 @@ type AppContextValue = {
 };
 
 const AppContext = createContext<AppContextValue | null>(null);
+
+/**
+ * Put a cloud model back together after a restart.
+ *
+ * The stored id is `cloud:<provider>:<model>`, which is all that is
+ * needed to draw the model — but the provider has to still have a key,
+ * or the model is a name for something that cannot be reached.
+ */
+function restoreCloudModel(
+  id: string,
+  providers: Record<string, CloudProviderSettings>,
+): ModelEntry | undefined {
+  const parsed = parseCloudModelId(id);
+  if (!parsed) return undefined;
+  if (!providers[parsed.providerId]?.apiKey?.trim()) return undefined;
+
+  return {
+    id: cloudModelId(parsed.providerId, parsed.modelId),
+    name: parsed.modelId,
+    repo: `${parsed.providerId}/${parsed.modelId}`,
+    file: parsed.modelId,
+    params: '',
+    quant: '',
+    family: 'cloud',
+    license: 'provider',
+    uncensored: false,
+    cloud: { providerId: parsed.providerId, modelId: parsed.modelId },
+  };
+}
 
 /**
  * Say why a model did not load, in words.
@@ -150,7 +188,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const model =
         (loaded.selectedModelId
           ? findModel(loaded.selectedModelId) ??
-            restoredCustom.find(m => m.id === loaded.selectedModelId)
+            restoredCustom.find(m => m.id === loaded.selectedModelId) ??
+            restoreCloudModel(loaded.selectedModelId, loaded.cloudProviders)
           : undefined) ?? null;
       setSelectedModel(model);
 
@@ -176,6 +215,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await saveSettings(next);
     },
     [],
+  );
+
+  const setCloudProvider = useCallback(
+    async (
+      providerId: string,
+      patch: Partial<CloudProviderSettings> | null,
+    ) => {
+      const current = settingsRef.current;
+      const next = { ...current.cloudProviders };
+
+      if (patch === null) {
+        delete next[providerId];
+      } else {
+        next[providerId] = {
+          ...next[providerId],
+          ...patch,
+        } as CloudProviderSettings;
+      }
+
+      await updateSettings({ cloudProviders: next });
+    },
+    [updateSettings],
   );
 
   // ── conversations ────────────────────────────────────────────────────────
@@ -313,6 +374,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return false;
       }
 
+      // A cloud model is not on this device, so there is nothing to
+      // load — but there is something to check: that the provider has a
+      // key. Without one the turn would fail a long way from the cause.
+      if (model.cloud) {
+        const provider =
+          settingsRef.current.cloudProviders[model.cloud.providerId];
+        if (!provider?.apiKey?.trim()) {
+          setSelectedModelReady(false);
+          setEngineStatus({
+            state: 'error',
+            message:
+              `"${model.name}" runs on a provider, and no API key is set ` +
+              'for it yet. Add one in Settings → Cloud models.',
+          });
+          return false;
+        }
+        setSelectedModelReady(true);
+        setEngineStatus({
+          state: 'ready',
+          name: model.name,
+          detail: `via ${provider.baseUrl ?? 'the provider'}`,
+        });
+        return true;
+      }
+
       // A LoRA adapter is not a model. llama.cpp refuses it with a bare
       // "Failed to load model", which tells the person nothing — so it
       // is recognised here and explained.
@@ -411,6 +497,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       registerCustomModel,
       removeCustomModel,
       ensureModelLoaded,
+      cloudProviders: settings.cloudProviders,
+      setCloudProvider,
       releaseModel,
       interrupt,
       isBusy,
@@ -437,6 +525,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       registerCustomModel,
       removeCustomModel,
       ensureModelLoaded,
+      setCloudProvider,
       releaseModel,
       interrupt,
       isBusy,

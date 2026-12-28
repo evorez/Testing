@@ -7,29 +7,33 @@ import {
   View,
 } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { glassBar, radius, spacing, typography } from '../theme';
+import { glassBar, radius, spacing } from '../theme';
 import { Icon } from './Icon';
-
-/**
- * The buttons in the composer are drawn small — a 36dp circle inside a
- * field is the proportion — but the *target* has to be 48dp on Android.
- * hitSlop grows the target without changing how it looks.
- */
-const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
 /**
  * The composer.
  *
- * Atomic Chat draws its composer as one large rounded field with the
- * controls *inside* it: the text on top, and a row underneath with a
- * circular button on the left, the model picker and a circular send
- * button on the right. The field is a soft grey — the foreground at 4%
- * over the canvas — with no border of its own.
+ * The text field is the point of this screen, so it is sized like the
+ * real thing: 17-point type on a 44-point line, growing to six lines
+ * before it scrolls. The buttons around it are 38 points across and
+ * carry a 44-point touch target, which is what makes them easy to hit
+ * without making them look like buttons on a poster.
  *
- * The model picker sits in that row rather than above the field,
- * because a model is a choice about this message, not about the
+ * The model picker sits in the row underneath rather than above the
+ * field, because a model is a choice about this message, not about the
  * screen.
  */
+
+/**
+ * The buttons are drawn 38dp across, but the *target* has to be 44dp on
+ * both platforms. hitSlop grows the target without changing how it
+ * looks.
+ */
+const TOUCH_SLOP = { top: 6, bottom: 6, left: 6, right: 6 };
+
+/** The visible size of the round buttons. */
+const CIRCLE = 38;
+
 export function Composer({
   value,
   onChangeText,
@@ -81,7 +85,7 @@ export function Composer({
         ]}
       >
         <TextInput
-          style={[styles.input, { color: theme.ink }, typography.body]}
+          style={[styles.input, { color: theme.ink }]}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
@@ -90,6 +94,8 @@ export function Composer({
           editable={!disabled}
           onSubmitEditing={canSend ? onSend : undefined}
           blurOnSubmit={false}
+          accessibilityLabel="Message"
+          textAlignVertical="top"
         />
 
         <View style={styles.row}>
@@ -101,7 +107,7 @@ export function Composer({
               accessibilityLabel="New chat"
               hitSlop={TOUCH_SLOP}
             >
-              <Icon name="pencil" size={16} color={theme.inkSoft} />
+              <Icon name="pencil" size={19} color={theme.inkSoft} />
             </Pressable>
           ) : (
             <View style={styles.circle} />
@@ -112,7 +118,13 @@ export function Composer({
           {onPressModel ? (
             <Pressable
               onPress={onPressModel}
-              style={[styles.modelPill, { backgroundColor: theme.accentWash }]}
+              style={[
+                styles.modelPill,
+                {
+                  backgroundColor: theme.accentWash,
+                  borderColor: theme.border,
+                },
+              ]}
               accessibilityRole="button"
               accessibilityLabel={`Model: ${modelLabel ?? 'choose'}. Change model`}
               hitSlop={TOUCH_SLOP}
@@ -123,19 +135,23 @@ export function Composer({
               >
                 {modelLabel ?? 'Choose a model'}
               </Text>
-              <Icon name="chevronDown" size={12} color={theme.inkFaint} />
+              <Icon name="chevronDown" size={14} color={theme.inkFaint} />
             </Pressable>
           ) : null}
 
           {busy && canStop ? (
             <Pressable
               onPress={onStop}
-              style={[styles.circle, styles.sendCircle, { backgroundColor: theme.ink }]}
+              style={[
+                styles.circle,
+                styles.sendCircle,
+                { backgroundColor: theme.ink },
+              ]}
               accessibilityRole="button"
               accessibilityLabel="Stop generating"
               hitSlop={TOUCH_SLOP}
             >
-              <Icon name="stop" size={13} color={theme.canvas} />
+              <Icon name="stop" size={15} color={theme.canvas} />
             </Pressable>
           ) : (
             <Pressable
@@ -157,7 +173,7 @@ export function Composer({
             >
               <Icon
                 name="send"
-                size={16}
+                size={18}
                 color={canSend ? theme.onAccent : theme.canvas}
               />
             </Pressable>
@@ -166,7 +182,7 @@ export function Composer({
       </View>
 
       <Text style={[styles.disclaimer, { color: theme.inkFaint }]}>
-        Evorez Ai runs on this device. It can be wrong — check what matters.
+        Evorez Ai can be wrong — check what matters.
       </Text>
     </View>
   );
@@ -175,36 +191,44 @@ export function Composer({
 const styles = StyleSheet.create({
   wrap: {
     paddingHorizontal: spacing.lg,
-    paddingTop: spacing.xs,
+    paddingTop: spacing.sm,
     paddingBottom: spacing.sm,
   },
 
   field: {
-    borderRadius: radius.lg,
+    borderRadius: radius.xl,
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: spacing.md,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.xs,
-  },
-  input: {
-    flex: 1,
-    maxHeight: 140,
-    paddingTop: spacing.xs,
+    paddingTop: spacing.md,
     paddingBottom: spacing.sm,
-    minHeight: 22,
+  },
+
+  // 17-point type on a 44-point line — the size iOS uses for a text
+  // field, and the reason the field reads as a text field rather than
+  // as a caption. It grows to six lines and then scrolls.
+  input: {
+    fontSize: 17,
+    lineHeight: 22,
+    minHeight: 44,
+    maxHeight: 132,
+    paddingTop: 0,
+    paddingBottom: 0,
+    margin: 0,
   },
 
   row: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
+    marginTop: spacing.sm,
+    minHeight: CIRCLE,
   },
   spacer: { flex: 1 },
 
   circle: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: CIRCLE,
+    height: CIRCLE,
+    borderRadius: CIRCLE / 2,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -217,15 +241,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: spacing.xs,
     maxWidth: '58%',
-    height: 32,
+    height: 34,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
   },
-  modelText: { ...typography.footnote, fontWeight: '500' },
+  modelText: { fontSize: 13.5, fontWeight: '500' },
 
   disclaimer: {
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11.5,
+    lineHeight: 15,
     textAlign: 'center',
     marginTop: spacing.sm,
   },

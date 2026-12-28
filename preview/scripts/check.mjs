@@ -31,6 +31,11 @@ const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></
   pretendToBeVisual: true,
 });
 
+// React Native's Animated implementation reaches for `global`, which a
+// browser does not have but a bundler often expects. Point it at the
+// window so an unmounting animation can clean itself up.
+dom.window.global = dom.window;
+
 const errors = [];
 dom.window.addEventListener('error', e => errors.push(String(e.error ?? e.message)));
 
@@ -53,7 +58,7 @@ const expected = [
   'Chat',
   'Models',
   'Settings',
-  'Evorez Ai runs on this device',
+  'Evorez Ai can be wrong',
 ];
 
 const missing = expected.filter(text => !out.includes(text));
@@ -86,6 +91,7 @@ for (const [label, expect] of [
   ['Drawer', 'Conversations'],
   ['Models', 'Most liked'],
   ['Settings', 'Appearance'],
+  ['Cloud models', 'Providers'],
   ['Drive assets', 'Drive assets'],
 ]) {
   if (!click(label)) {
@@ -101,6 +107,77 @@ for (const [label, expect] of [
   console.log(`OK — the "${label}" screen shows "${expect}"`);
   click(label); // go back
   await new Promise(resolve => setTimeout(resolve, 80));
+}
+
+// The settings screen has to carry real controls: a slider that can be
+// dragged, and the iOS switch. The stepper buttons are gone — a
+// number that can only be nudged is not a slider.
+const settingsTab = [...dom.window.document.querySelectorAll('div,[role="button"]')]
+  .find(b => (b.textContent ?? '').trim() === 'Settings');
+if (settingsTab) {
+  settingsTab.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await new Promise(resolve => setTimeout(resolve, 200));
+  const body = dom.window.document.body.innerHTML;
+
+  if (body.includes('−') || body.includes('\u2212')) {
+    console.error('The settings screen still shows a minus button');
+    process.exit(1);
+  }
+  console.log('OK — the settings screen has no stepper buttons');
+
+  // React Native Web maps the "adjustable" role onto the ARIA
+  // "slider" role, which is the same control.
+  const adjustable = dom.window.document.querySelectorAll('[role="slider"]');
+  if (adjustable.length < 5) {
+    console.error(
+      `The settings screen has ${adjustable.length} sliders, expected at least 5`,
+    );
+    process.exit(1);
+  }
+  console.log(`OK — the settings screen has ${adjustable.length} draggable sliders`);
+
+  const switches = dom.window.document.querySelectorAll('[role="switch"]');
+  if (switches.length < 3) {
+    console.error(
+      `The settings screen has ${switches.length} switches, expected at least 3`,
+    );
+    process.exit(1);
+  }
+  console.log(`OK — the settings screen has ${switches.length} switches`);
+}
+
+// The cloud providers have to be there, and opening one has to reach its
+// key field. A provider list that does not open is a dead end.
+const cloudTab = [...dom.window.document.querySelectorAll('div,[role="button"]')]
+  .find(b => (b.textContent ?? '').trim() === 'Cloud models');
+if (cloudTab) {
+  cloudTab.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await new Promise(resolve => setTimeout(resolve, 250));
+
+  const body = dom.window.document.body.innerHTML;
+  for (const provider of ['OpenRouter', 'FreeModel', 'Groq']) {
+    if (!body.includes(provider)) {
+      console.error(`The cloud provider list is missing ${provider}`);
+      process.exit(1);
+    }
+  }
+  console.log('OK — the cloud provider list shows OpenRouter, FreeModel and Groq');
+
+  const openrouter = [...dom.window.document.querySelectorAll('div,[role="button"]')]
+    .find(b => (b.textContent ?? '').trim() === 'OpenRouter');
+  if (!openrouter) {
+    console.error('Could not find the OpenRouter row');
+    process.exit(1);
+  }
+  openrouter.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await new Promise(resolve => setTimeout(resolve, 250));
+
+  const detail = dom.window.document.body.innerHTML;
+  if (!detail.includes('API key') || !detail.includes('Base URL')) {
+    console.error('The provider detail is missing the key or the base URL field');
+    process.exit(1);
+  }
+  console.log('OK — the provider detail asks for a key and a base URL');
 }
 
 // The Drive gallery has to show all 14 of the owner's images.
@@ -119,7 +196,7 @@ if (broken.length) {
 }
 console.log(`OK — the Drive gallery shows ${images.length} images`);
 
-console.log('\nAll six screens render.');
+console.log('\nAll seven screens render.');
 
 // The Models section syncs the real Hub. In jsdom that request cannot
 // complete, so the screen has to fall back to the curated catalogue and

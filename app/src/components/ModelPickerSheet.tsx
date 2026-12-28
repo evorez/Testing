@@ -33,6 +33,7 @@ export function ModelPickerSheet({
   models,
   activeId,
   downloadedIds,
+  cloudIds,
   onSelect,
   onClose,
   onBrowse,
@@ -43,6 +44,8 @@ export function ModelPickerSheet({
   activeId?: string;
   /** Catalog ids of models already present on this device. */
   downloadedIds: string[];
+  /** Ids of models that run on a provider rather than on the device. */
+  cloudIds?: string[];
   onSelect: (model: ModelEntry) => void;
   onClose: () => void;
   onBrowse?: () => void;
@@ -51,7 +54,12 @@ export function ModelPickerSheet({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
 
-  const available = models.filter(m => downloadedIds.includes(m.id));
+  const remote = cloudIds ?? [];
+  const available = models.filter(
+    m => downloadedIds.includes(m.id) || remote.includes(m.id),
+  );
+  const localCount = available.filter(m => !remote.includes(m.id)).length;
+  const cloudCount = available.length - localCount;
 
   return (
     <Modal
@@ -85,7 +93,11 @@ export function ModelPickerSheet({
             <Text style={[styles.subtitle, { color: theme.inkSoft }, typography.body]}>
               {available.length === 0
                 ? 'Download one and it will show up here.'
-                : 'These are the models already on this device.'}
+                : cloudCount > 0
+                  ? `${localCount} on this device${
+                      cloudCount ? `, ${cloudCount} in the cloud` : ''
+                    }.`
+                  : 'These are the models already on this device.'}
             </Text>
           </View>
 
@@ -109,6 +121,7 @@ export function ModelPickerSheet({
                   key={model.id}
                   model={model}
                   active={model.id === activeId}
+                  remote={remote.includes(model.id)}
                   onPress={() => onSelect(model)}
                 />
               ))
@@ -155,21 +168,28 @@ export function ModelPickerSheet({
 function ModelCard({
   model,
   active,
+  remote,
   onPress,
 }: {
   model: ModelEntry;
   active: boolean;
+  /** True when the model runs on a provider rather than on the phone. */
+  remote?: boolean;
   onPress: () => void;
 }) {
   const theme = useTheme();
 
-  const details = [
-    model.params,
-    model.quant,
-    model.notes,
-    model.uncensored ? 'No refusals' : undefined,
-    model.vision ? 'Vision' : undefined,
-  ].filter(Boolean).join(' · ');
+  const details = remote
+    ? `Runs on ${model.cloud?.providerId ?? 'a provider'}`
+    : [
+        model.params,
+        model.quant,
+        model.notes,
+        model.uncensored ? 'No refusals' : undefined,
+        model.vision ? 'Vision' : undefined,
+      ]
+        .filter(Boolean)
+        .join(' · ');
 
   return (
     <Pressable
@@ -185,8 +205,19 @@ function ModelCard({
         },
       ]}
     >
-      <View style={[styles.badge, { borderColor: theme.borderStrong }]}>
-        <Icon name="layers" size={18} color={theme.inkSoft} />
+      <View
+        style={[
+          styles.badge,
+          remote
+            ? { backgroundColor: '#0A84FF', borderColor: 'transparent' }
+            : { borderColor: theme.borderStrong },
+        ]}
+      >
+        <Icon
+          name={remote ? 'cloud' : 'layers'}
+          size={18}
+          color={remote ? '#FFFFFF' : theme.inkSoft}
+        />
       </View>
 
       <View style={styles.cardText}>

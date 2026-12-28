@@ -112,6 +112,24 @@ export type Theme = {
   warning: string;
   danger: string;
 
+  /**
+   * The green a switch turns.
+   *
+   * Apple's switches are green when they are on, even in an app that is
+   * otherwise entirely grey — the colour is the signal, not the
+   * brand. Keeping it means a switch looks like a switch.
+   */
+  switchOn: string;
+  /** The grey a switch rests in when it is off. */
+  switchOff: string;
+  /**
+   * The knob of a switch or a slider: a white disc that lifts off the
+   * surface and casts a small shadow.
+   */
+  knob: string;
+  /** The shadow that knob casts. */
+  knobShadow: string;
+
   /** The "uncensored" badge. */
   ember: string;
   emberWash: string;
@@ -173,6 +191,14 @@ export const lightTheme: Theme = {
   warning: '#B25000',
   danger: '#D9000D',
 
+  // iOS's own green for a switch that is on. It is the one place the
+  // app uses a colour that is not ink, because it is a state, not a
+  // brand.
+  switchOn: '#34C759',
+  switchOff: 'rgba(120, 120, 128, 0.16)',
+  knob: '#FFFFFF',
+  knobShadow: 'rgba(0, 0, 0, 0.22)',
+
   ember: '#B25000',
   emberWash: 'rgba(176, 80, 0, 0.10)',
 
@@ -226,6 +252,11 @@ export const darkTheme: Theme = {
   success: '#30D158',
   warning: '#FF9F0A',
   danger: '#FF6467',
+
+  switchOn: '#30D158',
+  switchOff: 'rgba(120, 120, 128, 0.32)',
+  knob: '#FFFFFF',
+  knobShadow: 'rgba(0, 0, 0, 0.55)',
 
   ember: '#FF9F0A',
   emberWash: 'rgba(255, 159, 10, 0.16)',

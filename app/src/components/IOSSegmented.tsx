@@ -1,0 +1,165 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
+import { useTheme } from '../theme/ThemeProvider';
+
+/**
+ * The iOS segmented control.
+ *
+ * The selection is a capsule that floats *above* the track rather than
+ * a colour painted into it — that is what makes the iOS one read as a
+ * control and not as three buttons. It carries a small shadow, and it
+ * slides from one segment to the next instead of jumping.
+ *
+ * The track is a rounded rectangle rather than a pill: iOS draws it
+ * with a radius of about a third of its height, which is what makes it
+ * look like a recessed tray.
+ */
+
+export type SegmentOption<T extends string> = {
+  key: T;
+  label: string;
+  /** Read out by a screen reader, and shown under the control. */
+  hint?: string;
+};
+
+export function IOSSegmented<T extends string>({
+  value,
+  options,
+  onChange,
+}: {
+  value: T;
+  options: Array<SegmentOption<T>>;
+  onChange: (next: T) => void;
+}) {
+  const theme = useTheme();
+  const [width, setWidth] = useState(0);
+  const index = Math.max(
+    0,
+    options.findIndex(o => o.key === value),
+  );
+
+  const progress = useRef(new Animated.Value(index)).current;
+
+  useEffect(() => {
+    Animated.timing(progress, {
+      toValue: index,
+      duration: 240,
+      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+      useNativeDriver: true,
+    }).start();
+  }, [index, progress]);
+
+  const segmentWidth = width > 0 ? (width - 4) / options.length : 0;
+
+  const onLayout = (event: LayoutChangeEvent) => {
+    setWidth(event.nativeEvent.layout.width);
+  };
+
+  const translate = progress.interpolate({
+    inputRange: options.map((_, i) => i),
+    outputRange: options.map((_, i) => i * segmentWidth),
+  });
+
+  return (
+    <View style={styles.wrap}>
+      <View
+        onLayout={onLayout}
+        style={[
+          styles.track,
+          {
+            backgroundColor:
+              theme.mode === 'dark'
+                ? 'rgba(120, 120, 128, 0.24)'
+                : 'rgba(120, 120, 128, 0.12)',
+          },
+        ]}
+        accessibilityRole="radiogroup"
+      >
+        {options.map(option => {
+          const active = option.key === value;
+          return (
+            <Pressable
+              key={option.key}
+              onPress={() => onChange(option.key)}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: active }}
+              accessibilityLabel={
+                option.hint ? `${option.label}. ${option.hint}` : option.label
+              }
+              style={styles.segment}
+            >
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.label,
+                  {
+                    color: active ? theme.ink : theme.inkSoft,
+                    fontWeight: active ? '600' : '400',
+                  },
+                ]}
+              >
+                {option.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+
+        {segmentWidth > 0 ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.selection,
+              {
+                width: segmentWidth,
+                backgroundColor:
+                  theme.mode === 'dark' ? '#3A3A3C' : '#FFFFFF',
+                shadowColor: '#000',
+                shadowOpacity: theme.mode === 'dark' ? 0.5 : 0.16,
+                shadowRadius: 5,
+                shadowOffset: { width: 0, height: 2 },
+                elevation: 3,
+                transform: [{ translateX: translate }],
+              },
+            ]}
+          />
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  wrap: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  track: {
+    flexDirection: 'row',
+    borderRadius: 10,
+    padding: 2,
+    minHeight: 34,
+  },
+  segment: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 7,
+    zIndex: 1,
+  },
+  label: { fontSize: 13.5 },
+  selection: {
+    position: 'absolute',
+    top: 2,
+    bottom: 2,
+    left: 2,
+    borderRadius: 8,
+  },
+});

@@ -31,7 +31,15 @@ export type IconName =
   | 'trash'
   | 'download'
   | 'stop'
-  | 'refresh';
+  | 'refresh'
+  | 'cloud'
+  | 'chevronLeft'
+  | 'key'
+  | 'bolt'
+  | 'person'
+  | 'shield'
+  | 'cpu'
+  | 'sparkle';
 
 export function Icon({
   name,
@@ -77,6 +85,309 @@ export function Icon({
               borderLeftColor: 'transparent',
               borderRightColor: 'transparent',
               borderBottomColor: color,
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'cloud': {
+      // A cloud: a filled disc with a flat bottom, which is the mark
+      // every platform uses for "synced" or "remote".
+      const w = size * 0.86;
+      const h = size * 0.58;
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              position: 'absolute',
+              top: size * 0.18,
+              width: w,
+              height: h,
+              borderTopLeftRadius: h,
+              borderTopRightRadius: h,
+              borderBottomLeftRadius: h * 0.5,
+              borderBottomRightRadius: h * 0.5,
+              backgroundColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              top: size * 0.08,
+              left: size * 0.26,
+              width: size * 0.44,
+              height: size * 0.44,
+              borderRadius: size * 0.22,
+              backgroundColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              top: size * 0.2,
+              left: size * 0.1,
+              width: size * 0.26,
+              height: size * 0.26,
+              borderRadius: size * 0.13,
+              backgroundColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              top: size * 0.24,
+              right: size * 0.1,
+              width: size * 0.26,
+              height: size * 0.26,
+              borderRadius: size * 0.13,
+              backgroundColor: color,
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'chevronLeft': {
+      // The back chevron: two strokes meeting at a point.
+      const stroke = t * 1.6;
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              width: size * 0.42,
+              height: stroke,
+              borderRadius: stroke,
+              backgroundColor: color,
+              transform: [
+                { rotate: '45deg' },
+                { translateX: -size * 0.02 },
+                { translateY: -size * 0.11 },
+              ],
+            }}
+          />
+          <View
+            style={{
+              width: size * 0.42,
+              height: stroke,
+              borderRadius: stroke,
+              backgroundColor: color,
+              transform: [
+                { rotate: '-45deg' },
+                { translateX: -size * 0.02 },
+                { translateY: size * 0.11 },
+              ],
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'key': {
+      // A key: a ring with a shaft and two teeth.
+      const ring = size * 0.42;
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              position: 'absolute',
+              top: size * 0.12,
+              left: size * 0.1,
+              width: ring,
+              height: ring,
+              borderRadius: ring / 2,
+              borderWidth: t * 1.3,
+              borderColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              top: size * 0.45,
+              left: size * 0.44,
+              width: size * 0.46,
+              height: t * 1.4,
+              borderRadius: t,
+              backgroundColor: color,
+              transform: [{ rotate: '45deg' }],
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              top: size * 0.62,
+              right: size * 0.06,
+              width: t * 1.4,
+              height: t * 2.4,
+              borderRadius: t,
+              backgroundColor: color,
+              transform: [{ rotate: '45deg' }],
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'bolt': {
+      // A lightning bolt, cut out of a rectangle.
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              width: size * 0.42,
+              height: size * 0.86,
+              backgroundColor: color,
+              transform: [{ skewX: '18deg' }],
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'person': {
+      // A head over shoulders.
+      const head = size * 0.36;
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              position: 'absolute',
+              top: size * 0.08,
+              width: head,
+              height: head,
+              borderRadius: head / 2,
+              backgroundColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              bottom: size * 0.08,
+              width: size * 0.68,
+              height: size * 0.36,
+              borderTopLeftRadius: size * 0.34,
+              borderTopRightRadius: size * 0.34,
+              backgroundColor: color,
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'shield': {
+      // A shield: a square with a rounded top and a point at the bottom.
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              width: size * 0.66,
+              height: size * 0.82,
+              borderTopLeftRadius: size * 0.12,
+              borderTopRightRadius: size * 0.12,
+              borderBottomLeftRadius: size * 0.33,
+              borderBottomRightRadius: size * 0.33,
+              backgroundColor: color,
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'cpu': {
+      // A chip: a square with pins on each side.
+      const core = size * 0.52;
+      const pin = t * 1.2;
+      return (
+        <View
+          style={[styles.box, { width: size, height: size }, style]}
+        >
+          <View
+            style={{
+              width: core,
+              height: core,
+              borderRadius: size * 0.08,
+              borderWidth: t * 1.3,
+              borderColor: color,
+            }}
+          />
+          {[0.24, 0.46].map(p => (
+            <React.Fragment key={`v${p}`}>
+              <View
+                style={{
+                  position: 'absolute',
+                  top: size * p,
+                  left: 0,
+                  width: pin,
+                  height: pin,
+                  backgroundColor: color,
+                }}
+              />
+              <View
+                style={{
+                  position: 'absolute',
+                  top: size * p,
+                  right: 0,
+                  width: pin,
+                  height: pin,
+                  backgroundColor: color,
+                }}
+              />
+            </React.Fragment>
+          ))}
+          {[0.24, 0.46].map(p => (
+            <React.Fragment key={`h${p}`}>
+              <View
+                style={{
+                  position: 'absolute',
+                  left: size * p,
+                  top: 0,
+                  width: pin,
+                  height: pin,
+                  backgroundColor: color,
+                }}
+              />
+              <View
+                style={{
+                  position: 'absolute',
+                  left: size * p,
+                  bottom: 0,
+                  width: pin,
+                  height: pin,
+                  backgroundColor: color,
+                }}
+              />
+            </React.Fragment>
+          ))}
+        </View>
+      );
+    }
+
+
+
+
+    case 'sparkle': {
+      // A four-pointed star: two crossed tapers. The shape iOS uses for
+      // anything the model came up with itself.
+      const bar = size * 0.9;
+      const thick = size * 0.16;
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              position: 'absolute',
+              width: thick,
+              height: bar,
+              borderRadius: thick,
+              backgroundColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              width: bar,
+              height: thick,
+              borderRadius: thick,
+              backgroundColor: color,
             }}
           />
         </View>

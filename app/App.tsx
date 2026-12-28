@@ -8,7 +8,7 @@ import type { IconName } from './src/components/Icon';
 import { ChatScreen } from './src/screens/ChatScreen';
 import { ModelsScreen } from './src/screens/ModelsScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
-import { radius, typography } from './src/theme';
+import { CloudScreen } from './src/screens/CloudScreen';
 
 type Tab = 'chat' | 'models' | 'settings';
 
@@ -36,6 +36,18 @@ const TABS: Array<{
 function Shell() {
   const theme = useTheme();
   const [tab, setTab] = useState<Tab>('chat');
+  // The cloud providers are pushed on top of the tabs, the way iOS
+  // pushes a detail screen — the tab bar is not there, because a pushed
+  // screen covers the whole thing.
+  const [cloudOpen, setCloudOpen] = useState(false);
+
+  if (cloudOpen) {
+    return (
+      <View style={[styles.root, { backgroundColor: theme.canvas }]}>
+        <CloudScreen onBack={() => setCloudOpen(false)} />
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.root, { backgroundColor: theme.canvas }]}>
@@ -44,7 +56,9 @@ function Shell() {
           <ChatScreen onOpenModels={() => setTab('models')} />
         ) : null}
         {tab === 'models' ? <ModelsScreen /> : null}
-        {tab === 'settings' ? <SettingsScreen /> : null}
+        {tab === 'settings' ? (
+          <SettingsScreen onOpenCloud={() => setCloudOpen(true)} />
+        ) : null}
       </View>
 
       <TabBar tabs={TABS} value={tab} onChange={key => setTab(key as Tab)} />
@@ -79,5 +93,3 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   body: { flex: 1 },
 });
-
-export { radius, typography };

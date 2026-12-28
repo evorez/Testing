@@ -26,6 +26,7 @@ export function NavBar({
   title,
   leading,
   trailing,
+  back,
 }: {
   /** The compact title shown in the bar. */
   title?: string;
@@ -33,13 +34,33 @@ export function NavBar({
   leading?: { icon: IconName; label: string; onPress: () => void };
   /** A control on the trailing edge. */
   trailing?: { icon: IconName; label: string; onPress: () => void };
+  /**
+   * The iOS back button: a chevron and the name of the screen behind.
+   *
+   * It is a text button, not an icon — the label tells a person where
+   * they are going, which a bare chevron does not.
+   */
+  back?: { label: string; onPress: () => void };
 }) {
   const theme = useTheme();
 
   return (
     <View style={[styles.bar, glassBar(theme, 'bottom')]}>
-      <View style={styles.side}>
-        {leading ? (
+      <View style={[styles.side, back ? styles.sideBack : null]}>
+        {back ? (
+          <Pressable
+            onPress={back.onPress}
+            hitSlop={8}
+            style={styles.backButton}
+            accessibilityRole="button"
+            accessibilityLabel={`Back to ${back.label}`}
+          >
+            <Icon name="chevronLeft" size={20} color={theme.accent} />
+            <Text style={[styles.backLabel, { color: theme.accent }]} numberOfLines={1}>
+              {back.label}
+            </Text>
+          </Pressable>
+        ) : leading ? (
           <Pressable
             onPress={leading.onPress}
             hitSlop={8}
@@ -107,6 +128,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   trailing: { justifyContent: 'flex-end' },
+  sideBack: { minWidth: 0, flexShrink: 1 },
+  backButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 1,
+    paddingVertical: 8,
+    paddingRight: spacing.md,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  backLabel: { fontSize: 17, letterSpacing: -0.2 },
   button: {
     width: 44,
     height: 44,

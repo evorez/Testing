@@ -1,5 +1,6 @@
 import type { ChatMessage, ChatSettings, ToolCall } from '../types';
 import { toolDefinitions, runTool, type ToolContext } from './tools';
+import { streamChat } from '../llama/cloud/client';
 
 /**
  * The agent loop.
@@ -47,6 +48,31 @@ export type RunOptions = {
   events?: RunEvents;
 };
 
+/**
+ * A turn that runs on somebody else's server.
+ *
+ * The same shape as a local turn — history in, text out — but the model
+ * is a provider's, so the request goes out over the network and the
+ * answer comes back as a stream of pieces.
+ *
+ * Tools are not used here. Every provider has its own idea of what a
+ * tool call looks like, and the local tools reach into this phone's
+ * storage — a remote model has no business doing that. So a cloud turn
+ * is a plain conversation.
+ */
+export type CloudRunOptions = {
+  providerId: string;
+  apiKey: string;
+  baseUrl?: string;
+  model: string;
+  history: ChatMessage[];
+  userInput: string;
+  settings: ChatSettings;
+  /** Flipped to true to stop the turn. */
+  signal?: { aborted: boolean };
+  events?: RunEvents;
+};
+
 let turnCounter = 0;
 
 function toWire(history: ChatMessage[], settings: ChatSettings): WireMessage[] {
@@ -78,6 +104,75 @@ function toWire(history: ChatMessage[], settings: ChatSettings): WireMessage[] {
   }
 
   return messages;
+}
+
+export async function runCloudTurn(
+  options: CloudRunOptions,
+): Promise<ChatMessage[]> {
+  const {
+    providerId,
+    apiKey,
+    baseUrl,
+    model,
+    history,
+    userInput,
+    settings,
+    signal,
+    events,
+  } = options;
+
+  const messages = toWire(history, settings).map(m => ({
+    role: m.role,
+    content: m.content,
+  }));
+  messages.push({ role: 'user', content: userInput });
+
+  const startedAt = Date.now();
+
+  try {
+    const text = await streamChat(
+      {
+        providerId,
+        apiKey,
+        baseUrl,
+        model,
+        messages,
+        temperature: settings.temperature,
+        topP: settings.topP,
+        maxTokens: settings.maxTokens,
+        signal,
+      },
+      piece => events?.onDelta?.(piece),
+    );
+
+    const elapsed = (Date.now() - startedAt) / 1000;
+    // Rough, but it is what the local path reports too.
+    const tps = elapsed > 0 ? text.length / 4 / elapsed : 0;
+
+    const produced: ChatMessage[] = [
+      {
+        id: `m_${Date.now()}_${turnCounter++}`,
+        role: 'assistant',
+        content: text,
+        createdAt: Date.now(),
+        tps,
+      },
+    ];
+    events?.onDone?.(produced);
+    return produced;
+  } catch (err) {
+    const produced: ChatMessage[] = [
+      {
+        id: `m_${Date.now()}_err`,
+        role: 'assistant',
+        content: `The provider could not answer: ${(err as Error).message}`,
+        isError: true,
+        createdAt: Date.now(),
+      },
+    ];
+    events?.onDone?.(produced);
+    return produced;
+  }
 }
 
 export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {

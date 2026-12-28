@@ -24,6 +24,7 @@ import { AppProvider } from '../../app/src/store/AppContext';
 import { ChatScreen } from '../../app/src/screens/ChatScreen';
 import { ModelsScreen } from '../../app/src/screens/ModelsScreen';
 import { SettingsScreen } from '../../app/src/screens/SettingsScreen';
+import { CloudScreen } from '../../app/src/screens/CloudScreen';
 import { ModelPickerSheet } from '../../app/src/components/ModelPickerSheet';
 import { Drawer } from '../../app/src/components/Drawer';
 import { TabBar } from '../../app/src/components/TabBar';
@@ -31,12 +32,20 @@ import type { IconName } from '../../app/src/components/Icon';
 import { DriveGallery } from './DriveGallery';
 import { CONVERSATIONS, DOWNLOADED_IDS, MODELS } from './data';
 
-type Screen = 'chat' | 'models' | 'settings' | 'sheet' | 'drawer' | 'drive';
+type Screen =
+  | 'chat'
+  | 'models'
+  | 'settings'
+  | 'cloud'
+  | 'sheet'
+  | 'drawer'
+  | 'drive';
 
 const SCREENS: Array<{ key: Screen; label: string }> = [
   { key: 'chat', label: 'Chat' },
   { key: 'models', label: 'Models' },
   { key: 'settings', label: 'Settings' },
+  { key: 'cloud', label: 'Cloud models' },
   { key: 'sheet', label: 'Model sheet' },
   { key: 'drawer', label: 'Drawer' },
   { key: 'drive', label: 'Drive assets' },
@@ -80,7 +89,9 @@ export function Preview() {
               {screen === 'models' ? (
                 <ModelsScreen />
               ) : screen === 'settings' ? (
-                <SettingsScreen />
+                <SettingsScreen onOpenCloud={() => setScreen('cloud')} />
+              ) : screen === 'cloud' ? (
+                <CloudScreen onBack={() => setScreen('settings')} />
               ) : screen === 'drive' ? (
                 <DriveGallery />
               ) : (

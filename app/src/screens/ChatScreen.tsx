@@ -18,12 +18,13 @@ import { ModelPickerSheet } from '../components/ModelPickerSheet';
 import { ThinkingDots } from '../components/ThinkingIndicator';
 import { ChatIntro } from '../components/ChatIntro';
 import { radius, spacing } from '../theme';
-import { runTurn } from '../agent/runner';
-import type { ChatMessage } from '../types';
+import { runCloudTurn, runTurn } from '../agent/runner';
+import type { ChatMessage, ModelEntry } from '../types';
 import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
 import { modelLocalPath } from '../llama/downloader';
 import { getContext } from '../llama/engine';
+import { cloudModelEntry } from '../llama/cloud/providers';
 
 export function ChatScreen({
   onOpenModels,
@@ -54,6 +55,7 @@ export function ChatScreen({
     interrupt,
     isBusy,
     setIsBusy,
+    cloudProviders,
   } = useApp();
 
   const [input, setInput] = useState('');
@@ -64,9 +66,32 @@ export function ChatScreen({
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const abortRef = useRef(false);
 
+  /**
+   * The cloud models the person has set up.
+   *
+   * One per provider, on the model that provider was left pointing at.
+   * They join the local models in the picker, so a cloud model is
+   * picked the same way a downloaded one is.
+   */
+  const cloudModels = useMemo(() => {
+    const out: ModelEntry[] = [];
+    for (const [providerId, config] of Object.entries(cloudProviders ?? {})) {
+      if (!config?.apiKey?.trim()) continue;
+      const modelId = config.model?.trim();
+      if (!modelId) continue;
+      out.push(cloudModelEntry(providerId, modelId));
+    }
+    return out;
+  }, [cloudProviders]);
+
+  const cloudIds = useMemo(
+    () => cloudModels.map(m => m.id),
+    [cloudModels],
+  );
+
   const allModels = useMemo(
-    () => [...customModels, ...CATALOG],
-    [customModels],
+    () => [...cloudModels, ...customModels, ...CATALOG],
+    [cloudModels, customModels],
   );
 
   // Which models are already on the device. Checked lazily so we don't
@@ -77,6 +102,7 @@ export function ChatScreen({
     (async () => {
       const present: string[] = [];
       for (const model of allModels) {
+        if (model.cloud) continue;
         if (await fs.exists(modelLocalPath(model))) {
           present.push(model.id);
         }
@@ -109,6 +135,67 @@ export function ChatScreen({
     setIsBusy(true);
 
     try {
+      // A cloud model does not live on this phone, so there is no
+      // context to load — the request goes out to the provider
+      // instead.
+      if (selectedModel.cloud) {
+        const provider = cloudProviders?.[selectedModel.cloud.providerId];
+        if (!provider?.apiKey?.trim()) {
+          appendMessages([
+            {
+              id: `e_${Date.now()}`,
+              role: 'assistant',
+              content:
+                `"${selectedModel.name}" runs on a provider, and no API key ` +
+                'is set for it yet. Add one in Settings → Cloud models.',
+              isError: true,
+              createdAt: Date.now(),
+            },
+          ]);
+          return;
+        }
+
+        if (!settings.allowCloudModels) {
+          appendMessages([
+            {
+              id: `e_${Date.now()}`,
+              role: 'assistant',
+              content:
+                'Sending this message to a provider would send it off this ' +
+                'phone. Turn on "Send prompts to a provider" in Settings → ' +
+                'Cloud models to allow it.',
+              isError: true,
+              createdAt: Date.now(),
+            },
+          ]);
+          return;
+        }
+
+        const produced = await runCloudTurn({
+          providerId: selectedModel.cloud.providerId,
+          apiKey: provider.apiKey,
+          baseUrl: provider.baseUrl,
+          model: selectedModel.cloud.modelId,
+          history,
+          userInput: text,
+          settings,
+          signal: { aborted: false },
+          events: {
+            onDelta: piece => {
+              if (abortRef.current) return;
+              setStreamingText(prev => prev + piece);
+            },
+          },
+        });
+
+        appendMessages(
+          abortRef.current
+            ? produced.map(m => ({ ...m, content: m.content || '(stopped)' }))
+            : produced,
+        );
+        return;
+      }
+
       let ctx = selectedModelReady ? getContext() : null;
       if (!ctx) {
         const ok = await ensureModelLoaded(selectedModel);
@@ -202,6 +289,7 @@ export function ChatScreen({
     settings,
     setIsBusy,
     engineStatus,
+    cloudProviders,
   ]);
 
   const stop = useCallback(async () => {
@@ -247,6 +335,8 @@ export function ChatScreen({
   const handlePickModel = async (model: (typeof allModels)[number]) => {
     setPickerOpen(false);
     await selectModel(model);
+    // A cloud model has nothing to load — the key check is enough.
+    if (model.cloud) return;
     await ensureModelLoaded(model);
   };
 
@@ -288,6 +378,7 @@ export function ChatScreen({
         models={allModels}
         activeId={selectedModel?.id}
         downloadedIds={downloadedIds}
+        cloudIds={cloudIds}
         onSelect={handlePickModel}
         onClose={() => setPickerOpen(false)}
         onBrowse={onOpenModels}

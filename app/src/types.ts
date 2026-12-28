@@ -65,6 +65,19 @@ export type ModelEntry = {
   /** Local file path once downloaded. */
   localPath?: string;
   /**
+   * When set, this model lives on a provider rather than on this device.
+   *
+   * The catalogue holds local models and cloud models together, so
+   * everything that draws a model — the picker, the header, the
+   * composer's chip — works the same for both.
+   */
+  cloud?: {
+    /** Which provider serves it. */
+    providerId: string;
+    /** The exact id the provider wants. */
+    modelId: string;
+  };
+  /**
    * What the file actually is.
    *
    * `adapter` is a LoRA — a small file that only makes sense applied to

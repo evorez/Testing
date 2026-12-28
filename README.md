@@ -92,10 +92,82 @@ runtime RAM ≈ GGUF file size × 1.5
 
 ---
 
+## ☁️ Cloud models
+
+Evorez Ai can talk to a model that is not on the phone. Settings → **Cloud
+models → Providers** lists the providers, and each one takes the key it
+gives you; the models it offers then appear in the ordinary model picker
+next to the ones on the device.
+
+Every provider speaks the same OpenAI API — `GET {base}/models` to list
+and `POST {base}/chat/completions` to talk — so one client covers all of
+them and the base URL is editable on every one. These services move their
+endpoints around, some are only reachable through a proxy, and the person
+who knows what their gateway is should not have to wait for a build.
+
+| Provider | Base URL | Free tier | Card needed |
+|---|---|---|:--:|
+| OpenRouter | `https://openrouter.ai/api/v1` | The `:free` models cost nothing | No |
+| FreeModel | `https://freemodel.in/v1` | A million tokens a month | No |
+| Groq | `https://api.groq.com/openai/v1` | The free plan | No |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` | AI Studio's free tier | No |
+| Hugging Face | `https://router.huggingface.co/v1` | A small monthly credit | No |
+| NVIDIA | `https://integrate.api.nvidia.com/v1` | The NIM preview endpoints | No |
+| Cloudflare | `https://api.cloudflare.com/client/v4/ai/v1` | Ten thousand Neurons a day | No |
+| Cerebras | `https://api.cerebras.ai/v1` | Fastest hosted inference | **Yes** — a trial |
+| Custom | *your own* | Any OpenAI-compatible server | — |
+
+**No credentials are embedded in the app.** A key is typed in by the person
+using it, stored in the app's own private storage, and sent only to the
+provider it belongs to.
+
+Two things are worth being blunt about:
+
+- **The free tiers have quotas.** OpenRouter allows 20 requests a minute
+  and 50 a day; Gemini, Groq and Hugging Face change theirs from time to
+  time. The app does not promise unlimited free service, because it cannot.
+- **A cloud model means the message leaves the phone.** A model that runs
+  locally never does. Settings has a switch for it — *Send prompts to a
+  provider* — and it can be turned off even with a provider configured.
+
+**How the stream works.** React Native's `fetch` is built on XHR and
+cannot hand back a readable body, so a response would arrive all at once
+and the tokens would appear in one lump. XHR *can* report progress as the
+body grows, so the client reads the stream off `xhr.responseText` as it
+arrives and cuts the SSE frames out of it. XHR's `responseText` is the
+whole body so far rather than the new part, so the client tracks how much
+it has already read — otherwise every progress event would hand over the
+same tokens again.
+
+---
+
 ## 🎨 The interface
 
-ChatGPT-style on purpose: the model output is the thing on screen, so
-everything else gets out of the way.
+The app is built to look and behave like a native iPhone app, because
+that is the standard it is measured against.
+
+- **The Settings screen is a grouped list.** A large title, then groups of
+  rows inside rounded cards, with a small heading above each group and a
+  line of explanation under it — the way the iOS Settings app is laid out.
+- **Every switch is the iOS switch** — a 51 × 31 point pill with a 27-point
+  white knob that lifts off the surface and travels on a spring. React
+  Native's own `Switch` draws the Android switch on an Android phone, so
+  the app draws its own instead (`src/components/IOSSwitch.tsx`).
+- **Every number is moved with a real slider.** Drag the knob, or press
+  the track and it jumps there. The knob is 28 points on a 44-point box,
+  the steps are honoured, and a screen reader can nudge it with the
+  increment and decrement actions. There are no `−` and `+` buttons.
+- **The segmented control is the iOS one** — the selection is a capsule
+  that floats *above* the track with a small shadow, and it slides rather
+  than jumps.
+- **The composer is sized like a text field** — 17-point type on a
+  44-point line, growing to six lines before it scrolls, with 38-point
+  round buttons that carry a 44-point touch target.
+- **The icons are drawn, not typed** — no emoji, no `react-native-svg`
+  dependency. `src/components/Icon.tsx` composes each glyph from plain
+  views so it tints and scales like everything else. The settings icons
+  sit in rounded squares in a colour of their own, the way the iOS
+  Settings app does, and each one keeps its colour across the app.
 
 - **Neutral palette, one accent** — a greyscale canvas, grey ink, and one
   ink that does double duty as the accent. Light and dark, following the
@@ -126,10 +198,6 @@ everything else gets out of the way.
   (the community's favourites lead), *Size ↑* puts the models that fit
   anywhere at the top and *Size ↓* puts the best ones there. The sizes are
   the Hub's real byte counts, not estimates.
-- **Icons are drawn, not typed** — no emoji, no `react-native-svg`
-  dependency. `src/components/Icon.tsx` composes each glyph from plain
-  views so it tints and scales like everything else.
-
 ---
 
 ## 🕵️ The agent
@@ -165,10 +233,15 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │   │   ├── catalog.ts        curated builds across 6 families
 │   │   │   ├── discovery.ts      the Hub catalogue the Models section syncs
 │   │   │   ├── engine.ts         llama.cpp context lifecycle
-│   │   │   └── downloader.ts     resumable downloads, local model dir
+│   │   │   ├── downloader.ts     resumable downloads, local model dir
+│   │   │   └── cloud/
+│   │   │       ├── providers.ts   the provider list, the model ids
+│   │   │       └── client.ts      one OpenAI-compatible client for all of them
 │   │   ├── agent/                tool registry + tool-calling loop
 │   │   ├── components/           Composer, Drawer, Markdown, ModelPicker…
-│   │   ├── screens/              Chat, Models (with Discover in it), Settings
+│   │   │                         IOSSwitch, IOSSlider, IOSSegmented
+│   │   ├── screens/              Chat, Models (with Discover in it), Settings,
+│   │   │                         Cloud models
 │   │   ├── store/                AppContext, conversations, settings
 │   │   └── theme/                Atomic-style tokens, AMOLED + glass, ThemeProvider
 │   ├── android/app/src/main/java/com/phoneai/devmem/
@@ -179,7 +252,7 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │                             SoC regex fix + thinking-tag fix
 │   ├── scripts/verify-native-artifacts.js
 │   │                             checks the published llama.rn prebuilts
-│   └── __tests__/                99 tests
+│   └── __tests__/                221 tests
 │
 ├── preview/                      browser preview of the interface (see below)
 │                                 renders the real components via
@@ -211,7 +284,8 @@ npm run dev      # → http://localhost:4173
 It renders the **real** components from `app/src` through
 [react-native-web](https://necolas.github.io/react-native-web/), so it is the
 same code the APK ships — not a mock-up. The header with its three controls,
-the composer, the conversation drawer, the model sheet and the Models
+the composer, the conversation drawer, the model sheet, the Settings screen
+with its real sliders and switches, the cloud provider list and the Models
 section with its sort control are all in there — in light and dark, in
 solid and glass.
 
@@ -222,7 +296,10 @@ deliberately not in the APK.
 
 `npm run check` builds that bundle, runs it in a DOM and asserts that every
 screen renders and that the buttons change screens — a screenshot is not
-proof that the components mount.
+proof that the components mount. It also asserts that the Settings screen
+has no `−`/`+` buttons and that it carries six draggable sliders and four
+switches, so the controls cannot quietly regress into pictures of
+controls.
 
 Details: [`preview/README.md`](preview/README.md).
 
@@ -254,7 +331,7 @@ Reference implementations cloned into `tools/` (gitignored):
 cd app
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm test            # 99 tests
+npm test            # 221 tests
 ```
 
 All green. The test suite covers the parts that actually matter:
@@ -279,6 +356,9 @@ back unnoticed:
 | `__tests__/load-failures.test.tsx` | A model that will not load has to say *why*. llama.cpp reports "Failed to load model" for a LoRA adapter, a damaged file and a model that is too big for the phone alike; the app now names the model, refuses an adapter, and refuses a model that cannot fit in the memory the device has. |
 | `__tests__/gguf.test.ts` | A GGUF that says `general.type: adapter` is recognised as a LoRA rather than offered as a model to load. |
 | `__tests__/download-failures.test.ts` | A download that produced no file is reported as such, instead of failing later on a move with a raw `ENOENT` about a file nobody had heard of. |
+| `__tests__/cloud-providers.test.ts` | The provider list and its addresses; the cloud model id, which has to survive OpenRouter's `:free` suffix; a refused key, a key that wants a paid plan, an error body that is not JSON; and the stream itself — including the frame that arrives split across two progress events. That last one caught a real bug: XHR's `responseText` is the whole body so far, so the client was handing the same tokens over again and again. |
+| `__tests__/ios-controls.test.tsx` | The settings screen has no `−`/`+` buttons, and the controls are real: the switch flips and is 51 × 31 points, the slider moves the value when the track is pressed and lands on its steps, and a screen reader can nudge it. |
+| `__tests__/cloud-chat.test.tsx` | A cloud turn reaches the provider with the right key, model, system prompt and history, and a provider failure becomes a message rather than a crash. |
 
 ### What runs in CI
 
@@ -304,7 +384,14 @@ about 104 MB and the note in the release says where it all goes; see
 
 ## 🔒 Safety model
 
-- **No cloud.** Nothing is sent anywhere except model downloads (HuggingFace)
+- **No account, no embedded key.** Every provider key is typed in by the
+  person using the app, kept in the app's own private storage, and sent
+  only to the provider it belongs to.
+- **Local by default.** A model on the phone never leaves it. A cloud model
+  is the one exception, and only when one is picked — Settings has a
+  switch, *Send prompts to a provider*, that can be turned off even with a
+  provider configured.
+- **Nothing else is sent anywhere** except model downloads (HuggingFace)
   and — only if you enable it — `web_fetch`.
 - **No `eval`.** The calculator is a hand-written parser.
 - **Sandboxed files.** Tool file access is normalised and confined to the app's
