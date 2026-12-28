@@ -19,6 +19,25 @@ import { modeEffect, resolveMode } from './modes';
 
 export const MAX_AGENT_TURNS = 5;
 
+/**
+ * Hard bounds for one user turn (V2 section 13 / EV-REQ-029.5).
+ * The turn loop, the tool budget and the clock all stop the
+ * agent — the model is then asked to commit to an answer from
+ * what it gathered, or the stop is labelled in the transcript.
+ * Injectable per-run for tests; the defaults are the product.
+ */
+export type AgentLimits = {
+  maxTurns: number;
+  maxToolCalls: number;
+  maxTurnMs: number;
+};
+
+export const DEFAULT_AGENT_LIMITS: AgentLimits = {
+  maxTurns: MAX_AGENT_TURNS,
+  maxToolCalls: 12,
+  maxTurnMs: 180_000,
+};
+
 /** llama.rn's message shape (extra fields pass straight through to the template). */
 type WireMessage = {
   role: 'system' | 'user' | 'assistant' | 'tool';
@@ -50,6 +69,8 @@ export type RunOptions = {
   settings: ChatSettings;
   toolCtx: ToolContext;
   events?: RunEvents;
+  /** Override the agent bounds for this turn (tests, power users). */
+  limits?: Partial<AgentLimits>;
 };
 
 /**
@@ -218,10 +239,17 @@ export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
   const tools = useTools
     ? toolDefinitions(effect.networkTools)
     : undefined;
+  const limits: AgentLimits = { ...DEFAULT_AGENT_LIMITS, ...options.limits };
 
   const produced: ChatMessage[] = [];
+  let toolCallsUsed = 0;
+  let timeBudgetHit = false;
 
-  for (let turn = 0; turn < (useTools ? MAX_AGENT_TURNS : 1); turn += 1) {
+  for (let turn = 0; turn < (useTools ? limits.maxTurns : 1); turn += 1) {
+    if (turn > 0 && Date.now() - startedAt > limits.maxTurnMs) {
+      timeBudgetHit = true;
+      break;
+    }
     let streamed = '';
     let result: any;
 
@@ -321,7 +349,17 @@ export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
 
     for (const call of parsedCalls) {
       events?.onToolStart?.(call);
-      const output = await runTool(call.name, call.args, toolCtx);
+      let output: string;
+      if (toolCallsUsed >= limits.maxToolCalls) {
+        // Budget exhausted: the call is recorded (the model sees
+        // why) but nothing runs.
+        output =
+          `Error: tool budget for this turn is exhausted ` +
+          `(${limits.maxToolCalls} calls). Answer with what you have.`;
+      } else {
+        toolCallsUsed += 1;
+        output = await runTool(call.name, call.args, toolCtx);
+      }
       const isError = output.startsWith('Error:');
       events?.onToolEnd?.(call, output, isError);
 
@@ -342,9 +380,26 @@ export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
     }
 
     // Let the user read what the tool did before the next model turn.
-    if (turn < MAX_AGENT_TURNS - 1) {
+    if (turn < limits.maxTurns - 1) {
       await new Promise<void>(resolve => setTimeout(resolve, 50));
     }
+    if (Date.now() - startedAt > limits.maxTurnMs) {
+      timeBudgetHit = true;
+      break;
+    }
+  }
+
+  if (timeBudgetHit) {
+    produced.push({
+      id: `m_${Date.now()}_${turnCounter++}`,
+      role: 'assistant',
+      content:
+        'I stopped here because this turn reached its time budget. ' +
+        'The steps above show what was done; ask me to continue from there.',
+      createdAt: Date.now(),
+    });
+    events?.onDone?.(produced);
+    return produced;
   }
 
   // Ran out of turns — ask the model to commit to an answer.
