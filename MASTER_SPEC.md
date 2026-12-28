@@ -480,16 +480,24 @@ device/Android-compile evidence still pending throughout):
   passages 🟡 (search results + Quote; in-answer chips remain);
   035.7 passages quotable ✅; 035.8 failures shown ✅; 035.9 derived
   chunks deleted with documents ✅.
-- **§20 / EV-REQ-036** — 036.1 voice input ⬜ P8; 036.2 TTS w/
-  speed/voice/interruption/stop + conversation mode ⬜; 036.3
-  Hindi/English/Hinglish where supported ⬜; 036.4 whisper.cpp
-  evaluated for offline transcription ⬜; 036.5 transcript review
-  before send ⬜; 036.6 camera/photo/share intents/OCR distinct
-  from vision ⬜; 036.7 multimodal projection/template checks ⬜;
-  036.8 online speech labelled + blocked in local-only ⬜;
-  036.9 microphone only in explicit sessions ⬜ (constraint);
-  036.10 image generation/editing only as cost-previewed
-  capability-gated tool ⬜.
+- **§20 / EV-REQ-036** — 036.1 voice input ✅-lite (device-
+  recogniser dictation, explicit tap only; the engine may be
+  online, see 036.8); 036.2 TTS 🟡 (speed 0.5–2×, voice choice,
+  stop/TalkBack action, interrupt-on-send ✅; opt-in conversation
+  mode ⬜); 036.3 🟡 (en-IN/hi-IN/en-US locales where the device
+  supports them; Hinglish is not a distinct recogniser setting);
+  036.4 whisper.cpp ⬜ (not in this build; offline transcription
+  is never claimed); 036.5 transcript review ✅ (transcripts land
+  in the draft only, never auto-sent); 036.6 🟡 (camera + photo
+  library ✅; share intents ⬜; OCR distinct from vision ⬜ —
+  document images are refused with a reason); 036.7 🟡 (mmproj
+  companion now downloads with its model; projector load +
+  template checks ⬜ — local vision sends are refused honestly,
+  cloud vision sends go through preflight); 036.8 ✅ (online
+  speech labelled in Settings; dictation blocked while network
+  tools are off; cloud sends preflight-gated); 036.9 ✅ (mic only
+  from an explicit tap; stops on send/switch/end); 036.10 image
+  generation/editing ⬜ (no such tool in this build).
 - **§21 / EV-REQ-037** — 037.1 presets Precise/Balanced/Creative/
   Coding/Reasoning/Storytelling/Custom 🔧 (raw controls exist);
   037.2 advanced sampling/context/stops/system/template/reasoning/

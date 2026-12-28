@@ -55,14 +55,14 @@ complete and green in CI.
    commits on this branch: 4317726, 5a100f7, ae8f74b, a9ab155,
    0f1848d, 175df4b, bb5f70b, 299f460, 0aa2ff8, a4a9820, 12fb290,
    b874534, 468243a, e18e380, a83a696, da9ff59, 9b9e54c, 6821fa3
-   (+ docs syncs).
+   (+ docs syncs). P8 (voice/images): f23f77d, c633a71.
    NOT pushed — origin has de90b0d; no CI run, no release.
-   Gates at HEAD: tsc PASS, eslint 0 errors, Jest 52/390 PASS,
+   Gates at HEAD: tsc PASS, eslint 0 errors, Jest 54/412 PASS,
    preview 17 PASS, validator PASS, pipeline tests 14/14. Do not
-   push without fresh owner authorization. Resume at P8 (voice/
-   images/files), per MASTER_SPEC audit statuses. P4–P7 complete;
-   vault (EV-REQ-027) stays blocked on the native milestone
-   (KI-010).
+   push without fresh owner authorization. Resume at P9 (UI/
+   appearance audit per MASTER_SPEC §21/§22), per MASTER_SPEC
+   audit statuses. P4–P8 complete (lite where marked); vault
+   (EV-REQ-027) stays blocked on the native milestone (KI-010).
 1. Owner-device verification (KI-002 plus V2 slice): Hub download +
    load, scroll-indicator bar gone, control feel, live cloud chat
    with the owner's own key, composer/keyboard — and the new

@@ -113,9 +113,11 @@ verification remain pending (KI-002/KI-010) and are not claimed.
 | P7-1 memory `cc6b2c7` | memory 8/8 | Jest 380 PASS |
 | P7-2 documents `8bdd0a9` | documents 7/7 | Jest 387 PASS |
 | P7-3 context meter `3f0f342` | context-meter 3/3 | Jest 390 PASS |
+| P8-1+2 voice+images `f23f77d` | voice 8/8, images 13/13 | Jest 411 PASS |
+| P8-3 dictation gate `c633a71` | voice 9/9 (consent both states) | Jest 412 PASS |
 
 Final local gates for the phase: `tsc --noEmit` PASS,
-`eslint` 0 errors, Jest **52 suites / 390 tests PASS**, preview
+`eslint` 0 errors, Jest **54 suites / 412 tests PASS**, preview
 check **17 assertions PASS**, pipeline validator PASS, pipeline
 tests **14/14 PASS**. Branch `arena/c31ed2f6-testing` is ahead of
 the pushed `de90b0d` by these local commits only; no push, no CI
