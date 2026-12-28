@@ -468,12 +468,15 @@ device/Android-compile evidence still pending throughout):
   chats" markers + scope labels; per-turn provenance list remains);
   034.5 context meter 🟡 (P7 slice 3: char-based estimates labelled
   as estimates, no invented tokens; retrieval/quote overhead is
-  per-message); 034.6 temporary sessions ⬜.
+  per-message); 034.6 temporary sessions ✅-impl (memory-only
+  chats, filtered from every save, discarded on switch/branch;
+  branch-from-temp saves the copy; device proof pending).
 - **§19 / EV-REQ-035** — 035.1 ingestion 🟡 (P7 slice 2: TXT/MD/JSON/
   CSV/HTML/source text with hard limits; PDF/DOCX/OCR refused with
   reasons — honest residuals); 035.2 chunks 🟡 (char-range chunks
-  with overlap; page-aware N/A for text); 035.3 retrieval 🟡
-  (keyword-only, labelled; embeddings unavailable on this stack);
+  with overlap; page-aware N/A for text); 035.3 retrieval 🟡→impl
+  (on-device chunk embeddings via the loaded local model +
+  cosine search, keyword fallback labelled in the header);
   035.4 multi-document library ✅-lite (cap 8, delete; reindex =
   re-add); 035.5 offline document chat ✅ (active-document retrieval
   in local turns, preflight-visible for cloud); 035.6 source
@@ -484,27 +487,36 @@ device/Android-compile evidence still pending throughout):
   recogniser dictation, explicit tap only; the engine may be
   online, see 036.8); 036.2 TTS 🟡 (speed 0.5–2×, voice choice,
   stop/TalkBack action, interrupt-on-send ✅; opt-in conversation
-  mode ⬜); 036.3 🟡 (en-IN/hi-IN/en-US locales where the device
+  mode ✅-impl (fresh reply read once → dictate → local auto-send /
+  cloud draft-stop for preflight; manual stop/send/switch breaks
+  the loop; device proof pending)); 036.3 🟡 (en-IN/hi-IN/en-US locales where the device
   supports them; Hinglish is not a distinct recogniser setting);
   036.4 whisper.cpp ⬜ (not in this build; offline transcription
   is never claimed); 036.5 transcript review ✅ (transcripts land
   in the draft only, never auto-sent); 036.6 🟡 (camera + photo
   library ✅; share intents ⬜; OCR distinct from vision ⬜ —
   document images are refused with a reason); 036.7 🟡 (mmproj
-  companion now downloads with its model; projector load +
-  template checks ⬜ — local vision sends are refused honestly,
-  cloud vision sends go through preflight); 036.8 ✅ (online
+  companion downloads with its model; projector attaches at load
+  when the runtime supports it (initMultimodal use_gpu:false) and
+  the guard allows local sends only then; template probe does not
+  exist in llama.rn — support is confirmed via the runtime API and
+  native errors surface verbatim; cloud vision goes via preflight); 036.8 ✅ (online
   speech labelled in Settings; dictation blocked while network
   tools are off; cloud sends preflight-gated); 036.9 ✅ (mic only
   from an explicit tap; stops on send/switch/end); 036.10 image
   generation/editing ⬜ (no such tool in this build).
 - **§21 / EV-REQ-037** — 037.1 presets Precise/Balanced/Creative/
-  Coding/Reasoning/Storytelling/Custom 🔧 (raw controls exist);
-  037.2 advanced sampling/context/stops/system/template/reasoning/
-  structured-output w/ ranges + effective values + per-model
-  persistence + reset 🔧 (never-if-ignored honesty rule applies);
-  037.3 reusable templates w/ variables/preview/favorites/test/
-  export ⬜; 037.4 slash commands never silently send draft text ⬜.
+  Coding/Reasoning/Storytelling/Custom ✅-impl (derived labels over
+  raw temp/topP; manual edits reclassify to Custom; Reasoning also
+  toggles thinking); 037.2 advanced sampling/context/stops/system/
+  template/reasoning/structured-output w/ ranges + effective values
+  + per-model persistence + reset 🔧→impl (stop editor flows to
+  local+cloud; per-model overrides merge at turn time; structured
+  output still ⬜); 037.3 reusable templates ✅-impl (cap 24,
+  {{placeholders}}, favourites-first, JSON export/import junk-safe;
+  preview/test still ⬜); 037.4 slash commands ✅-impl (/clear,
+  /new, /think, /send, template names — chips act only on explicit
+  tap; /send strips the token and uses the normal send path).
 - **§22 / EV-REQ-038** — 038.1 Liquid Glass scoped to chrome,
   surfaces stable/high-contrast 🟡; 038.2 tokens (16dp margins,
   48dp targets, 56dp composer, card/radius/typography scale,
@@ -515,7 +527,10 @@ device/Android-compile evidence still pending throughout):
   Appearance Studio w/ live sample + Clear-to-Tinted slider +
   Reduce Transparency/Motion + high contrast + type/density/card/
   radius/composer/background/haptics 🔧; 038.5 4.5:1 text / 3:1
-  large+controls over worst-case backgrounds ⬜ (P9 audit).
+  large+controls over worst-case backgrounds ✅-impl (audit extended
+  to glass variants + ember/accent washes + translucent chrome over
+  worst reachable backdrops; light danger/warning/ember tokens
+  darkened to pass ≥4.5:1 everywhere incl. glass canvases).
 - **§23 / EV-REQ-039** — 039.1 morphs/springs/drags w/ reduced-motion
   alternatives 🔧; 039.2 predictive back layering ⬜; 039.3 bounded
   blur + opaque fallback 🟡; 039.4 no per-frame capture / per-token
@@ -535,7 +550,8 @@ device/Android-compile evidence still pending throughout):
   041.3 screenshot protection toggle ⬜; 041.4 redacted diagnostics
   🔧; 041.5 permission dashboard ⬜; 041.6 content-free network log
   ⬜; 041.7 cache/model wipe + delete-all ⬜; 041.8 private export
-  ⬜; 041.9 offline readiness check 🔧 (P10 report reuses it);
+  ⬜; 041.9 offline readiness check ✅-impl (measured report in
+  Settings; 044.1 reuses it);
   041.10 Local Only blocks previews/tools/refresh/queued transfers
   🔧 (send gate exists); 041.11 separate offline build w/o INTERNET
   permission, manifest+traffic tested ⬜ P11; 041.12 no silent
@@ -547,8 +563,9 @@ device/Android-compile evidence still pending throughout):
   when locked ⬜; 042.6 background/notification limits respected,
   generation stoppable from notification ⬜; 042.7 no promises the
   OS cannot keep ✅-pattern.
-- **§27 / EV-REQ-043** — 043.1 storage breakdown (models/cache/db/
-  attachments/indexes/temp/available) 🔧; 043.2 export (chats/
+- **§27 / EV-REQ-043** — 043.1 storage breakdown 🔧→impl (real FS
+  bytes for models/staging/cache + free space; app data as counts
+  — AsyncStorage has no size API, none invented); 043.2 export (chats/
   branches/quotes/projects/prompts/agents/settings/memories/model
   config; weights optional w/ size+licence checks; keys + temp
   sessions excluded) ⬜ P10; 043.3 authenticated encryption,
@@ -557,10 +574,12 @@ device/Android-compile evidence still pending throughout):
   reauthorization ⬜; 043.5 interrupted-restore/old-version/
   bad-password/collision/missing-source tests ⬜.
 - **§28 / EV-REQ-044** — 044.1 offline readiness report w/ repairs
-  🔧; 044.2 answer workbench (editable doc, versions, line diff,
+  ✅-impl (6 measured checks w/ plain repairs, unknowns labelled);
+  044.2 answer workbench (editable doc, versions, line diff,
   accept/reject, undo, export; model edits as proposals only; code
   never auto-executed) ⬜ P10; 044.3 "Explain this part" side talks
-  savable as branches ⬜; 044.4 conversation map w/ jump +
+  savable as branches ✅-impl via Ask-another-agent excerpt-only
+  side chats (in the 044.5 group; savable branches ⬜); 044.4 conversation map w/ jump +
   return-to-position ⬜; 044.5 saved pairs/rankings/cost history/
   workspaces/quick switch/Prompt Studio/incognito/Model Doctor
   reusing earlier components ⬜ P10.

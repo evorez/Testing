@@ -115,13 +115,32 @@ verification remain pending (KI-002/KI-010) and are not claimed.
 | P7-3 context meter `3f0f342` | context-meter 3/3 | Jest 390 PASS |
 | P8-1+2 voice+images `f23f77d` | voice 8/8, images 13/13 | Jest 411 PASS |
 | P8-3 dictation gate `c633a71` | voice 9/9 (consent both states) | Jest 412 PASS |
+| P8 vision `15920c9` | images 16/16 | Jest 415 PASS |
+| Embeddings `0fd5a19` | documents 10/10 | Jest 418 PASS |
+| Conversation mode + jcenter patches `345742c` | conversation 6/6 | (in full runs below) |
+| Sampling presets `06416d1` | presets 4/4 | — |
+| Templates + slash `32bf110` | templates 7/7 | Jest 435 PASS |
+| Gradle proguard/minSdk patches `30d52f8` | patch-package clean-apply ×3 from pristine tarballs | — |
+| Contrast audit `1d4c1eb` | theme-contrast + rendered-contrast 31/31 | — |
+| Storage + readiness `1d9c895` | storage-readiness 4/4 | Jest 443 PASS |
+| Temporary sessions `5da582b` | temp-session 3/3 | Jest 446 PASS |
+| Per-model overrides + stops `35ccd0a` | model-overrides 5/5 | Jest 451 PASS |
+| Ask agent `6c21241` | ask-agent 2/2 | Jest 453 PASS |
 
-Final local gates for the phase: `tsc --noEmit` PASS,
-`eslint` 0 errors, Jest **54 suites / 412 tests PASS**, preview
+Android manual workflow runs (dispatch-only): `52273457954` FAILED
+(removed setup-android step, fixed `f02285e`); `52273894293` FAILED
+(`jcenter()` in react-native-tts, fixed `345742c`); `52274581284`
+FAILED (removed `proguard-android.txt` in @react-native-voice/voice,
+fixed `30d52f8`); `52275202696` — see SESSION_HANDOFF.md for the
+current outcome. Native compile is NOT claimed until a run goes
+green with the APK artifact verified.
+
+Final local gates at HEAD (`6c21241` + docs): `tsc --noEmit` PASS,
+`eslint` 0 errors, Jest **453 tests PASS** (54+ suites), preview
 check **17 assertions PASS**, pipeline validator PASS, pipeline
-tests **14/14 PASS**. Branch `arena/c31ed2f6-testing` is ahead of
-the pushed `de90b0d` by these local commits only; no push, no CI
-run, no release was triggered. Published release remains v0.5.0.
+tests **14/14 PASS**. Branch `arena/c31ed2f6-testing` pushed through
+`30d52f8`; `1d4c1eb` and later commits pushed in the same session
+batch. Published release remains v0.5.0 (no v0.5.1).
 
 ## Standing verification menu (by change type)
 

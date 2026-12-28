@@ -56,13 +56,22 @@ complete and green in CI.
    0f1848d, 175df4b, bb5f70b, 299f460, 0aa2ff8, a4a9820, 12fb290,
    b874534, 468243a, e18e380, a83a696, da9ff59, 9b9e54c, 6821fa3
    (+ docs syncs). P8 (voice/images): f23f77d, c633a71.
-   NOT pushed — origin has de90b0d; no CI run, no release.
-   Gates at HEAD: tsc PASS, eslint 0 errors, Jest 54/412 PASS,
-   preview 17 PASS, validator PASS, pipeline tests 14/14. Do not
-   push without fresh owner authorization. Resume at P9 (UI/
-   appearance audit per MASTER_SPEC §21/§22), per MASTER_SPEC
-   audit statuses. P4–P8 complete (lite where marked); vault
-   (EV-REQ-027) stays blocked on the native milestone (KI-010).
+   Since then (same autonomous instruction): PR #1 merged to main
+   (6b07c5b). Commits 15920c9 (vision), f02285e (CI fix), 0fd5a19
+   (embeddings), 345742c (conversation mode + jcenter patches),
+   06416d1 (presets), 32bf110 (templates+slash), 30d52f8 (voice
+   gradle patches), 1d4c1eb (contrast audit token fixes),
+   1d9c895 (storage+readiness), 5da582b (temporary sessions),
+   35ccd0a (per-model overrides+stops), 6c21241 (Ask agent).
+   Gates at HEAD: tsc PASS, eslint 0 errors, Jest 453 PASS,
+   preview 17 PASS, validator PASS, pipeline tests 14/14.
+   Android manual run 52275202696 outcome: check `gh run view
+   52275202696` — native compile NOT yet proven green; verify the
+   evorez-ai-manual-apk artifact + 4 .so files before claiming it.
+   Remaining: P8 remainders (whisper.cpp, share intents/OCR,
+   image gen), P9 remainders (settings search 040.3, panel
+   collapsibles), P10/P11 slices, device verification. Vault
+   (EV-REQ-027) still blocked on native/Keystore (KI-010).
 1. Owner-device verification (KI-002 plus V2 slice): Hub download +
    load, scroll-indicator bar gone, control feel, live cloud chat
    with the owner's own key, composer/keyboard — and the new
