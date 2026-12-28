@@ -491,18 +491,12 @@ jobs:
 
       - name: Emit compiler diagnostics
         run: |
-          LOG=$(find /tmp/evorez-gradle-log -type f -name '*.log' | head -1)
-          if [ -z "$LOG" ]; then
-            echo "::error::No Gradle log was downloaded"
-            exit 1
-          fi
-          CLEAN="$RUNNER_TEMP/gradle-build-clean.log"
-          find /tmp/evorez-gradle-log -type f -print
-          tr '\r' '\n' < "$LOG" | sed -r 's/\x1B\[[0-9;]*[mK]//g' > "$CLEAN"
-          echo "::notice::Log: $LOG"
-          wc -l -c "$CLEAN"
-          nl -ba "$CLEAN" | while IFS= read -r line; do
-            escaped=${line//%/%25}
-            escaped=${escaped//$'\r'/%0D}
-            echo "::notice::$escaped"
+          find /tmp/evorez-gradle-log -type f -print0 | while IFS= read -r -d '' FILE; do
+            echo "::notice::FILE=$FILE"
+            wc -l -c "$FILE" | while IFS= read -r line; do echo "::notice::SIZE=$line"; done
+            tr '\r' '\n' < "$FILE" | sed -r 's/\x1B\[[0-9;]*[mK]//g' | nl -ba | while IFS= read -r line; do
+              escaped=${line//%/%25}
+              escaped=${escaped//$'\r'/%0D}
+              echo "::notice::$escaped"
+            done
           done
