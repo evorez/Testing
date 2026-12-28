@@ -44,6 +44,7 @@ export const MessageBubble = memo(function MessageBubbleView({
   onBackToReply,
   onBranch,
   onEdit,
+  onRegenerate,
 }: {
   message: ChatMessage;
   streaming?: boolean;
@@ -75,6 +76,12 @@ export const MessageBubble = memo(function MessageBubbleView({
    * previous text in the message's revision history.
    */
   onEdit?: (message: ChatMessage) => void;
+  /**
+   * Regenerate this assistant reply (V2 section 16). Offered by the
+   * screen only on the last answer; the previous text is archived
+   * into the replacement's revisions.
+   */
+  onRegenerate?: (message: ChatMessage) => void;
 }) {
   const theme = useTheme();
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -166,6 +173,8 @@ export const MessageBubble = memo(function MessageBubbleView({
       onBranch?.(message);
     } else if (action === 'customEdit' && isUser) {
       onEdit?.(message);
+    } else if (action === 'customRegenerate' && !isUser) {
+      onRegenerate?.(message);
     }
   };
 
@@ -230,6 +239,9 @@ export const MessageBubble = memo(function MessageBubbleView({
                     : []),
                   ...(isUser && onEdit
                     ? [{ name: 'customEdit', label: 'Edit message' }]
+                    : []),
+                  ...(!isUser && onRegenerate
+                    ? [{ name: 'customRegenerate', label: 'Regenerate' }]
                     : []),
                 ]
               : undefined
@@ -387,6 +399,25 @@ export const MessageBubble = memo(function MessageBubbleView({
                 Reply to selection
               </Text>
             </Pressable>
+            {onRegenerate && !isUser ? (
+              <Pressable
+                onPress={() => {
+                  setActionsOpen(false);
+                  onRegenerate(message);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Regenerate this answer"
+                style={[
+                  styles.actionChip,
+                  { backgroundColor: theme.accentWash },
+                ]}
+              >
+                <Icon name="refresh" size={14} color={theme.accent} />
+                <Text style={[styles.actionText, { color: theme.accent }]}>
+                  Regenerate
+                </Text>
+              </Pressable>
+            ) : null}
             {onEdit && isUser ? (
               <Pressable
                 onPress={() => {

@@ -77,6 +77,7 @@ export function ChatScreen({
     appendMessages,
     branchConversation,
     editMessage,
+    spliceReplaceMessage,
     settings,
     updateSettings,
     engineStatus,
@@ -103,6 +104,8 @@ export function ChatScreen({
   const [preflight, setPreflight] = useState<{
     text: string;
     quote: QuoteRef | null;
+    /** When set, confirming replaces this assistant message. */
+    regenerateId?: string;
   } | null>(null);
   const [preflightScope, setPreflightScope] =
     useState<DisclosureScope>('message-quote');
@@ -370,6 +373,7 @@ export function ChatScreen({
       text: string,
       activeQuote: QuoteRef | null,
       scope: DisclosureScope = 'message-quote',
+      regen?: { assistantId: string },
     ) => {
     if (!selectedModel || isBusy) return;
 
@@ -387,6 +391,25 @@ export function ChatScreen({
     const effectiveQuote =
       selectedModel.cloud && scope === 'new-message' ? null : activeQuote;
 
+    // Regenerate: the base is everything before the user message
+    // that produced the old answer; that question is re-sent as the
+    // new turn's input, never duplicated into history.
+    let baseMessages = activeMessages;
+    if (regen) {
+      const assistantIndex = activeMessages.findIndex(
+        m => m.id === regen.assistantId,
+      );
+      let userIndex = -1;
+      for (let i = assistantIndex - 1; i >= 0; i--) {
+        if (activeMessages[i].role === 'user') {
+          userIndex = i;
+          break;
+        }
+      }
+      if (assistantIndex < 0 || userIndex < 0) return;
+      baseMessages = activeMessages.slice(0, userIndex);
+    }
+
     const userMessage: ChatMessage = {
       id: `u_${Date.now()}`,
       role: 'user',
@@ -403,9 +426,9 @@ export function ChatScreen({
       );
 
     const history = selectedModel.cloud
-      ? historyForScope(activeMessages, scope)
-      : activeMessages;
-    appendMessages([userMessage]);
+      ? historyForScope(baseMessages, scope)
+      : baseMessages;
+    if (!regen) appendMessages([userMessage]);
     setIsBusy(true);
 
     try {
@@ -498,21 +521,28 @@ export function ChatScreen({
         }
         // A stopped turn keeps whatever arrived, labelled as stopped
         // rather than presented as a finished answer (V2 section 16).
-        appendMessages(
-          stampModel(
-            abortRef.current
-              ? produced.map(m =>
-                  m.role === 'assistant'
-                    ? {
-                        ...m,
-                        content: m.content || '(stopped)',
-                        stopped: true,
-                      }
-                    : m,
-                )
-              : produced,
-          ),
+        const finalProduced = stampModel(
+          abortRef.current
+            ? produced.map(m =>
+                m.role === 'assistant'
+                  ? {
+                      ...m,
+                      content: m.content || '(stopped)',
+                      stopped: true,
+                    }
+                  : m,
+              )
+            : produced,
         );
+        if (regen && activeConversationId) {
+          spliceReplaceMessage(
+            activeConversationId,
+            regen.assistantId,
+            finalProduced,
+          );
+        } else {
+          appendMessages(finalProduced);
+        }
         return;
       }
 
@@ -569,27 +599,34 @@ export function ChatScreen({
         },
       });
 
-      if (abortRef.current) {
-        const partial = produced.find(
-          m => m.role === 'assistant' && m.content.length > 0,
-        );
-        appendMessages(
-          stampModel(
-            partial
-              ? [{ ...partial, stopped: true }]
-              : [
-                  {
-                    id: `a_${Date.now()}`,
-                    role: 'assistant' as const,
-                    content: '(stopped)',
-                    stopped: true,
-                    createdAt: Date.now(),
-                  },
-                ],
-          ),
+      const localFinal = stampModel(
+        abortRef.current
+          ? (() => {
+              const partial = produced.find(
+                m => m.role === 'assistant' && m.content.length > 0,
+              );
+              return partial
+                ? [{ ...partial, stopped: true }]
+                : [
+                    {
+                      id: `a_${Date.now()}`,
+                      role: 'assistant' as const,
+                      content: '(stopped)',
+                      stopped: true,
+                      createdAt: Date.now(),
+                    },
+                  ];
+            })()
+          : produced,
+      );
+      if (regen && activeConversationId) {
+        spliceReplaceMessage(
+          activeConversationId,
+          regen.assistantId,
+          localFinal,
         );
       } else {
-        appendMessages(stampModel(produced));
+        appendMessages(localFinal);
       }
     } catch (err) {
       appendMessages([
@@ -618,7 +655,47 @@ export function ChatScreen({
     engineStatus,
     cloudProviders,
     cloudCatalogs,
+    activeConversationId,
+    spliceReplaceMessage,
   ]);
+
+  /**
+   * Regenerate the last assistant answer (V2 section 16): re-run its
+   * question through the current model. Cloud sends preview first,
+   * like any other send; the old text archives into revisions.
+   */
+  const handleRegenerate = useCallback(
+    (message: ChatMessage) => {
+      if (message.role !== 'assistant' || !selectedModel || isBusy) return;
+      const index = activeMessages.findIndex(m => m.id === message.id);
+      let userIndex = -1;
+      for (let i = index - 1; i >= 0; i--) {
+        if (activeMessages[i].role === 'user') {
+          userIndex = i;
+          break;
+        }
+      }
+      if (userIndex < 0) return;
+      const origin = activeMessages[userIndex];
+      if (selectedModel.cloud) {
+        const provider =
+          cloudProviders?.[selectedModel.cloud.providerId];
+        if (provider?.apiKey?.trim() && settings.allowCloudModels) {
+          setPreflightScope(settings.cloudScope ?? 'message-quote');
+          setPreflight({
+            text: origin.content,
+            quote: origin.quote ?? null,
+            regenerateId: message.id,
+          });
+          return;
+        }
+      }
+      void doSend(origin.content, origin.quote ?? null, 'message-quote', {
+        assistantId: message.id,
+      });
+    },
+    [activeMessages, selectedModel, isBusy, cloudProviders, settings, doSend],
+  );
 
   /**
    * The press handler behind the composer's Send.
@@ -690,6 +767,12 @@ export function ChatScreen({
     }
     return list;
   }, [activeMessages, streamingText]);
+
+  const lastRealId = useMemo(
+    () =>
+      [...data].reverse().find(m => m.id !== '__streaming__')?.id ?? null,
+    [data],
+  );
 
   const statusLine = useMemo(() => {
     if (isBusy) return liveTool ? `running ${liveTool}…` : 'thinking…';
@@ -832,6 +915,14 @@ export function ChatScreen({
                   : handleBranch
               }
               onEdit={item.role === 'user' ? handleEdit : undefined}
+              onRegenerate={
+                item.role === 'assistant' &&
+                item.id !== '__streaming__' &&
+                item.id === lastRealId &&
+                !isBusy
+                  ? handleRegenerate
+                  : undefined
+              }
             />
           )}
           contentContainerStyle={styles.listContent}
@@ -1097,7 +1188,14 @@ export function ChatScreen({
                     const scope = preflightScope;
                     setPreflight(null);
                     void updateSettings({ cloudScope: scope });
-                    void doSend(pending.text, pending.quote, scope);
+                    void doSend(
+                      pending.text,
+                      pending.quote,
+                      scope,
+                      pending.regenerateId
+                        ? { assistantId: pending.regenerateId }
+                        : undefined,
+                    );
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Send to ${preflightPreview.providerName}`}

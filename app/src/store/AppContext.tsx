@@ -68,6 +68,16 @@ type AppContextValue = {
     messageId: string,
     content: string,
   ) => boolean;
+  /**
+   * Replace one message with zero or more new ones in place
+   * (regenerate). An assistant's previous content is archived into
+   * the first replacement's revisions. Returns false when missing.
+   */
+  spliceReplaceMessage: (
+    conversationId: string,
+    messageId: string,
+    replacements: ChatMessage[],
+  ) => boolean;
   renameConversation: (id: string, title: string) => void;
 
   engineStatus: EngineStatus;
@@ -316,6 +326,42 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [conversations],
   );
 
+  const spliceReplaceMessage = useCallback(
+    (
+      conversationId: string,
+      messageId: string,
+      replacements: ChatMessage[],
+    ): boolean => {
+      const conv = conversations.find(c => c.id === conversationId);
+      const index = conv?.messages.findIndex(m => m.id === messageId) ?? -1;
+      if (!conv || index < 0) return false;
+      setConversations(prev =>
+        prev.map(c => {
+          if (c.id !== conversationId) return c;
+          const i = c.messages.findIndex(m => m.id === messageId);
+          if (i < 0) return c;
+          const old = c.messages[i];
+          const stamped = replacements.map((m, n) =>
+            n === 0 && old.role === 'assistant'
+              ? {
+                  ...m,
+                  revisions: [...(old.revisions ?? []), old.content],
+                }
+              : m,
+          );
+          const messages = [
+            ...c.messages.slice(0, i),
+            ...stamped,
+            ...c.messages.slice(i + 1),
+          ];
+          return { ...c, messages, updatedAt: Date.now() };
+        }),
+      );
+      return true;
+    },
+    [conversations],
+  );
+
   const selectConversation = useCallback((id: string) => {
     setActiveConversationId(id);
   }, []);
@@ -551,6 +597,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       appendMessages,
       branchConversation,
       editMessage,
+      spliceReplaceMessage,
       renameConversation,
       engineStatus,
       selectedModel,
@@ -581,6 +628,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       appendMessages,
       branchConversation,
       editMessage,
+      spliceReplaceMessage,
       renameConversation,
       engineStatus,
       selectedModel,
