@@ -10,7 +10,9 @@ import React, {
 import type { ChatMessage, DeviceProfile, ModelEntry } from '../types';
 import { formatBytes } from '../theme';
 import { findModel } from '../llama/catalog';
+import { buildDocumentEmbeddings } from '../llama/embeddings';
 import {
+  getContext,
   getDeviceProfile,
   initVisionForModel,
   loadModel,
@@ -42,6 +44,7 @@ import {
   saveDocuments,
   addDocument as buildAddDocument,
   removeDocument as buildRemoveDocument,
+  withDocumentEmbeddings as buildWithEmbeddings,
   type StoredDocument,
 } from './documents';
 import {
@@ -128,6 +131,12 @@ type AppContextValue = {
   documents: StoredDocument[];
   activeDocument: StoredDocument | null;
   addDocumentAction: (doc: StoredDocument) => { ok: boolean; reason?: string };
+  /**
+   * (Re)build a document's meaning vectors with the loaded local
+   * model (035.3). Resolves false when embedding is unavailable —
+   * keyword retrieval remains the fallback, labelled as such.
+   */
+  refreshDocumentEmbeddingsAction: (id: string) => Promise<boolean>;
   deleteDocumentAction: (id: string) => void;
   /** Passage quoted from the Knowledge library into the composer. */
   pendingQuote: import('../types').QuoteRef | null;
@@ -457,6 +466,29 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { ok: true };
     },
     [documents],
+  );
+
+  const refreshDocumentEmbeddingsAction = useCallback(
+    async (id: string): Promise<boolean> => {
+      const ctx = getContext();
+      const model = selectedModel;
+      if (!ctx || !model || model.cloud) return false;
+      const doc = documents.find(d => d.id === id);
+      if (!doc) return false;
+      const updated = await buildDocumentEmbeddings(ctx, doc, model.id);
+      if (!updated) return false;
+      if (updated === doc) return true; // already indexed by this model
+      const next = buildWithEmbeddings(
+        documents,
+        id,
+        updated.embeddings ?? [],
+        updated.embeddingModelId ?? model.id,
+      );
+      setDocuments(next);
+      void saveDocuments(next);
+      return true;
+    },
+    [documents, selectedModel],
   );
 
   const deleteDocumentAction = useCallback(
@@ -917,6 +949,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       documents,
       activeDocument,
       addDocumentAction,
+      refreshDocumentEmbeddingsAction,
       deleteDocumentAction,
       pendingQuote,
       setPendingQuote,
@@ -969,6 +1002,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       documents,
       activeDocument,
       addDocumentAction,
+      refreshDocumentEmbeddingsAction,
       deleteDocumentAction,
       pendingQuote,
       setPendingQuote,

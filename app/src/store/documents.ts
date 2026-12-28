@@ -16,6 +16,12 @@ export type StoredDocument = {
   createdAt: number;
   textLength: number;
   chunks: DocChunk[];
+  /**
+   * Meaning vectors aligned to chunk indexes (035.3), produced by
+   * `embeddingModelId`. Absent = keyword retrieval only.
+   */
+  embeddings?: number[][];
+  embeddingModelId?: string;
 };
 
 const KEY = 'phoneai.documents.v1';
@@ -63,4 +69,16 @@ export function addDocument(
 
 export function removeDocument(docs: StoredDocument[], id: string): StoredDocument[] {
   return docs.filter(d => d.id !== id);
+}
+
+/** Attach fresh meaning vectors to one document (index-aligned). */
+export function withDocumentEmbeddings(
+  docs: StoredDocument[],
+  id: string,
+  embeddings: number[][],
+  modelId: string,
+): StoredDocument[] {
+  return docs.map(d =>
+    d.id === id ? { ...d, embeddings, embeddingModelId: modelId } : d,
+  );
 }

@@ -1349,8 +1349,10 @@ export function SettingsScreen({
         <ListSection header="Knowledge">
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             Text documents you add stay on this phone. When one is
-            active, keyword-matched passages join your questions
-            (keyword search in this build — no embeddings). PDF/Word
+            active, matching passages join your questions — by
+            meaning when a local model has indexed the document
+            (embeddings, computed on this phone), by keyword
+            otherwise; the passage header says which. PDF/Word
             files are refused with the reason, never half-read.
           </Text>
           <View style={styles.profileRow}>

@@ -188,3 +188,91 @@ describe('document quote notice', () => {
     expect(notice).toContain('warm layers');
   });
 });
+
+describe('meaning retrieval (035.3 embeddings)', () => {
+  const {
+    cosineSimilarity,
+    rankChunksByEmbedding,
+  } = require('../src/llama/docIngest');
+  const {
+    buildDocumentEmbeddings,
+    embedTexts,
+  } = require('../src/llama/embeddings');
+  const { withDocumentEmbeddings } = require('../src/store/documents');
+
+  const chunks = chunkText(
+    'Cats sleep in sunny spots all day. ' +
+      'Stock markets fell sharply today. ' +
+      'The monsoon brought heavy rain to Kerala.',
+  );
+  // Hand-made vectors standing in for model embeddings:
+  // chunk0 ~ cats, chunk1 ~ finance, chunk2 ~ weather.
+  const vecs = [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ];
+
+  it('cosine ranks the matching chunk first', () => {
+    expect(cosineSimilarity([1, 0], [1, 0])).toBeCloseTo(1);
+    expect(cosineSimilarity([1, 0], [0, 1])).toBeCloseTo(0);
+    const hits = rankChunksByEmbedding(chunks, vecs, [0.9, 0.1, 0]);
+    expect(hits[0].text).toContain('Cats');
+    expect(rankChunksByEmbedding(chunks, vecs, [0, 0, 0])).toEqual([]);
+    expect(
+      rankChunksByEmbedding(chunks, vecs.slice(0, 1), [0, 1, 0]),
+    ).toEqual([]);
+  });
+
+  it('labels the block by meaning when embeddings rank', () => {
+    const hits = rankChunksByEmbedding(chunks, vecs, [1, 0, 0]);
+    expect(retrievalBlock('Notes.txt', hits)).toContain('keyword-matched');
+    expect(
+      retrievalBlock('Notes.txt', hits, { viaEmbeddings: true }),
+    ).toContain('matched by meaning (embeddings)');
+  });
+
+  it('builds and stores vectors per model, honestly null without one', async () => {
+    const doc: StoredDocument = {
+      id: 'd1',
+      name: 'Notes.txt',
+      createdAt: 1,
+      textLength: 10,
+      chunks,
+    };
+    expect(await buildDocumentEmbeddings(null, doc, 'm1')).toBeNull();
+
+    const asked: string[] = [];
+    const ctx = {
+      embedding: async (t: string) => {
+        asked.push(t);
+        return { embedding: [1, asked.length, 0] };
+      },
+    };
+    const updated = await buildDocumentEmbeddings(ctx, doc, 'm1');
+    expect(updated?.embeddingModelId).toBe('m1');
+    expect(updated?.embeddings).toHaveLength(chunks.length);
+    // Rounded to 4dp for storage.
+    expect(updated!.embeddings![0][1]).toBe(1);
+
+    // Same model again → same object, no re-embedding.
+    const before = asked.length;
+    expect(await buildDocumentEmbeddings(ctx, updated!, 'm1')).toBe(updated);
+    expect(asked.length).toBe(before);
+
+    // A failing engine → null (keyword fallback stays).
+    const bad = {
+      embedding: async () => {
+        throw new Error('native down');
+      },
+    };
+    expect(await buildDocumentEmbeddings(bad, doc, 'm1')).toBeNull();
+
+    const stored = withDocumentEmbeddings([doc], 'd1', vecs, 'm1');
+    expect(stored[0].embeddings).toEqual(vecs);
+    expect(stored[0].embeddingModelId).toBe('m1');
+    expect(withDocumentEmbeddings([doc], 'nope', vecs, 'm1')[0]).toBe(doc);
+
+    expect(embedTexts).toBeTruthy();
+  });
+});

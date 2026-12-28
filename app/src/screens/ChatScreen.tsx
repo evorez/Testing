@@ -27,7 +27,12 @@ import { runCloudTurn, runTurn } from '../agent/runner';
 import { modeLabel, nextMode, resolveMode } from '../agent/modes';
 import { applyAgent } from '../store/agents';
 import { memoryBlock } from '../store/memory';
-import { retrievalBlock, searchChunks } from '../llama/docIngest';
+import {
+  rankChunksByEmbedding,
+  retrievalBlock,
+  searchChunks,
+} from '../llama/docIngest';
+import { embedQuery } from '../llama/embeddings';
 import {
   onSpeakingFinished,
   speakText,
@@ -101,6 +106,7 @@ export function ChatScreen({
     activeAgent,
     turnMemories,
     activeDocument,
+    refreshDocumentEmbeddingsAction,
     pendingQuote,
     setPendingQuote,
     createProjectAction,
@@ -129,6 +135,14 @@ export function ChatScreen({
   } = useApp();
 
   const [input, setInput] = useState('');
+  // Meaning-retrieval query vector for the exact draft text it was
+  // embedded from (035.3). Retrieval uses it only on an exact
+  // match, so the preflight preview and the send always agree.
+  const [queryVec, setQueryVec] = useState<{
+    text: string;
+    vec: number[];
+  } | null>(null);
+  const embedAttemptRef = useRef<string | null>(null);
   // V2 quoted replies: the quote attached to the draft, a jump target
   // highlight, a missing-source notice, and the cloud preflight.
   const [quote, setQuote] = useState<QuoteRef | null>(null);
@@ -237,8 +251,50 @@ export function ChatScreen({
     };
   }, [settings, activeAgent, turnMemories]);
 
+  // Index the active document with the loaded local model once per
+  // (document, model) pair. Failures are silent here — retrieval
+  // falls back to the labelled keyword search.
+  useEffect(() => {
+    if (!activeDocument || !selectedModel || selectedModel.cloud) return;
+    if (!selectedModelReady) return;
+    if (activeDocument.embeddingModelId === selectedModel.id) return;
+    const key = `${activeDocument.id}:${selectedModel.id}`;
+    if (embedAttemptRef.current === key) return;
+    embedAttemptRef.current = key;
+    void refreshDocumentEmbeddingsAction(activeDocument.id);
+  }, [
+    activeDocument,
+    selectedModel,
+    selectedModelReady,
+    refreshDocumentEmbeddingsAction,
+  ]);
+
+  // Embed the current draft (debounced) so meaning retrieval can
+  // rank against exactly the text that will be sent.
+  useEffect(() => {
+    if (
+      !activeDocument?.embeddings?.length ||
+      activeDocument.embeddingModelId !== selectedModel?.id ||
+      !input.trim()
+    ) {
+      return;
+    }
+    const text = input;
+    const timer = setTimeout(() => {
+      void embedQuery(getContext(), text).then(vec => {
+        if (vec) setQueryVec({ text, vec });
+      });
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [
+    input,
+    activeDocument?.embeddings,
+    activeDocument?.embeddingModelId,
+    selectedModel?.id,
+  ]);
+
   /**
-   * Keyword retrieval (V2 section 19): when a document is active,
+   * Document retrieval (V2 section 19): when a document is active,
    * the passages matching this question join the system prompt —
    * in the cloud preflight preview too, so nothing is sent that
    * was not shown. Labelled keyword-only in the Knowledge UI.
@@ -246,17 +302,31 @@ export function ChatScreen({
   const withRetrieval = useCallback(
     (base: typeof turnSettings, query: string) => {
       if (!activeDocument) return base;
-      const block = retrievalBlock(
-        activeDocument.name,
-        searchChunks(activeDocument.chunks, query),
-      );
+      const vec =
+        queryVec && queryVec.text === query ? queryVec.vec : null;
+      const embeddedHits =
+        vec &&
+        activeDocument.embeddings?.length &&
+        activeDocument.embeddingModelId === selectedModel?.id
+          ? rankChunksByEmbedding(
+              activeDocument.chunks,
+              activeDocument.embeddings,
+              vec,
+            )
+          : [];
+      const hits = embeddedHits.length
+        ? embeddedHits
+        : searchChunks(activeDocument.chunks, query);
+      const block = retrievalBlock(activeDocument.name, hits, {
+        viaEmbeddings: embeddedHits.length > 0,
+      });
       if (!block) return base;
       return {
         ...base,
         systemPrompt: `${base.systemPrompt}\n\n${block}`,
       };
     },
-    [activeDocument],
+    [activeDocument, queryVec, selectedModel],
   );
 
   // A passage quoted from the Knowledge library lands in the
