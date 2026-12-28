@@ -208,3 +208,80 @@ describe('theme contrast', () => {
     }
   });
 });
+
+/**
+ * 038.5 completion: the audit above covers the solid themes' body
+ * text. These cover what it missed — semantic colours on the
+ * GLASS variants, the wash chips badges actually paint text on,
+ * and translucent chrome over its worst reachable backdrops.
+ */
+describe('theme contrast — glass, washes and worst cases (038.5)', () => {
+  const variants: Array<[string, Theme]> = [
+    ['light', lightTheme],
+    ['dark', darkTheme],
+    ['light glass', glassTheme(lightTheme)],
+    ['dark glass', glassTheme(darkTheme)],
+  ];
+
+  it('keeps semantic text colours above AA on glass variants too', () => {
+    for (const [name, theme] of variants) {
+      for (const surface of [
+        theme.canvas,
+        theme.grouped,
+        theme.surface,
+        theme.surfaceRaised,
+      ]) {
+        const on = effective(surface, theme.canvas);
+        expect(contrast(theme.danger, on)).toBeGreaterThanOrEqual(AA);
+        expect(contrast(theme.warning, on)).toBeGreaterThanOrEqual(AA);
+        expect(contrast(theme.ember, on)).toBeGreaterThanOrEqual(AA);
+        void name;
+      }
+    }
+  });
+
+  it('keeps wash-chip text readable (badges and composer chips)', () => {
+    for (const [, theme] of variants) {
+      const onEmber = effective(theme.emberWash, theme.canvas);
+      expect(contrast(theme.ember, onEmber)).toBeGreaterThanOrEqual(AA);
+      const onAccent = effective(theme.accentWash, theme.canvas);
+      expect(contrast(theme.accent, onAccent)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(theme.inkSoft, onAccent)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(theme.inkSoft, onEmber)).toBeGreaterThanOrEqual(AA);
+    }
+  });
+
+  it('keeps glass chrome text readable over its worst backdrops', () => {
+    // Light glass chrome can sit over the brightest thing in the
+    // light thread (white cards); dark glass chrome over the
+    // brightest thing in the dark thread (its own bubbles/cards,
+    // which are all near-black by design). Black/white photo
+    // content behind dark chrome is bounded by the thread's own
+    // surfaces — that bound is what is asserted here.
+    const lightGlass = glassTheme(lightTheme);
+    for (const backdrop of ['#FFFFFF', lightGlass.canvas]) {
+      const on = effective(lightGlass.surfaceRaised, backdrop);
+      expect(contrast(lightGlass.ink, on)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(lightGlass.inkSoft, on)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(lightGlass.inkFaint, on)).toBeGreaterThanOrEqual(AA);
+    }
+    const darkGlass = glassTheme(darkTheme);
+    for (const backdrop of [
+      '#000000',
+      effective(darkGlass.userBubble, darkGlass.canvas),
+      effective(darkGlass.surface, darkGlass.canvas),
+    ]) {
+      const on = effective(darkGlass.surfaceRaised, backdrop);
+      expect(contrast(darkGlass.ink, on)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(darkGlass.inkSoft, on)).toBeGreaterThanOrEqual(AA);
+      expect(contrast(darkGlass.inkFaint, on)).toBeGreaterThanOrEqual(AA);
+    }
+  });
+
+  it('keeps filled controls separable from the canvas (3:1)', () => {
+    for (const [, theme] of variants) {
+      expect(contrast(theme.accentFill, theme.canvas)).toBeGreaterThanOrEqual(3);
+      expect(contrast(theme.danger, theme.canvas)).toBeGreaterThanOrEqual(3);
+    }
+  });
+});

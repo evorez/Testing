@@ -188,8 +188,8 @@ export const lightTheme: Theme = {
   assistantBubble: 'transparent',
 
   success: '#1F7A3D',
-  warning: '#B25000',
-  danger: '#D9000D',
+  warning: '#A64A00', // darkened: AA on glass grouped + ember wash (038.5 audit)
+  danger: '#C8000C', // darkened: AA on glass grouped (038.5 audit)
 
   // iOS's own green for a switch that is on. It is the one place the
   // app uses a colour that is not ink, because it is a state, not a
@@ -199,7 +199,7 @@ export const lightTheme: Theme = {
   knob: '#FFFFFF',
   knobShadow: 'rgba(0, 0, 0, 0.22)',
 
-  ember: '#B25000',
+  ember: '#9C4400', // darkened: AA on ember wash incl. glass canvas (038.5 audit)
   emberWash: 'rgba(176, 80, 0, 0.10)',
 
   toolSurface: '#FFFFFF',
