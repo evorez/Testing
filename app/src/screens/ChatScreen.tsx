@@ -41,6 +41,12 @@ import {
   stopSpeaking,
 } from '../llama/voice';
 import {
+  convoAfterDictation,
+  convoAfterSpeaking,
+  convoAfterTurnEnd,
+  type ConvoPhase,
+} from '../llama/conversation';
+import {
   launchCamera,
   launchImageLibrary,
   type PhotoQuality,
@@ -163,6 +169,20 @@ export function ChatScreen({
   // message is being read aloud. Both stop on send/switch.
   const [listening, setListening] = useState(false);
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  // Hands-free conversation loop (036.2): phase + mirrors so async
+  // voice callbacks always read the current loop state.
+  const [convoPhase, setConvoPhase] = useState<ConvoPhase>('idle');
+  const convoPhaseRef = useRef<ConvoPhase>('idle');
+  convoPhaseRef.current = convoPhase;
+  const convoSpokenForRef = useRef<string | null>(null);
+  const convoPrimedRef = useRef(false);
+  const convoSessionTextRef = useRef('');
+  const conversationEnabledRef = useRef(false);
+  conversationEnabledRef.current = settings.conversationMode === true;
+  const selectedModelConvoRef = useRef(selectedModel);
+  selectedModelConvoRef.current = selectedModel;
+  const beginDictationRef = useRef<() => Promise<boolean>>(async () => false);
+  const sendRef = useRef<() => void>(() => {});
   // Image attachment (V2 section 20): held in memory only until the
   // next send; the transcript keeps just the file name.
   const [attachedImage, setAttachedImage] = useState<AttachedImage | null>(
@@ -989,6 +1009,7 @@ export function ChatScreen({
     setListening(false);
     void stopSpeaking();
     setSpeakingId(null);
+    setConvoPhase('idle');
 
     // Editing replaces the existing message in place (revision
     // kept) — it is not a new turn and nothing is sent anywhere.
@@ -1047,6 +1068,7 @@ export function ChatScreen({
     activeConversationId,
     editMessage,
   ]);
+  sendRef.current = send;
 
   const stop = useCallback(async () => {
     abortRef.current = true;
@@ -1092,11 +1114,69 @@ export function ChatScreen({
     return selectedModel?.name ?? 'Evorez Ai';
   }, [isBusy, engineStatus, selectedModel]);
 
-  useEffect(() => onSpeakingFinished(() => setSpeakingId(null)), []);
+  useEffect(
+    () =>
+      onSpeakingFinished(() => {
+        setSpeakingId(null);
+        const next = convoAfterSpeaking({
+          enabled: conversationEnabledRef.current,
+          phase: convoPhaseRef.current,
+        });
+        if (next === 'listening') {
+          setConvoPhase('listening');
+          void beginDictationRef.current().then(started => {
+            if (!started) setConvoPhase('idle');
+          });
+        }
+      }),
+    [],
+  );
+
+  // The loop's speaking leg: a fresh finished reply is read aloud
+  // once. Primed on first sight so opening a chat never speaks an
+  // old answer unprompted.
+  useEffect(() => {
+    if (isBusy) return;
+    const last = [...activeMessages]
+      .reverse()
+      .find(m => m.role === 'assistant');
+    if (!convoPrimedRef.current) {
+      convoPrimedRef.current = true;
+      convoSpokenForRef.current = last?.id ?? null;
+      return;
+    }
+    const decision = convoAfterTurnEnd({
+      enabled: settings.conversationMode === true,
+      phase: convoPhase,
+      spokenForId: convoSpokenForRef.current,
+      lastAssistant: last ?? null,
+    });
+    if (!decision.speakMessageId || !last) return;
+    convoSpokenForRef.current = last.id;
+    setConvoPhase('speaking');
+    void speakText(last.content, {
+      rate: settings.ttsRate ?? 1,
+      voiceId: settings.ttsVoiceId,
+    })
+      .then(() => setSpeakingId(last.id))
+      .catch((err: Error) => {
+        setConvoPhase('idle');
+        setJumpNotice(err.message);
+      });
+  }, [
+    isBusy,
+    activeMessages,
+    convoPhase,
+    settings.conversationMode,
+    settings.ttsRate,
+    settings.ttsVoiceId,
+  ]);
 
   const handleToggleSpeak = useCallback(
     async (message: ChatMessage) => {
       if (speakingId === message.id) {
+        // Manual stop breaks the conversation loop too.
+        setConvoPhase('idle');
         await stopSpeaking();
         setSpeakingId(null);
         return;
@@ -1106,6 +1186,7 @@ export function ChatScreen({
           rate: settings.ttsRate ?? 1,
           voiceId: settings.ttsVoiceId,
         });
+        convoSpokenForRef.current = message.id;
         setSpeakingId(message.id);
       } catch (err) {
         setJumpNotice((err as Error).message);
@@ -1116,9 +1197,11 @@ export function ChatScreen({
 
   const handleToggleDictation = useCallback(async () => {
     if (listening) {
+      // Manual stop breaks the conversation loop (no auto-send).
+      setConvoPhase('idle');
       await stopDictation();
       setListening(false);
-      return;
+      return false;
     }
     // 036.8: the device recogniser may send audio over the network,
     // so dictation waits behind the same network consent as the
@@ -1130,21 +1213,51 @@ export function ChatScreen({
           'tools are off. Turn on "Allow network tools" in Settings ' +
           '→ Agent to use it, or type instead.',
       );
-      return;
+      return false;
     }
     try {
       setListening(true);
+      convoSessionTextRef.current = '';
       await startDictation(settings.voiceLocale ?? 'en-IN', {
-        onText: text =>
-          setInput(prev => (prev.trim() ? `${prev} ${text}` : text)),
-        onError: message => setJumpNotice(message),
-        onEnd: () => setListening(false),
+        onText: text => {
+          convoSessionTextRef.current += ` ${text}`;
+          setInput(prev => (prev.trim() ? `${prev} ${text}` : text));
+        },
+        onError: message => {
+          setJumpNotice(message);
+          if (convoPhaseRef.current === 'listening') {
+            setConvoPhase('idle');
+          }
+        },
+        onEnd: () => {
+          setListening(false);
+          const decision = convoAfterDictation({
+            enabled: conversationEnabledRef.current,
+            phase: convoPhaseRef.current,
+            hasText: convoSessionTextRef.current.trim().length > 0,
+            isCloud: !!selectedModelConvoRef.current?.cloud,
+          });
+          if (decision === 'send') {
+            setConvoPhase('idle');
+            // Let the final transcript commit to state first.
+            setTimeout(() => sendRef.current(), 400);
+          } else if (decision === 'draft') {
+            setConvoPhase('idle');
+            setJumpNotice(
+              'Conversation mode: your answer is in the draft — ' +
+                'review it and send (cloud sends preview first).',
+            );
+          }
+        },
       });
+      return true;
     } catch (err) {
       setListening(false);
       setJumpNotice((err as Error).message);
+      return false;
     }
   }, [listening, settings.voiceLocale, settings.allowNetworkTools]);
+  beginDictationRef.current = handleToggleDictation;
 
   const handleAttachFrom = useCallback(
     async (source: 'camera' | 'library') => {
@@ -1236,6 +1349,7 @@ export function ChatScreen({
     void stopDictation();
     setListening(false);
     setAttachedImage(null);
+    setConvoPhase('idle');
     setFindQuery('');
     setFindIndex(0);
   }, []);

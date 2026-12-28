@@ -85,6 +85,12 @@ export type PersistedSettings = ChatSettings & {
   voiceLocale: string;
   /** Chosen TTS voice id; null = engine default. */
   ttsVoiceId: string | null;
+  /**
+   * Hands-free conversation loop (036.2): replies are read aloud
+   * and the next answer is captured by dictation. Off by default;
+   * any manual stop/send/switch breaks the loop.
+   */
+  conversationMode: boolean;
   /** Active custom agent (V2 section 15); null = no agent. */
   activeAgentId: string | null;
 };
@@ -118,6 +124,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   ttsRate: 1,
   voiceLocale: 'en-IN',
   ttsVoiceId: null,
+  conversationMode: false,
   chatMode: 'chat',
 };
 
@@ -204,6 +211,7 @@ export async function loadSettings(): Promise<PersistedSettings> {
           : 'en-IN',
       ttsVoiceId:
         typeof parsed.ttsVoiceId === 'string' ? parsed.ttsVoiceId : null,
+      conversationMode: parsed.conversationMode === true,
       activeDocumentId:
         typeof parsed.activeDocumentId === 'string'
           ? parsed.activeDocumentId

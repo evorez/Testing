@@ -1241,8 +1241,17 @@ export function SettingsScreen({
             some phones it may use the network; Evorez Ai cannot
             promise otherwise. The microphone only ever starts from
             the mic button, and transcripts land in your draft for
-            review, never sent automatically.
+            review, never sent automatically — unless you opt in
+            to hands-free conversation below.
           </Text>
+          <SwitchRow
+            title="Hands-free conversation"
+            detail="Off by default. When on, each reply is read aloud, then your answer is captured by dictation and sent (local models). Cloud answers stop in your draft for the preflight review. Any manual stop, send or chat switch ends the loop. Dictation needs 'Allow network tools'."
+            value={settings.conversationMode === true}
+            onValueChange={v => updateSettings({ conversationMode: v })}
+            icon="mic"
+            iconColor="#0A84FF"
+          />
           <View style={styles.profileRow}>
             {(
               [
