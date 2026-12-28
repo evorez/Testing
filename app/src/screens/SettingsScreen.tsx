@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -19,6 +19,13 @@ import { IOSSlider } from '../components/IOSSlider';
 import { IOSSwitch } from '../components/IOSSwitch';
 import { Icon, type IconName } from '../components/Icon';
 import { PERF_PROFILES, applyProfile } from '../llama/perfProfiles';
+import { cancelBenchmark, runBenchmark } from '../llama/benchmark';
+import {
+  appendBenchmark,
+  clearBenchmarks,
+  loadBenchmarks,
+  type BenchmarkResult,
+} from '../store/benchmarks';
 
 /**
  * The settings screen.
@@ -98,7 +105,68 @@ export function SettingsScreen({
     releaseModel,
     engineStatus,
     cloudProviders,
+    selectedModel,
   } = useApp();
+
+  // ── benchmark (V2 section 08) ──────────────────────────────────
+  // Opt-in, bounded, local-only, never automatic. Results keep
+  // their conditions; thermal/battery stay unknown on this stack.
+  const [benchRuns, setBenchRuns] = useState<1 | 3 | 5>(3);
+  const [benchBusy, setBenchBusy] = useState(false);
+  const [benchProgress, setBenchProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
+  const [benchError, setBenchError] = useState<string | null>(null);
+  const [benchResults, setBenchResults] = useState<BenchmarkResult[]>([]);
+
+  const refreshBenchmarks = useCallback(async () => {
+    if (!selectedModel) {
+      setBenchResults([]);
+      return;
+    }
+    const all = await loadBenchmarks();
+    setBenchResults(all[selectedModel.id] ?? []);
+  }, [selectedModel]);
+
+  useEffect(() => {
+    void refreshBenchmarks();
+  }, [refreshBenchmarks]);
+
+  const benchReady =
+    !!selectedModel &&
+    !selectedModel.cloud &&
+    engineStatus.state === 'ready';
+
+  const startBenchmark = async () => {
+    if (!selectedModel || benchBusy) return;
+    setBenchBusy(true);
+    setBenchError(null);
+    setBenchProgress({ done: 0, total: benchRuns });
+    try {
+      const result = await runBenchmark(
+        {
+          modelId: selectedModel.id,
+          threads: settings.threads,
+          contextSize: settings.contextSize,
+          profile: settings.perfProfile,
+          cores: device?.cores ?? 0,
+          ramMb: device?.totalRamMb ?? 0,
+        },
+        benchRuns,
+        setBenchProgress,
+      );
+      await appendBenchmark(result);
+      await refreshBenchmarks();
+    } catch (err) {
+      setBenchError(
+        err instanceof Error ? err.message : 'The benchmark failed.',
+      );
+    } finally {
+      setBenchBusy(false);
+      setBenchProgress(null);
+    }
+  };
 
   const themes: Array<{ key: ThemePreference; label: string; hint: string }> = [
     { key: 'system', label: 'System', hint: 'Follow the phone' },
@@ -408,6 +476,133 @@ export function SettingsScreen({
             value="On"
             last
           />
+        </ListSection>
+
+        <ListSection header="Benchmark">
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            {selectedModel?.cloud
+              ? 'Benchmarks run on this phone only — cloud models are never benchmarked, so no credits are spent measuring.'
+              : benchReady
+                ? `Measures ${selectedModel?.name ?? 'the loaded model'} with short fixed runs. Numbers usually drop as the phone warms up.`
+                : 'Load a local model first. Benchmarks never run on their own — only from this button.'}
+          </Text>
+          <View style={styles.profileRow}>
+            {([1, 3, 5] as const).map(n => {
+              const selected = benchRuns === n;
+              return (
+                <Pressable
+                  key={n}
+                  onPress={() => setBenchRuns(n)}
+                  disabled={benchBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${n} benchmark run${n === 1 ? '' : 's'}`}
+                  accessibilityState={{ selected, disabled: benchBusy }}
+                  style={[
+                    styles.profileChip,
+                    {
+                      borderColor: theme.border,
+                      backgroundColor: selected
+                        ? theme.accentWash
+                        : theme.surface,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.profileChipText,
+                      { color: selected ? theme.accent : theme.ink },
+                    ]}
+                  >
+                    {n} run{n === 1 ? '' : 's'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+            {benchBusy ? (
+              <Pressable
+                onPress={() => cancelBenchmark()}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel benchmark"
+                style={[
+                  styles.profileChip,
+                  { borderColor: theme.danger, backgroundColor: theme.surface },
+                ]}
+              >
+                <Text style={[styles.profileChipText, { color: theme.danger }]}>
+                  Cancel
+                </Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => void startBenchmark()}
+                disabled={!benchReady}
+                accessibilityRole="button"
+                accessibilityLabel="Run benchmark"
+                accessibilityState={{ disabled: !benchReady }}
+                style={[
+                  styles.profileChip,
+                  {
+                    borderColor: theme.border,
+                    backgroundColor: benchReady
+                      ? theme.accentWash
+                      : theme.surface,
+                    opacity: benchReady ? 1 : 0.5,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.profileChipText,
+                    { color: benchReady ? theme.accent : theme.inkFaint },
+                  ]}
+                >
+                  Run benchmark
+                </Text>
+              </Pressable>
+            )}
+          </View>
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            Benchmarks heat the phone and drain the battery — keep it
+            plugged in. Thermal state and battery level are not
+            measurable in this build and are shown as unknown, never
+            guessed.
+          </Text>
+          {benchBusy && benchProgress ? (
+            <Text style={[styles.profileBlurb, { color: theme.inkSoft }]}>
+              Running… {benchProgress.done} of {benchProgress.total} runs
+              done
+            </Text>
+          ) : null}
+          {benchError ? (
+            <Text style={[styles.profileBlurb, { color: theme.danger }]}>
+              {benchError}
+            </Text>
+          ) : null}
+          {benchResults.map((r, i) => (
+            <ListRow
+              key={r.id}
+              title={`${r.medianTps.toFixed(1)} tok/s median`}
+              detail={`${r.runs.length} run${r.runs.length === 1 ? '' : 's'} · best ${r.bestTps.toFixed(1)} · ${r.profile} · ${r.threads} threads · ${r.contextSize} ctx · ${new Date(r.at).toLocaleDateString()}${r.cancelled ? ' · cancelled' : ''}`}
+              value={new Date(r.at).toLocaleTimeString([], {
+                hour: '2-digit',
+                minute: '2-digit',
+              })}
+              last={i === benchResults.length - 1}
+            />
+          ))}
+          {benchResults.length > 0 && selectedModel ? (
+            <ListRow
+              title="Reset benchmark results"
+              detail={`Deletes stored results for ${selectedModel.name}. Models and chats are not touched.`}
+              destructive
+              last
+              onPress={() => {
+                void clearBenchmarks(selectedModel.id).then(() =>
+                  setBenchResults([]),
+                );
+              }}
+            />
+          ) : null}
         </ListSection>
 
         <ListSection header="Agent">
