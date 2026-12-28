@@ -21,6 +21,8 @@ export type Conversation = {
   id: string;
   title: string;
   updatedAt: number;
+  /** True when this chat branched from an earlier message. */
+  branch?: boolean;
 };
 
 /**
@@ -159,6 +161,13 @@ export function Drawer({
                 >
                   {conversation.title}
                 </Text>
+                {conversation.branch ? (
+                  <Text
+                    style={[styles.branchTag, { color: theme.inkFaint }]}
+                  >
+                    branch
+                  </Text>
+                ) : null}
                 {onDelete ? (
                   <Pressable
                     onPress={() => onDelete(conversation.id)}
@@ -251,5 +260,6 @@ const styles = StyleSheet.create({
     minHeight: 36,
   },
   itemText: { flex: 1, fontSize: 13, lineHeight: 18 },
+  branchTag: { fontSize: 10.5, fontWeight: '600', letterSpacing: 0.4 },
   itemTextActive: { fontWeight: '500' },
 });

@@ -19,6 +19,7 @@ import {
 import { cleanupStagingFiles, modelLocalPath } from '../llama/downloader';
 import * as fs from '../llama/fs';
 import {
+  branchMessages,
   loadConversations,
   saveConversations,
   titleFromMessage,
@@ -52,6 +53,12 @@ type AppContextValue = {
   selectConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
   appendMessages: (messages: ChatMessage[]) => void;
+  /**
+   * Branch a conversation at a message: clones everything up to and
+   * including it into a new conversation and makes it active.
+   * Returns the new conversation id, or null when not found.
+   */
+  branchConversation: (fromId: string, messageId: string) => string | null;
   renameConversation: (id: string, title: string) => void;
 
   engineStatus: EngineStatus;
@@ -253,6 +260,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setActiveConversationId(id);
     return id;
   }, []);
+
+  const branchConversation = useCallback(
+    (fromId: string, messageId: string): string | null => {
+      const source = conversations.find(c => c.id === fromId);
+      if (!source) return null;
+      const id = `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const branched = branchMessages(source, messageId, id, Date.now());
+      if (!branched) return null;
+      setConversations(prev => [branched, ...prev]);
+      setActiveConversationId(branched.id);
+      return branched.id;
+    },
+    [conversations],
+  );
 
   const selectConversation = useCallback((id: string) => {
     setActiveConversationId(id);
@@ -487,6 +508,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectConversation,
       deleteConversation,
       appendMessages,
+      branchConversation,
       renameConversation,
       engineStatus,
       selectedModel,
@@ -515,6 +537,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectConversation,
       deleteConversation,
       appendMessages,
+      branchConversation,
       renameConversation,
       engineStatus,
       selectedModel,

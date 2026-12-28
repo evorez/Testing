@@ -42,6 +42,7 @@ export const MessageBubble = memo(function MessageBubbleView({
   onReply,
   onJumpToQuote,
   onBackToReply,
+  onBranch,
 }: {
   message: ChatMessage;
   streaming?: boolean;
@@ -62,6 +63,11 @@ export const MessageBubble = memo(function MessageBubbleView({
    * Only offered on user messages that carry a quote.
    */
   onBackToReply?: (message: ChatMessage) => void;
+  /**
+   * Branch the conversation from this message (V2 section 16):
+   * everything up to and including it is cloned into a new chat.
+   */
+  onBranch?: (message: ChatMessage) => void;
 }) {
   const theme = useTheme();
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -149,6 +155,8 @@ export const MessageBubble = memo(function MessageBubbleView({
       message.quote
     ) {
       onBackToReply?.(message);
+    } else if (action === 'customBranch') {
+      onBranch?.(message);
     }
   };
 
@@ -200,6 +208,14 @@ export const MessageBubble = memo(function MessageBubbleView({
                         {
                           name: 'customBackToReply',
                           label: 'Back to reply context',
+                        },
+                      ]
+                    : []),
+                  ...(onBranch
+                    ? [
+                        {
+                          name: 'customBranch',
+                          label: 'Branch from here',
                         },
                       ]
                     : []),
@@ -353,6 +369,25 @@ export const MessageBubble = memo(function MessageBubbleView({
                 Reply to selection
               </Text>
             </Pressable>
+            {onBranch ? (
+              <Pressable
+                onPress={() => {
+                  setActionsOpen(false);
+                  onBranch(message);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Branch from here"
+                style={[
+                  styles.actionChip,
+                  { backgroundColor: theme.accentWash },
+                ]}
+              >
+                <Icon name="layers" size={14} color={theme.accent} />
+                <Text style={[styles.actionText, { color: theme.accent }]}>
+                  Branch
+                </Text>
+              </Pressable>
+            ) : null}
             {onBackToReply && isUser && message.quote ? (
               <Pressable
                 onPress={() => {

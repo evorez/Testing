@@ -75,6 +75,7 @@ export function ChatScreen({
     selectConversation,
     deleteConversation,
     appendMessages,
+    branchConversation,
     settings,
     updateSettings,
     engineStatus,
@@ -274,6 +275,24 @@ export function ChatScreen({
     }, 250);
     return () => clearTimeout(timer);
   }, [input, quote, activeConversationId]);
+
+  /**
+   * Branch from a message (V2 section 16): clone everything up to
+   * it into a new conversation and switch to it. The original is
+   * untouched; the branch remembers where it came from.
+   */
+  const handleBranch = useCallback(
+    (message: ChatMessage) => {
+      if (!activeConversationId) return;
+      const id = branchConversation(activeConversationId, message.id);
+      if (id) {
+        setJumpNotice(
+          'Branched from that message — the original chat is unchanged.',
+        );
+      }
+    },
+    [activeConversationId, branchConversation],
+  );
 
   /**
    * Back to an earlier reply (V2 section 16): restore that user
@@ -665,6 +684,7 @@ export function ChatScreen({
         id: c.id,
         title: c.title,
         updatedAt: c.updatedAt,
+        branch: !!c.branchFrom,
       }))}
       activeId={activeConversationId ?? undefined}
       onSelect={id => {
@@ -751,6 +771,11 @@ export function ChatScreen({
               onJumpToQuote={jumpToSource}
               onBackToReply={
                 item.role === 'user' ? handleBackToReply : undefined
+              }
+              onBranch={
+                item.role === 'tool' || item.id === '__streaming__'
+                  ? undefined
+                  : handleBranch
               }
             />
           )}

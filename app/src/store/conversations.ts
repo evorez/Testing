@@ -10,7 +10,38 @@ export type Conversation = {
   createdAt: number;
   updatedAt: number;
   messages: ChatMessage[];
+  /**
+   * Where this conversation branched from (V2 section 16): the
+   * source conversation and message. A branch is a new, independent
+   * conversation cloned up to that message — a reference for
+   * provenance, never a live link (the clone snapshots, like quotes).
+   */
+  branchFrom?: { conversationId: string; messageId: string };
 };
+
+/**
+ * Build the branch of `source` up to and including `messageId`.
+ * Returns null when the message is not in the source. Messages are
+ * shallow-copied so later edits in one conversation cannot rewrite
+ * the other.
+ */
+export function branchMessages(
+  source: Conversation,
+  messageId: string,
+  newId: string,
+  now: number,
+): Conversation | null {
+  const index = source.messages.findIndex(m => m.id === messageId);
+  if (index < 0) return null;
+  return {
+    id: newId,
+    title: source.title,
+    createdAt: now,
+    updatedAt: now,
+    messages: source.messages.slice(0, index + 1).map(m => ({ ...m })),
+    branchFrom: { conversationId: source.id, messageId },
+  };
+}
 
 /**
  * Conversation store.
