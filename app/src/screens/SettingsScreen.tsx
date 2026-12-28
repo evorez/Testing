@@ -10,7 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing } from '../theme';
+import { formatBytes, radius, spacing } from '../theme';
 import type { MaterialPreference, ThemePreference } from '../store/settings';
 import { LargeTitle } from '../components/NavBar';
 import { ListRow, ListSection } from '../components/ListSection';
@@ -24,6 +24,11 @@ import {
   detectPreset,
   presetByName,
 } from '../store/presets';
+import { buildStorageReport, type StorageReport } from '../llama/storageReport';
+import {
+  buildReadinessReport,
+  type ReadinessReport,
+} from '../llama/offlineReadiness';
 import {
   exportTemplates,
   sortTemplates,
@@ -71,6 +76,24 @@ import {
  * with a slider that a finger can drag, not with a pair of buttons that
  * count up and down.
  */
+
+function ReadinessRow({
+  title,
+  detail,
+}: {
+  title: string;
+  detail: string;
+}) {
+  const theme = useTheme();
+  return (
+    <View style={styles.templateRow}>
+      <View style={styles.templateTexts}>
+        <Text style={[styles.templateName, { color: theme.ink }]}>{title}</Text>
+        <Text style={[styles.hint, { color: theme.inkFaint }]}>{detail}</Text>
+      </View>
+    </View>
+  );
+}
 
 function SwitchRow({
   title,
@@ -192,11 +215,33 @@ export function SettingsScreen({
 
   // ── voice (V2 section 20) ──────────────────────────────────────
   const [voiceList, setVoiceList] = useState<VoiceInfo[] | null>(null);
+  const [storageReport, setStorageReport] = useState<StorageReport | null>(
+    null,
+  );
+  const [readiness, setReadiness] = useState<ReadinessReport | null>(null);
+  const [checking, setChecking] = useState(false);
   const [tplName, setTplName] = useState('');
   const [tplBody, setTplBody] = useState('');
   const [tplImport, setTplImport] = useState('');
   const [tplNotice, setTplNotice] = useState<string | null>(null);
   const [voiceTesting, setVoiceTesting] = useState(false);
+
+
+  const refreshStorage = useCallback(async () => {
+    const report = await buildStorageReport({
+      conversations: conversations.length,
+      messages: conversations.reduce((n, c) => n + c.messages.length, 0),
+      documents: documents.length,
+      memories: memories.length,
+      templates: templates.length,
+    });
+    setStorageReport(report);
+    return report;
+  }, [conversations, documents, memories, templates]);
+
+  useEffect(() => {
+    void refreshStorage();
+  }, [refreshStorage]);
 
   useEffect(() => {
     let alive = true;
@@ -1648,6 +1693,121 @@ export function SettingsScreen({
               </Text>
             </Pressable>
           </View>
+        </ListSection>
+
+        <ListSection header="Storage">
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            Measured on this phone just now. App-data counts are
+            counts — the storage layer does not report their byte
+            size, so none is invented here.
+          </Text>
+          {storageReport ? (
+            <>
+              <ReadinessRow
+                title={`Models — ${formatBytes(storageReport.modelsBytes)}`}
+                detail={`${storageReport.modelFiles} model file${storageReport.modelFiles === 1 ? '' : 's'} in app storage`}
+              />
+              {storageReport.stagingBytes > 0 ? (
+                <ReadinessRow
+                  title={`Interrupted downloads — ${formatBytes(storageReport.stagingBytes)}`}
+                  detail="Partial files; dismiss them from the download queue in Models"
+                />
+              ) : null}
+              <ReadinessRow
+                title={`Cache — ${formatBytes(storageReport.cacheBytes)}`}
+                detail="Temporary files the system may clear"
+              />
+              <ReadinessRow
+                title={
+                  storageReport.freeBytes !== undefined
+                    ? `Free space — ${formatBytes(storageReport.freeBytes)}`
+                    : 'Free space — unknown'
+                }
+                detail={`${storageReport.counts.conversations} conversations (${storageReport.counts.messages} messages), ${storageReport.counts.documents} documents, ${storageReport.counts.memories} memories, ${storageReport.counts.templates} templates`}
+              />
+            </>
+          ) : (
+            <Text style={[styles.hint, { color: theme.inkSoft }]}>
+              Measuring…
+            </Text>
+          )}
+          <Pressable
+            onPress={() => void refreshStorage()}
+            accessibilityRole="button"
+            accessibilityLabel="Refresh storage figures"
+            style={[styles.profileChip, { borderColor: theme.border, backgroundColor: theme.surface }]}
+          >
+            <Text style={[styles.profileChipText, { color: theme.ink }]}>
+              Refresh
+            </Text>
+          </Pressable>
+        </ListSection>
+
+        <ListSection header="Offline readiness">
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            Checks what still works with no network, measured now.
+            Nothing here contacts a server.
+          </Text>
+          {readiness ? (
+            <>
+              <Text
+                style={[
+                  styles.hint,
+                  { color: readiness.readyForLocalChat ? theme.accent : theme.danger },
+                ]}
+              >
+                {readiness.readyForLocalChat
+                  ? 'Ready for on-device chat.'
+                  : 'Local chat needs a downloaded model first.'}
+              </Text>
+              {readiness.checks.map(check => (
+                <View key={check.id} style={styles.templateRow}>
+                  <View style={styles.templateTexts}>
+                    <Text style={[styles.templateName, { color: theme.ink }]}>
+                      {check.status === 'ok' ? '✓ ' : check.status === 'warn' ? '! ' : '? '}
+                      {check.label}
+                    </Text>
+                    <Text style={[styles.hint, { color: theme.inkFaint }]}>
+                      {check.detail}
+                    </Text>
+                    {check.repair ? (
+                      <Text style={[styles.hint, { color: theme.inkSoft }]}>
+                        Fix: {check.repair}
+                      </Text>
+                    ) : null}
+                  </View>
+                </View>
+              ))}
+            </>
+          ) : null}
+          <Pressable
+            onPress={() => {
+              setChecking(true);
+              void buildReadinessReport({
+                conversations: conversations.length,
+                messages: conversations.reduce(
+                  (n, c) => n + c.messages.length,
+                  0,
+                ),
+                documents: documents.length,
+                memories: memories.length,
+                templates: templates.length,
+                allowNetworkTools: settings.allowNetworkTools,
+              })
+                .then(report => {
+                  setReadiness(report);
+                  setStorageReport(report.storage);
+                })
+                .finally(() => setChecking(false));
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Run offline readiness checks"
+            style={[styles.profileChip, { borderColor: theme.border, backgroundColor: theme.surface }]}
+          >
+            <Text style={[styles.profileChipText, { color: theme.ink }]}>
+              {checking ? 'Checking…' : 'Run checks'}
+            </Text>
+          </Pressable>
         </ListSection>
 
         <ListSection header="Knowledge">
