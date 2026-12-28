@@ -500,6 +500,7 @@ jobs:
           SIZE=$(stat -c %s "$APK")
           SHA=$(sha256sum "$APK" | cut -d' ' -f1)
           unzip -t "$APK" > /dev/null
+          APK_ENTRIES=$(unzip -l "$APK" | awk 'NR > 3 && $4 != "" && $4 !~ /^[-]+$/ {print $4}')
           LIBRARIES=$(unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sort || true)
           MISSING=""
           for library in \
@@ -528,22 +529,26 @@ jobs:
           PACKAGE=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -1)
           LABEL=$(printf '%s\n' "$BADGING" | sed -n "s/^application-label:'\\(.*\\)'/\\1/p" | head -1)
 
+          echo "::notice::APK entries listed: $(printf '%s\n' "$APK_ENTRIES" | awk 'NF {count++} END {print count+0}')"
+          printf '%s\n' "$APK_ENTRIES" | head -20 | while IFS= read -r entry; do
+            echo "::notice::APK entry: $entry"
+          done || true
           echo "::notice::Launcher-related APK resources:"
-          unzip -Z1 "$APK" | grep -Ei 'launcher|mipmap|logo' | head -80 | while IFS= read -r entry; do
+          printf '%s\n' "$APK_ENTRIES" | grep -Ei 'launcher|mipmap|logo' | head -80 | while IFS= read -r entry; do
             echo "::notice::APK resource: $entry"
           done || true
 
           ICONS_OK=yes
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             for icon in ic_launcher ic_launcher_round; do
-              ENTRY=$(unzip -Z1 "$APK" | grep -E "mipmap-${density}(-v[0-9]+)?/${icon}\\.png$" | head -1 || true)
+              ENTRY=$(printf '%s\n' "$APK_ENTRIES" | grep -E "mipmap-${density}(-v[0-9]+)?/${icon}\\.png$" | head -1 || true)
               if [ -z "$ENTRY" ]; then
                 echo "::error::Missing launcher resource: ${density}/${icon}.png"
                 ICONS_OK=no
               fi
             done
           done
-          LOGO_COUNT=$(unzip -Z1 "$APK" | awk '/mipmap-.*\/ic_launcher(_round)?\.png$/ {count++} END {print count+0}')
+          LOGO_COUNT=$(printf '%s\n' "$APK_ENTRIES" | awk '/mipmap-.*\/ic_launcher(_round)?\.png$/ {count++} END {print count+0}')
 
           echo "::notice::APK: $(basename "$APK") ($SIZE bytes)"
           echo "::notice::SHA-256: $SHA"
