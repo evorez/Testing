@@ -33,6 +33,7 @@ import {
   findQuoteTargetIndex,
   type SendPreview,
 } from '../agent/quotes';
+import { loadDraft, saveDraft } from '../store/drafts';
 import type { QuoteRef } from '../types';
 
 export function ChatScreen({
@@ -148,6 +149,52 @@ export function ChatScreen({
    */
   const handleReply = useCallback((source: ChatMessage, excerpt?: string) => {
     setQuote(buildQuote(source, excerpt));
+    setJumpNotice(null);
+    inputRef.current?.focus();
+  }, []);
+
+  // Per-conversation drafts (V2 section 04): restore this
+  // conversation's draft text + quote when it becomes active, and
+  // persist changes debounced. The loaded marker stops the save
+  // effect from wiping the stored draft during the switch itself.
+  const activeIdRef = useRef(activeConversationId);
+  activeIdRef.current = activeConversationId;
+  const draftLoadedFor = useRef<string | null>(null);
+
+  useEffect(() => {
+    const id = activeConversationId;
+    let cancelled = false;
+    (async () => {
+      const draft = await loadDraft(id);
+      if (cancelled || activeIdRef.current !== id) return;
+      draftLoadedFor.current = id;
+      setInput(draft?.text ?? '');
+      setQuote(draft?.quote ?? null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConversationId]);
+
+  useEffect(() => {
+    if (draftLoadedFor.current !== activeConversationId) return;
+    const timer = setTimeout(() => {
+      saveDraft(activeConversationId, { text: input, quote }).catch(
+        () => {},
+      );
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [input, quote, activeConversationId]);
+
+  /**
+   * Back to an earlier reply (V2 section 16): restore that user
+   * message's exact quote and sent text into the composer so the
+   * person can revise and resend in the same reply context.
+   */
+  const handleBackToReply = useCallback((message: ChatMessage) => {
+    if (!message.quote) return;
+    setQuote(message.quote);
+    setInput(message.content);
     setJumpNotice(null);
     inputRef.current?.focus();
   }, []);
@@ -269,10 +316,20 @@ export function ChatScreen({
         });
 
         cloudSignalRef.current = null;
+        // A stopped turn keeps whatever arrived, labelled as stopped
+        // rather than presented as a finished answer (V2 section 16).
         appendMessages(
           stampModel(
             abortRef.current
-              ? produced.map(m => ({ ...m, content: m.content || '(stopped)' }))
+              ? produced.map(m =>
+                  m.role === 'assistant'
+                    ? {
+                        ...m,
+                        content: m.content || '(stopped)',
+                        stopped: true,
+                      }
+                    : m,
+                )
               : produced,
           ),
         );
@@ -339,12 +396,13 @@ export function ChatScreen({
         appendMessages(
           stampModel(
             partial
-              ? [partial]
+              ? [{ ...partial, stopped: true }]
               : [
                   {
                     id: `a_${Date.now()}`,
                     role: 'assistant' as const,
                     content: '(stopped)',
+                    stopped: true,
                     createdAt: Date.now(),
                   },
                 ],
@@ -573,6 +631,9 @@ export function ChatScreen({
                   : handleReply
               }
               onJumpToQuote={jumpToSource}
+              onBackToReply={
+                item.role === 'user' ? handleBackToReply : undefined
+              }
             />
           )}
           contentContainerStyle={styles.listContent}

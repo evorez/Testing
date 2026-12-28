@@ -43,6 +43,12 @@ export type ChatMessage = {
   createdAt: number;
   /** Tokens/sec measured for this turn (assistant messages only). */
   tps?: number;
+  /**
+   * True when generation was stopped before finishing. The partial
+   * text is preserved and labelled, never silently presented as a
+   * complete answer (V2 section 16).
+   */
+  stopped?: boolean;
 };
 
 export type ToolCall = {

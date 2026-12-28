@@ -91,6 +91,13 @@ export function wireContentFor(message: ChatMessage): string {
   if (message.role === 'user' && message.quote) {
     return formatUserContent(message.content, message.quote);
   }
+  // A stopped partial stays in history (it is what the model actually
+  // said) but is marked as stopped on the wire, so the next turn never
+  // mistakes it for a finished answer (V2 section 16). The stored
+  // content the person sees is untouched.
+  if (message.role === 'assistant' && message.stopped) {
+    return `${message.content}[response stopped by the user before finishing]`;
+  }
   return message.content;
 }
 

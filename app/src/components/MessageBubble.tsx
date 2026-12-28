@@ -41,6 +41,7 @@ export const MessageBubble = memo(function MessageBubbleView({
   highlighted,
   onReply,
   onJumpToQuote,
+  onBackToReply,
 }: {
   message: ChatMessage;
   streaming?: boolean;
@@ -55,6 +56,12 @@ export const MessageBubble = memo(function MessageBubbleView({
   onReply?: (message: ChatMessage, selectionExcerpt?: string) => void;
   /** Jump to a quoted message's source. */
   onJumpToQuote?: (sourceMessageId: string) => void;
+  /**
+   * Return to this user message's exact reply context: its quote and
+   * its sent text are restored into the composer (V2 section 16).
+   * Only offered on user messages that carry a quote.
+   */
+  onBackToReply?: (message: ChatMessage) => void;
 }) {
   const theme = useTheme();
   const [actionsOpen, setActionsOpen] = useState(false);
@@ -136,6 +143,12 @@ export const MessageBubble = memo(function MessageBubbleView({
       onReply?.(message, undefined);
     } else if (action === 'customReplySelection' && selectionReady) {
       onReply?.(message, selectionExcerpt ?? undefined);
+    } else if (
+      action === 'customBackToReply' &&
+      isUser &&
+      message.quote
+    ) {
+      onBackToReply?.(message);
     }
   };
 
@@ -179,6 +192,14 @@ export const MessageBubble = memo(function MessageBubbleView({
                         {
                           name: 'customReplySelection',
                           label: 'Reply to selection',
+                        },
+                      ]
+                    : []),
+                  ...(isUser && message.quote && onBackToReply
+                    ? [
+                        {
+                          name: 'customBackToReply',
+                          label: 'Back to reply context',
                         },
                       ]
                     : []),
@@ -289,9 +310,14 @@ export const MessageBubble = memo(function MessageBubbleView({
                   }
                 />
 
-                {message.tps ? (
+                {message.tps || message.stopped ? (
                   <Text style={[styles.meta, { color: theme.inkFaint }]}>
-                    {message.tps.toFixed(1)} tok/s
+                    {[
+                      message.tps ? `${message.tps.toFixed(1)} tok/s` : null,
+                      message.stopped ? 'Stopped by you' : null,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </Text>
                 ) : null}
               </>
@@ -327,6 +353,25 @@ export const MessageBubble = memo(function MessageBubbleView({
                 Reply to selection
               </Text>
             </Pressable>
+            {onBackToReply && isUser && message.quote ? (
+              <Pressable
+                onPress={() => {
+                  setActionsOpen(false);
+                  onBackToReply(message);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Back to reply context"
+                style={[
+                  styles.actionChip,
+                  { backgroundColor: theme.accentWash },
+                ]}
+              >
+                <Icon name="reply" size={14} color={theme.accent} />
+                <Text style={[styles.actionText, { color: theme.accent }]}>
+                  Back to reply context
+                </Text>
+              </Pressable>
+            ) : null}
             <Pressable
               onPress={() => setActionsOpen(false)}
               accessibilityRole="button"
