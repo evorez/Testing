@@ -31,7 +31,7 @@ export function ChatIntro({
 
   return (
     <View style={[styles.wrap, style]}>
-      <BrandMark size={56} color={theme.ink} style={styles.mark} />
+      <BrandMark size={60} color={theme.accent} style={styles.mark} />
 
       <Text style={[styles.title, { color: theme.ink }, typography.display]}>
         How can I help you today?

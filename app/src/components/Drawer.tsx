@@ -159,13 +159,13 @@ export function Drawer({
 
       <Pressable
         onPress={onNewChat}
-        style={styles.newChat}
+        style={[styles.newChat, { backgroundColor: theme.accentFill }]}
         accessibilityRole="button"
         accessibilityLabel="New chat"
         hitSlop={TOUCH_SLOP}
       >
-        <Icon name="pencil" size={16} color={theme.ink} />
-        <Text style={[styles.newChatText, { color: theme.ink }]}>New chat</Text>
+        <Icon name="pencil" size={16} color={theme.onAccent} />
+        <Text style={[styles.newChatText, { color: theme.onAccent }]}>New chat</Text>
       </Pressable>
 
       <View

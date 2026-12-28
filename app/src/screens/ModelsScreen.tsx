@@ -1078,7 +1078,7 @@ function CloudModelCard({
           style={({ pressed }) => [
             styles.button,
             {
-              backgroundColor: active ? theme.accentWash : theme.accentFill,
+              backgroundColor: theme.accentFill,
               opacity: pressed ? 0.85 : 1,
             },
           ]}

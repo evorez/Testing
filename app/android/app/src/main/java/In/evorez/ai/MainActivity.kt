@@ -1,4 +1,4 @@
-package com.phoneai
+package In.evorez.ai
 
 import com.facebook.react.ReactActivity
 import com.facebook.react.ReactActivityDelegate

@@ -312,14 +312,14 @@ function ModelCard({
         style={[
           styles.badge,
           remote
-            ? { backgroundColor: '#0A84FF', borderColor: 'transparent' }
+            ? { backgroundColor: theme.accentFill, borderColor: 'transparent' }
             : { borderColor: theme.borderStrong },
         ]}
       >
         <Icon
           name={remote ? 'cloud' : 'layers'}
           size={18}
-          color={remote ? '#FFFFFF' : theme.inkSoft}
+          color={remote ? theme.onAccent : theme.inkSoft}
         />
       </View>
 

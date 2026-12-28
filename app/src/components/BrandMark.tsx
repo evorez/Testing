@@ -75,7 +75,7 @@ export function BrandTile({
         {
           width: size,
           height: size,
-          borderRadius: size * 0.28,
+          borderRadius: size * 0.32,
           backgroundColor: background,
           alignItems: 'center',
           justifyContent: 'center',

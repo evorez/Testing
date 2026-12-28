@@ -65,12 +65,18 @@ export function ChatHeader({
 
       <Pressable
         onPress={onPressTitle}
-        style={[styles.pill, { borderColor: theme.border }]}
+        style={[
+          styles.pill,
+          {
+            backgroundColor: theme.surfaceSunken,
+            borderColor: theme.accentBorder,
+          },
+        ]}
         accessibilityRole="button"
         accessibilityLabel={titleLabel}
         hitSlop={TOUCH_SLOP}
       >
-        <Text style={[styles.pillText, { color: theme.ink }]} numberOfLines={1}>
+        <Text style={[styles.pillText, { color: theme.accent }]} numberOfLines={1}>
           {title}
         </Text>
         <Icon name="chevronDown" size={12} color={theme.inkFaint} />

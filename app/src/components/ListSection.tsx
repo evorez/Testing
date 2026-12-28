@@ -74,7 +74,7 @@ export function ListSection({
       <View
         style={[
           styles.card,
-          { backgroundColor: theme.surfaceSunken, borderColor: theme.border },
+          { backgroundColor: theme.surface, borderColor: theme.border },
         ]}
       >
         {children}
@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
   iconWell: {
     width: 29,
     height: 29,
-    borderRadius: 7,
+    borderRadius: radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },

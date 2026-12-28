@@ -239,7 +239,7 @@ export function Composer({
           styles.field,
           {
             backgroundColor: theme.surfaceSunken,
-            borderColor: theme.border,
+            borderColor: theme.accentBorder,
           },
         ]}
       >
@@ -267,7 +267,7 @@ export function Composer({
               accessibilityLabel="New chat"
               hitSlop={TOUCH_SLOP}
             >
-              <Icon name="pencil" size={19} color={theme.inkSoft} />
+              <Icon name="pencil" size={19} color={theme.accent} />
             </Pressable>
           ) : (
             <View style={styles.circle} />
@@ -283,7 +283,7 @@ export function Composer({
               accessibilityLabel="Attach image"
               hitSlop={TOUCH_SLOP}
             >
-              <Icon name="camera" size={17} color={theme.inkSoft} />
+              <Icon name="camera" size={17} color={theme.accent} />
             </Pressable>
           ) : null}
 
@@ -320,7 +320,7 @@ export function Composer({
                 styles.modelPill,
                 {
                   backgroundColor: theme.accentWash,
-                  borderColor: theme.border,
+                  borderColor: theme.accentBorder,
                 },
               ]}
               accessibilityRole="button"
@@ -328,7 +328,7 @@ export function Composer({
               hitSlop={TOUCH_SLOP}
             >
               <Text
-                style={[styles.modelText, { color: theme.ink }]}
+                style={[styles.modelText, { color: theme.accent }]}
                 numberOfLines={1}
               >
                 {modeLabel}
@@ -343,7 +343,7 @@ export function Composer({
                 styles.modelPill,
                 {
                   backgroundColor: theme.accentWash,
-                  borderColor: theme.border,
+                  borderColor: theme.accentBorder,
                 },
               ]}
               accessibilityRole="button"
@@ -351,12 +351,12 @@ export function Composer({
               hitSlop={TOUCH_SLOP}
             >
               <Text
-                style={[styles.modelText, { color: theme.ink }]}
+                style={[styles.modelText, { color: theme.accent }]}
                 numberOfLines={1}
               >
                 {modelLabel ?? 'Choose a model'}
               </Text>
-              <Icon name="chevronDown" size={14} color={theme.inkFaint} />
+              <Icon name="chevronDown" size={14} color={theme.accent} />
             </Pressable>
           ) : null}
 

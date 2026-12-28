@@ -1760,7 +1760,12 @@ export function ChatScreen({
                       : null,
                   ]}
                 >
-                  <Text style={styles.preflightConfirmText}>
+                  <Text
+                    style={[
+                      styles.preflightConfirmText,
+                      { color: theme.onAccent },
+                    ]}
+                  >
                     Send to {preflightPreview.providerName}
                   </Text>
                 </Pressable>
@@ -1871,7 +1876,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: radius.lg,
   },
-  preflightConfirmText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  preflightConfirmText: { fontSize: 15, fontWeight: '700' },
 
   findBar: {
     flexDirection: 'row',

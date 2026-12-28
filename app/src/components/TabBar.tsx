@@ -2,7 +2,7 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
-import { glassBar, spacing, typography } from '../theme';
+import { glassBar, radius, spacing, typography } from '../theme';
 import { Icon, type IconName } from './Icon';
 
 /**
@@ -48,7 +48,13 @@ export function TabBar({
         return (
           <Pressable
             key={tab.key}
-            style={styles.tab}
+            style={[
+              styles.tab,
+              active && {
+                backgroundColor: theme.accentFill,
+                borderRadius: radius.pill,
+              },
+            ]}
             onPress={() => onChange(tab.key)}
             accessibilityRole="tab"
             accessibilityLabel={tab.accessibility}
@@ -57,13 +63,13 @@ export function TabBar({
             <Icon
               name={tab.icon}
               size={22}
-              color={active ? theme.ink : theme.inkFaint}
+              color={active ? theme.onAccent : theme.inkFaint}
             />
             <Text
               style={[
                 styles.label,
                 {
-                  color: active ? theme.ink : theme.inkFaint,
+                  color: active ? theme.onAccent : theme.inkFaint,
                   fontWeight: active ? '600' : '400',
                 },
               ]}

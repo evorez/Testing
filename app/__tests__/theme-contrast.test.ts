@@ -145,19 +145,17 @@ describe('theme contrast', () => {
     });
   });
 
-  it('uses the Atomic Chat palette', () => {
-    // Atomic Chat has no colour accent: the only emphasis it uses is
-    // its own ink, so the accent and the fill are the same ink.
-    expect(lightTheme.accent).toBe('#171717');
-    expect(lightTheme.accentFill).toBe('#171717');
-    expect(darkTheme.accent).toBe('#E5E5E5');
-    expect(darkTheme.accentFill).toBe('#E5E5E5');
+  it('uses the Evorez indigo palette', () => {
+    // The brand accent is indigo in both appearances. Dark mode uses a
+    // light fill with dark text; light mode uses a deep fill with white text.
+    expect(lightTheme.accent).toBe('#4338CA');
+    expect(lightTheme.accentFill).toBe('#4338CA');
+    expect(darkTheme.accent).toBe('#C7D2FE');
+    expect(darkTheme.accentFill).toBe('#C7D2FE');
 
-    // The light surfaces, converted from the OKLCH values in Atomic
-    // Chat's own stylesheet.
-    expect(lightTheme.canvas).toBe('#F8F8F8');
+    expect(lightTheme.canvas).toBe('#F4F6FB');
     expect(lightTheme.grouped).toBe('#FFFFFF');
-    expect(lightTheme.drawer).toBe('#F2F2F2');
+    expect(lightTheme.drawer).toBe('#F0F2F8');
   });
 
   it('makes the dark appearance AMOLED', () => {

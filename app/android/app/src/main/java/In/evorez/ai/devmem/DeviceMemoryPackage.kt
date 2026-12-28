@@ -1,4 +1,4 @@
-package com.phoneai.devmem
+package In.evorez.ai.devmem
 
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule

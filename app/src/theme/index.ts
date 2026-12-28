@@ -1,53 +1,14 @@
 /**
- * Design tokens — the Atomic Chat look, with an iOS material on top.
+ * Evorez Ai design tokens.
  *
- * The brief was "copy the UI from Atomic Chat", so the tokens come from
- * that project rather than from a platform guide. Atomic Chat is a
- * neutral, Swiss-flavoured interface: a greyscale palette with no
- * colour of its own, one ink colour that does double duty as the
- * accent, pill-shaped actions, and a tight type scale.
+ * Light mode pairs a cool canvas with a deep indigo accent. Dark mode
+ * keeps a true-black AMOLED canvas and lifts cards with indigo-charcoal
+ * surfaces. Filled controls use `accentFill` with `onAccent`, while
+ * `accent` is reserved for readable accent text and borders.
  *
- * The palette is Atomic Chat's, converted from the OKLCH values its
- * `web-app/src/index.css` declares:
- *
- *   --background   #FFFFFF / #121212   the app background
- *   --home-canvas  #F8F8F8 / #1C1C1E   the page the chat sits on
- *   --card         #FFFFFF / #171717
- *   --popover      #FFFFFF / #171717
- *   --foreground   #0A0A0A / #FAFAFA
- *   --muted-fore   #696969 / #B7B7B7
- *   --primary      #171717 / #E5E5E5   the one ink that acts as accent
- *   --border       #E5E5E5 / white 14%
- *   --sidebar      #F2F2F2 / #1B1B1B
- *
- * Atomic Chat is a web app and this one is React Native, so the
- * components are ports rather than copies, but the tokens are the
- * same ones.
- *
- * Two things are layered on top of that palette:
- *
- *   **Dark is AMOLED.** The dark canvas is true black, so the pixels
- *   that are off really are off. It costs the soft greys Atomic Chat
- *   uses in the dark, and buys the battery.
- *
- *   **Glass is the iOS 26/27 material.** Apple's guidance is that the
- *   blur belongs on the *floating functional layer* — the bar, the
- *   sheet, the control that sits over the content — and never in the
- *   content itself. So `material: 'glass'` makes the chrome translucent
- *   and leaves the content on a solid card.
- *
- *   A real backdrop blur needs a native module, and this repository
- *   cannot build an APK to prove a new one compiles. So the glass is
- *   built from translucency, a specular edge that catches the light on
- *   its top side, and a soft shadow: the same cues, in plain React
- *   Native.
- *
- * Three values are not Atomic Chat's verbatim, because Atomic Chat does
- * not hold its own palette to a contrast floor and this project does.
- * Its destructive red is #E7000B (4.19:1 on a field), its secondary
- * grey is #696969 and its success green #34C759 (2.2:1 on white). Each
- * is moved just far enough to clear 4.5:1 on the lightest and darkest
- * surface it can land on.
+ * The optional glass material makes only floating chrome translucent;
+ * content cards and input fields stay solid. Every text colour is held
+ * to the same WCAG AA contrast floor in both materials.
  */
 
 import { StyleSheet } from 'react-native';
@@ -161,39 +122,35 @@ export const lightTheme: Theme = {
   material: 'solid',
   glass: false,
 
-  canvas: '#F8F8F8',
+  // A cool, light canvas with indigo brand accents. The slightly
+  // deeper field colours keep secondary text readable on every surface.
+  canvas: '#F4F6FB',
   grouped: '#FFFFFF',
   surface: '#FFFFFF',
   surfaceRaised: '#FFFFFF',
-  // Atomic Chat's field: the foreground at 4% over the home canvas.
-  surfaceSunken: '#F0F0F0',
-  drawer: '#F2F2F2',
+  surfaceSunken: '#EEF1F7',
+  drawer: '#F0F2F8',
 
-  ink: '#0A0A0A',
-  // A shade darker than Atomic Chat's muted foreground, so that the
-  // tertiary level below it still clears 4.5:1 on a field.
-  inkSoft: '#595959',
-  inkFaint: '#696969',
-  onAccent: '#FAFAFA',
+  ink: '#111827',
+  inkSoft: '#4B5563',
+  inkFaint: '#5B6474',
+  onAccent: '#FFFFFF',
 
-  accent: '#171717',
-  accentWash: 'rgba(10, 10, 10, 0.05)',
-  accentBorder: 'rgba(10, 10, 10, 0.16)',
-  accentFill: '#171717',
+  accent: '#4338CA',
+  accentWash: 'rgba(67, 56, 202, 0.10)',
+  accentBorder: 'rgba(67, 56, 202, 0.28)',
+  accentFill: '#4338CA',
 
-  border: '#E5E5E5',
-  borderStrong: '#CFCFCF',
+  border: '#E1E5EF',
+  borderStrong: '#CBD2E1',
 
-  userBubble: '#F0F0F0',
+  userBubble: '#E9E7FF',
   assistantBubble: 'transparent',
 
   success: '#1F7A3D',
   warning: '#B25000',
   danger: '#D9000D',
 
-  // iOS's own green for a switch that is on. It is the one place the
-  // app uses a colour that is not ink, because it is a state, not a
-  // brand.
   switchOn: '#34C759',
   switchOff: 'rgba(120, 120, 128, 0.16)',
   knob: '#FFFFFF',
@@ -203,15 +160,15 @@ export const lightTheme: Theme = {
   emberWash: 'rgba(176, 80, 0, 0.10)',
 
   toolSurface: '#FFFFFF',
-  toolBorder: '#E5E5E5',
+  toolBorder: '#E1E5EF',
 
-  codeSurface: '#1C1C1E',
-  codeText: '#F2F2F7',
+  codeSurface: '#111827',
+  codeText: '#F8FAFC',
 
-  shadow: 'rgba(0, 0, 0, 0.10)',
+  shadow: 'rgba(30, 41, 59, 0.12)',
 
   glassEdge: 'rgba(255, 255, 255, 0.85)',
-  glassShadow: 'rgba(15, 20, 40, 0.16)',
+  glassShadow: 'rgba(30, 41, 59, 0.16)',
 };
 
 /**
@@ -226,27 +183,29 @@ export const darkTheme: Theme = {
   material: 'solid',
   glass: false,
 
+  // Keep the page truly black for AMOLED, while cards get a subtle
+  // indigo-charcoal lift instead of a flat grey stack.
   canvas: '#000000',
   grouped: '#000000',
-  surface: '#0A0A0A',
-  surfaceRaised: '#141414',
-  surfaceSunken: '#1C1C1C',
+  surface: '#0B0B12',
+  surfaceRaised: '#151525',
+  surfaceSunken: '#1B1B2A',
   drawer: '#000000',
 
-  ink: '#FAFAFA',
-  inkSoft: '#D4D4D4',
-  inkFaint: '#B7B7B7',
-  onAccent: '#171717',
+  ink: '#F8FAFC',
+  inkSoft: '#D1D5DB',
+  inkFaint: '#B7B7C7',
+  onAccent: '#111827',
 
-  accent: '#E5E5E5',
-  accentWash: 'rgba(250, 250, 250, 0.08)',
-  accentBorder: 'rgba(250, 250, 250, 0.18)',
-  accentFill: '#E5E5E5',
+  accent: '#C7D2FE',
+  accentWash: 'rgba(199, 210, 254, 0.14)',
+  accentBorder: 'rgba(199, 210, 254, 0.35)',
+  accentFill: '#C7D2FE',
 
-  border: 'rgba(255, 255, 255, 0.14)',
-  borderStrong: 'rgba(255, 255, 255, 0.26)',
+  border: 'rgba(199, 210, 254, 0.16)',
+  borderStrong: 'rgba(199, 210, 254, 0.30)',
 
-  userBubble: '#1C1C1C',
+  userBubble: '#252338',
   assistantBubble: 'transparent',
 
   success: '#30D158',
@@ -261,11 +220,11 @@ export const darkTheme: Theme = {
   ember: '#FF9F0A',
   emberWash: 'rgba(255, 159, 10, 0.16)',
 
-  toolSurface: '#141414',
-  toolBorder: 'rgba(255, 255, 255, 0.14)',
+  toolSurface: '#151525',
+  toolBorder: 'rgba(199, 210, 254, 0.16)',
 
-  codeSurface: '#000000',
-  codeText: '#FAFAFA',
+  codeSurface: '#0F172A',
+  codeText: '#F8FAFC',
 
   shadow: 'rgba(0, 0, 0, 0.60)',
 
@@ -295,42 +254,33 @@ export function glassTheme(base: Theme): Theme {
     material: 'glass',
     glass: true,
 
-    // The page behind the glass. In the light appearance it is a soft
-    // blue-grey, so the white panels have something to sit on; in the
-    // dark one it stays true black for the AMOLED panel.
-    canvas: dark ? '#000000' : '#E9ECF3',
-    grouped: dark ? '#000000' : '#E9ECF3',
+    // The page behind the glass stays opaque; only the floating chrome
+    // is translucent. Dark glass remains truly black for AMOLED.
+    canvas: dark ? '#000000' : '#EEF1F8',
+    grouped: dark ? '#000000' : '#EEF1F8',
 
-    // The content stays on a *solid* card. Apple's rule is that the blur
-    // belongs on the floating functional layer and never in the content,
-    // and a card you cannot read is a worse problem than a card that is
-    // not quite glass.
-    surface: dark ? '#0A0A0A' : '#FFFFFF',
+    // Content cards stay solid so text never sits on a moving blur.
+    surface: dark ? '#0B0B12' : '#FFFFFF',
 
-    // The chrome is what is made of glass: the tab bar, the header bars,
-    // the composer, the sheets and the drawer. They are translucent, so
-    // the thread behind them shows through.
     surfaceRaised: dark
       ? 'rgba(255, 255, 255, 0.13)'
-      : 'rgba(255, 255, 255, 0.78)',
+      : 'rgba(255, 255, 255, 0.82)',
 
-    // A recessed field — the composer's text box, the search box. It
-    // stays a solid fill: it is a hole in the surface, not a pane of
-    // glass, and a translucent hole on a translucent bar is mud.
-    surfaceSunken: dark ? '#141414' : '#F0F0F0',
-    drawer: dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.72)',
+    // Recessed fields stay solid inside the translucent chrome.
+    surfaceSunken: dark ? '#1B1B2A' : '#E9EDF5',
+    drawer: dark ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.78)',
 
-    border: dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(10, 10, 10, 0.10)',
-    borderStrong: dark ? 'rgba(255, 255, 255, 0.28)' : 'rgba(10, 10, 10, 0.20)',
+    border: dark ? 'rgba(199, 210, 254, 0.16)' : 'rgba(67, 56, 202, 0.12)',
+    borderStrong: dark ? 'rgba(199, 210, 254, 0.30)' : 'rgba(67, 56, 202, 0.22)',
 
-    userBubble: dark ? 'rgba(255, 255, 255, 0.12)' : 'rgba(10, 10, 10, 0.06)',
-    toolSurface: dark ? '#141414' : '#FFFFFF',
-    toolBorder: dark ? 'rgba(255, 255, 255, 0.16)' : 'rgba(10, 10, 10, 0.10)',
+    userBubble: dark ? '#252338' : '#E9E7FF',
+    toolSurface: dark ? '#151525' : '#FFFFFF',
+    toolBorder: dark ? 'rgba(199, 210, 254, 0.16)' : 'rgba(67, 56, 202, 0.12)',
 
-    accentWash: dark ? 'rgba(250, 250, 250, 0.12)' : 'rgba(10, 10, 10, 0.06)',
+    accentWash: dark ? 'rgba(199, 210, 254, 0.14)' : 'rgba(67, 56, 202, 0.10)',
 
     glassEdge: dark ? 'rgba(255, 255, 255, 0.26)' : 'rgba(255, 255, 255, 0.92)',
-    glassShadow: dark ? 'rgba(0, 0, 0, 0.60)' : 'rgba(15, 20, 40, 0.18)',
+    glassShadow: dark ? 'rgba(0, 0, 0, 0.60)' : 'rgba(30, 41, 59, 0.18)',
   };
 }
 
@@ -352,71 +302,59 @@ export const spacing = {
 };
 
 /**
- * Corner radii, from Atomic Chat's own scale:
- *
- *   --radius-menu-row   6
- *   --radius-control    10   rows, inputs, small buttons
- *   --radius-surface    16   cards, the composer
- *   --radius-popover    20   sheets and menus
- *   --radius-action     999  the primary action and every chip
+ * Corner radii for the refreshed interface: small controls stay crisp,
+ * cards and the composer use a softer 20–24dp curve, and actions remain
+ * pill-shaped.
  */
 export const radius = {
-  sm: 6,
-  md: 10,
-  lg: 16,
-  xl: 20,
-  xxl: 24,
-  xxxl: 28,
+  sm: 8,
+  md: 12,
+  lg: 20,
+  xl: 24,
+  xxl: 28,
+  xxxl: 32,
   pill: 999,
 };
 
 /**
- * The type scale.
- *
- * Atomic Chat's base size is 16 and its steps are fractions of it:
- * `--text-xs` is 0.75, `--text-sm` is 0.8125, `--text-body` is 0.875
- * and `--text-lg` is 1. That is a much tighter scale than a platform
- * guide would give, and it is the reason the interface reads as
- * "designed" rather than as a list of default labels.
- *
- * The headline is set at weight 500 with -0.038em of tracking, which
- * is what gives Atomic Chat its Swiss character. The names the screens
- * already use are kept as aliases.
+ * The type scale. Display headings use a stronger weight and tighter
+ * tracking for a modern app feel; body copy remains comfortable to read
+ * in both light and dark appearances.
  */
 export const typography = {
   largeTitle: {
-    fontSize: 26,
-    lineHeight: 31,
-    fontWeight: '500' as const,
-    letterSpacing: -0.9,
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '700' as const,
+    letterSpacing: -1.1,
   },
   title1: {
-    fontSize: 22,
-    lineHeight: 27,
-    fontWeight: '500' as const,
-    letterSpacing: -0.6,
+    fontSize: 24,
+    lineHeight: 29,
+    fontWeight: '700' as const,
+    letterSpacing: -0.8,
   },
   title2: {
-    fontSize: 19,
-    lineHeight: 24,
-    fontWeight: '500' as const,
-    letterSpacing: -0.4,
+    fontSize: 20,
+    lineHeight: 25,
+    fontWeight: '600' as const,
+    letterSpacing: -0.5,
   },
   title3: {
-    fontSize: 16,
-    lineHeight: 21,
-    fontWeight: '500' as const,
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: '600' as const,
     letterSpacing: -0.2,
   },
   headline: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '500' as const,
-    letterSpacing: -0.1,
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '600' as const,
+    letterSpacing: -0.2,
   },
-  body: { fontSize: 14, lineHeight: 21, fontWeight: '400' as const },
-  callout: { fontSize: 15, lineHeight: 21, fontWeight: '400' as const },
-  subhead: { fontSize: 14, lineHeight: 20, fontWeight: '400' as const },
+  body: { fontSize: 15, lineHeight: 22, fontWeight: '400' as const },
+  callout: { fontSize: 16, lineHeight: 23, fontWeight: '400' as const },
+  subhead: { fontSize: 15, lineHeight: 21, fontWeight: '400' as const },
   footnote: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
   caption1: { fontSize: 12, lineHeight: 16, fontWeight: '400' as const },
   caption2: { fontSize: 11, lineHeight: 14, fontWeight: '400' as const },
@@ -426,25 +364,25 @@ export const typography = {
 
   // Aliases for the names the screens already use.
   display: {
-    fontSize: 24,
-    lineHeight: 29,
-    fontWeight: '500' as const,
-    letterSpacing: -0.9,
+    fontSize: 30,
+    lineHeight: 36,
+    fontWeight: '700' as const,
+    letterSpacing: -1.1,
   },
   title: {
-    fontSize: 19,
-    lineHeight: 24,
-    fontWeight: '500' as const,
-    letterSpacing: -0.4,
+    fontSize: 20,
+    lineHeight: 25,
+    fontWeight: '600' as const,
+    letterSpacing: -0.5,
   },
   heading: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '500' as const,
-    letterSpacing: -0.1,
+    fontSize: 16,
+    lineHeight: 21,
+    fontWeight: '600' as const,
+    letterSpacing: -0.2,
   },
-  bodySm: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
-  label: { fontSize: 13, lineHeight: 18, fontWeight: '400' as const },
+  bodySm: { fontSize: 14, lineHeight: 20, fontWeight: '400' as const },
+  label: { fontSize: 14, lineHeight: 20, fontWeight: '400' as const },
   caption: { fontSize: 12, lineHeight: 16, fontWeight: '400' as const },
 };
 

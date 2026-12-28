@@ -277,7 +277,7 @@ export const MessageBubble = memo(function MessageBubbleView({
               isUser
                 ? {
                     backgroundColor: theme.userBubble,
-                    borderRadius: radius.lg,
+                    borderRadius: radius.xl,
                   }
                 : { backgroundColor: theme.assistantBubble },
               highlighted
