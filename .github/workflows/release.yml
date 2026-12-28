@@ -5,11 +5,6 @@ on:
     tags:
       - 'v*'
   workflow_dispatch:
-    inputs:
-      verify_apk_run_id:
-        description: Optional successful run whose APK artifact should be verified
-        required: false
-        type: string
 
 permissions:
   contents: write
@@ -17,7 +12,6 @@ permissions:
 jobs:
   test:
     name: Typecheck, lint and test
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.verify_apk_run_id == '' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -91,7 +85,6 @@ jobs:
 
   build-apk:
     name: Build release APK
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.verify_apk_run_id == '' }}
     runs-on: ubuntu-latest
     needs: test
     timeout-minutes: 90
@@ -440,7 +433,6 @@ jobs:
 
   verify-native-artifacts:
     name: Verify published native artifacts
-    if: ${{ github.event_name != 'workflow_dispatch' || inputs.verify_apk_run_id == '' }}
     runs-on: ubuntu-latest
     needs: test
     # A failure here must not block the release: it reports on artifacts that
@@ -473,152 +465,3 @@ jobs:
           name: native-artifact-report
           path: app/native-artifact-report.md
           if-no-files-found: ignore
-
-  verify-apk-artifact:
-    name: Verify downloaded APK artifact
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.verify_apk_run_id != '' }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-    steps:
-      - name: Download APK artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: evorez-ai-apk
-          path: /tmp/evorez-apk
-          run-id: ${{ inputs.verify_apk_run_id }}
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Verify APK integrity, branding and native contents
-        run: |
-          set -euo pipefail
-          APK=$(find /tmp/evorez-apk -type f -name '*.apk' | head -1)
-          if [ -z "$APK" ]; then
-            echo "::error::No APK was found in the artifact"
-            exit 1
-          fi
-          AAPT=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -type f -path '*/build-tools/*/aapt' 2>/dev/null | sort -V | tail -1)
-          if [ -z "$AAPT" ]; then
-            echo "::error::Could not find aapt to verify the APK package and label"
-            exit 1
-          fi
-          BADGING=$("$AAPT" dump badging "$APK")
-          export BADGING
-          python3 - "$APK" <<'PY'
-          import hashlib
-          import os
-          import re
-          import struct
-          import sys
-          import zipfile
-
-          apk = sys.argv[1]
-          badging = os.environ["BADGING"]
-          errors = []
-
-          def notice(message):
-              print("::notice::" + message)
-
-          def png_size(data):
-              if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
-                  raise ValueError("not a PNG")
-              return struct.unpack(">II", data[16:24])
-
-          with zipfile.ZipFile(apk) as archive:
-              bad_file = archive.testzip()
-              if bad_file:
-                  errors.append("ZIP integrity failed at " + bad_file)
-              names = archive.namelist()
-              expected_libraries = {
-                  "lib/arm64-v8a/librnllama.so",
-                  "lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so",
-                  "lib/arm64-v8a/librnllama_jni.so",
-                  "lib/arm64-v8a/librnllama_jni_v8_2_dotprod_i8mm.so",
-                  "lib/x86_64/librnllama_x86_64.so",
-                  "lib/x86_64/librnllama_jni_x86_64.so",
-              }
-              missing_libraries = sorted(expected_libraries - set(names))
-              if missing_libraries:
-                  errors.append("Missing native libraries: " + ", ".join(missing_libraries))
-
-              dex = b"".join(
-                  archive.read(name)
-                  for name in names
-                  if name.startswith("classes") and name.endswith(".dex")
-              )
-              checks = {
-                  "llama.rn patch": b"SM8850)[A-Z]?" in dex,
-                  "downloader class": b"EvorezDownloadsModule" in dex,
-                  "DEX package in.evorez.ai": b"Lin/evorez/ai/MainActivity;" in dex,
-              }
-              for label, present in checks.items():
-                  if not present:
-                      errors.append(label + " check failed")
-
-              package_match = re.search(r"^package: name='([^']*)'", badging, re.M)
-              label_match = re.search(r"^application-label:'(.*)'", badging, re.M)
-              package = package_match.group(1) if package_match else ""
-              label = label_match.group(1) if label_match else ""
-              if package != "in.evorez.ai":
-                  errors.append("Unexpected APK package: " + package)
-              if label != "Evorez Ai":
-                  errors.append("Unexpected APK label: " + label)
-
-              icons = {
-                  int(density): path
-                  for density, path in re.findall(
-                      r"^application-icon-(\d+):'([^']+)'", badging, re.M
-                  )
-              }
-              expected_icons = {120: 48, 160: 48, 240: 72, 320: 96, 480: 144, 640: 192}
-              for density, expected_size in expected_icons.items():
-                  path = icons.get(density)
-                  if not path:
-                      errors.append("Missing application icon for density " + str(density))
-                      continue
-                  try:
-                      actual_size = png_size(archive.read(path))
-                  except (KeyError, ValueError) as error:
-                      errors.append("Invalid icon " + path + ": " + str(error))
-                      continue
-                  if actual_size != (expected_size, expected_size):
-                      errors.append(
-                          "Wrong icon dimensions for density "
-                          + str(density)
-                          + ": "
-                          + str(actual_size)
-                      )
-
-              logo_candidates = []
-              for name in names:
-                  if not name.lower().endswith(".png"):
-                      continue
-                  try:
-                      if png_size(archive.read(name)) == (512, 512):
-                          logo_candidates.append(name)
-                  except (ValueError, zipfile.BadZipFile):
-                      pass
-              if not logo_candidates:
-                  errors.append("No 512x512 logo PNG found in the APK")
-
-              if errors:
-                  for error in errors:
-                      print("::error::" + error)
-                  sys.exit(1)
-
-              digest = hashlib.sha256()
-              with open(apk, "rb") as handle:
-                  for chunk in iter(lambda: handle.read(1024 * 1024), b""):
-                      digest.update(chunk)
-              notice("APK: " + os.path.basename(apk) + " (" + str(os.path.getsize(apk)) + " bytes)")
-              notice("SHA-256: " + digest.hexdigest())
-              notice("ZIP integrity: OK")
-              notice("APK package: " + package)
-              notice("APK label: " + label)
-              notice("Native libraries: all expected libraries present")
-              notice("DEX package in.evorez.ai: yes")
-              notice("llama.rn patch: yes")
-              notice("Downloader class present: yes")
-              notice("Launcher icons: all expected densities and dimensions present")
-              notice("512x512 logo PNG present: " + ", ".join(logo_candidates[:3]))
-          PY
