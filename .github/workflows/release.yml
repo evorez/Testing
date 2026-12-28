@@ -489,7 +489,7 @@ jobs:
           run-id: ${{ inputs.verify_apk_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify APK integrity and native contents
+      - name: Verify APK integrity, branding and native contents
         run: |
           set -euo pipefail
           APK=$(find /tmp/evorez-apk -type f -name '*.apk' | head -1)
@@ -497,93 +497,128 @@ jobs:
             echo "::error::No APK was found in the artifact"
             exit 1
           fi
-          SIZE=$(stat -c %s "$APK")
-          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
-          unzip -t "$APK" > /dev/null
-          APK_ENTRIES=$(unzip -l "$APK" | awk 'NR > 3 && $4 != "" && $4 !~ /^[-]+$/ {print $4}')
-          LIBRARIES=$(unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sort || true)
-          MISSING=""
-          for library in \
-            lib/arm64-v8a/librnllama.so \
-            lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so \
-            lib/arm64-v8a/librnllama_jni.so \
-            lib/arm64-v8a/librnllama_jni_v8_2_dotprod_i8mm.so \
-            lib/x86_64/librnllama_x86_64.so \
-            lib/x86_64/librnllama_jni_x86_64.so; do
-            COUNT=$(printf '%s\n' "$LIBRARIES" | grep -cxF "$library" || true)
-            if [ "${COUNT:-0}" = "0" ]; then MISSING="${MISSING} ${library}"; fi
-          done
-          rm -rf /tmp/evorez-apk-dex
-          mkdir -p /tmp/evorez-apk-dex
-          unzip -o -q "$APK" 'classes*.dex' -d /tmp/evorez-apk-dex
-          if grep -a -q -F 'SM8850)[A-Z]?' /tmp/evorez-apk-dex/*.dex; then PATCHED=yes; else PATCHED=no; fi
-          if grep -a -q -F 'EvorezDownloadsModule' /tmp/evorez-apk-dex/*.dex; then DOWNLOADER=yes; else DOWNLOADER=no; fi
-          if grep -a -q -F 'Lin/evorez/ai/MainActivity;' /tmp/evorez-apk-dex/*.dex; then DEX_PACKAGE=yes; else DEX_PACKAGE=no; fi
-
           AAPT=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -type f -path '*/build-tools/*/aapt' 2>/dev/null | sort -V | tail -1)
           if [ -z "$AAPT" ]; then
             echo "::error::Could not find aapt to verify the APK package and label"
             exit 1
           fi
           BADGING=$("$AAPT" dump badging "$APK")
-          PACKAGE=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -1)
-          LABEL=$(printf '%s\n' "$BADGING" | sed -n "s/^application-label:'\\(.*\\)'/\\1/p" | head -1)
+          export BADGING
+          python3 - "$APK" <<'PY'
+          import hashlib
+          import os
+          import re
+          import struct
+          import sys
+          import zipfile
 
-          echo "::notice::APK entries listed: $(printf '%s\n' "$APK_ENTRIES" | awk 'NF {count++} END {print count+0}')"
-          printf '%s\n' "$APK_ENTRIES" | head -20 | while IFS= read -r entry; do
-            echo "::notice::APK entry: $entry"
-          done || true
-          echo "::notice::Launcher-related APK resources:"
-          printf '%s\n' "$APK_ENTRIES" | grep -Ei 'launcher|mipmap|logo' | head -80 | while IFS= read -r entry; do
-            echo "::notice::APK resource: $entry"
-          done || true
+          apk = sys.argv[1]
+          badging = os.environ["BADGING"]
+          errors = []
 
-          ICONS_OK=yes
-          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            for icon in ic_launcher ic_launcher_round; do
-              ENTRY=$(printf '%s\n' "$APK_ENTRIES" | grep -E "mipmap-${density}(-v[0-9]+)?/${icon}\\.png$" | head -1 || true)
-              if [ -z "$ENTRY" ]; then
-                echo "::error::Missing launcher resource: ${density}/${icon}.png"
-                ICONS_OK=no
-              fi
-            done
-          done
-          LOGO_COUNT=$(printf '%s\n' "$APK_ENTRIES" | awk '/mipmap-.*\/ic_launcher(_round)?\.png$/ {count++} END {print count+0}')
+          def notice(message):
+              print("::notice::" + message)
 
-          echo "::notice::APK: $(basename "$APK") ($SIZE bytes)"
-          echo "::notice::SHA-256: $SHA"
-          echo "::notice::ZIP integrity: OK"
-          echo "::notice::APK package: $PACKAGE"
-          echo "::notice::APK label: $LABEL"
-          echo "::notice::DEX package in.evorez.ai: $DEX_PACKAGE"
-          echo "::notice::Launcher PNG resources: $LOGO_COUNT"
-          if [ -n "$MISSING" ]; then
-            echo "::error::Missing native libraries:$MISSING"
-          else
-            echo "::notice::Native libraries: all expected libraries present"
-          fi
-          echo "::notice::llama.rn patch: $PATCHED"
-          echo "::notice::Downloader class present: $DOWNLOADER"
-          test -z "$MISSING"
-          test "$PATCHED" = yes
-          test "$DOWNLOADER" = yes
-          test "$DEX_PACKAGE" = yes
-          test "$PACKAGE" = in.evorez.ai
-          test "$LABEL" = "Evorez Ai"
-          test "$ICONS_OK" = yes
+          def png_size(data):
+              if len(data) < 24 or data[:8] != b"\x89PNG\r\n\x1a\n":
+                  raise ValueError("not a PNG")
+              return struct.unpack(">II", data[16:24])
 
-      - name: Inspect APK launcher resources
-        if: always()
-        run: |
-          set -u
-          APK=$(find /tmp/evorez-apk -type f -name '*.apk' | head -1)
-          AAPT=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" -type f -path '*/build-tools/*/aapt' 2>/dev/null | sort -V | tail -1)
-          if [ -n "$AAPT" ]; then
-            "$AAPT" dump badging "$APK" | grep -E '^(application-icon|application:)' | while IFS= read -r line; do
-              echo "::notice::Badging: $line"
-            done || true
-          fi
-          unzip -l "$APK" | awk 'NR > 3 && $4 != "" && $4 !~ /^[-]+$/ {print $4}' | grep -Ei 'launcher|mipmap|logo' | head -50 | while IFS= read -r entry; do
-            echo "::notice::APK resource: $entry"
-          done || true
-          echo "::notice::APK resource scan complete"
+          with zipfile.ZipFile(apk) as archive:
+              bad_file = archive.testzip()
+              if bad_file:
+                  errors.append("ZIP integrity failed at " + bad_file)
+              names = archive.namelist()
+              expected_libraries = {
+                  "lib/arm64-v8a/librnllama.so",
+                  "lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so",
+                  "lib/arm64-v8a/librnllama_jni.so",
+                  "lib/arm64-v8a/librnllama_jni_v8_2_dotprod_i8mm.so",
+                  "lib/x86_64/librnllama_x86_64.so",
+                  "lib/x86_64/librnllama_jni_x86_64.so",
+              }
+              missing_libraries = sorted(expected_libraries - set(names))
+              if missing_libraries:
+                  errors.append("Missing native libraries: " + ", ".join(missing_libraries))
+
+              dex = b"".join(
+                  archive.read(name)
+                  for name in names
+                  if name.startswith("classes") and name.endswith(".dex")
+              )
+              checks = {
+                  "llama.rn patch": b"SM8850)[A-Z]?" in dex,
+                  "downloader class": b"EvorezDownloadsModule" in dex,
+                  "DEX package in.evorez.ai": b"Lin/evorez/ai/MainActivity;" in dex,
+              }
+              for label, present in checks.items():
+                  if not present:
+                      errors.append(label + " check failed")
+
+              package_match = re.search(r"^package: name='([^']*)'", badging, re.M)
+              label_match = re.search(r"^application-label:'(.*)'", badging, re.M)
+              package = package_match.group(1) if package_match else ""
+              label = label_match.group(1) if label_match else ""
+              if package != "in.evorez.ai":
+                  errors.append("Unexpected APK package: " + package)
+              if label != "Evorez Ai":
+                  errors.append("Unexpected APK label: " + label)
+
+              icons = {
+                  int(density): path
+                  for density, path in re.findall(
+                      r"^application-icon-(\d+):'([^']+)'", badging, re.M
+                  )
+              }
+              expected_icons = {120: 48, 160: 48, 240: 72, 320: 96, 480: 144, 640: 192}
+              for density, expected_size in expected_icons.items():
+                  path = icons.get(density)
+                  if not path:
+                      errors.append("Missing application icon for density " + str(density))
+                      continue
+                  try:
+                      actual_size = png_size(archive.read(path))
+                  except (KeyError, ValueError) as error:
+                      errors.append("Invalid icon " + path + ": " + str(error))
+                      continue
+                  if actual_size != (expected_size, expected_size):
+                      errors.append(
+                          "Wrong icon dimensions for density "
+                          + str(density)
+                          + ": "
+                          + str(actual_size)
+                      )
+
+              logo_candidates = []
+              for name in names:
+                  if not name.lower().endswith(".png"):
+                      continue
+                  try:
+                      if png_size(archive.read(name)) == (512, 512):
+                          logo_candidates.append(name)
+                  except (ValueError, zipfile.BadZipFile):
+                      pass
+              if not logo_candidates:
+                  errors.append("No 512x512 logo PNG found in the APK")
+
+              if errors:
+                  for error in errors:
+                      print("::error::" + error)
+                  sys.exit(1)
+
+              digest = hashlib.sha256()
+              with open(apk, "rb") as handle:
+                  for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+                      digest.update(chunk)
+              notice("APK: " + os.path.basename(apk) + " (" + str(os.path.getsize(apk)) + " bytes)")
+              notice("SHA-256: " + digest.hexdigest())
+              notice("ZIP integrity: OK")
+              notice("APK package: " + package)
+              notice("APK label: " + label)
+              notice("Native libraries: all expected libraries present")
+              notice("DEX package in.evorez.ai: yes")
+              notice("llama.rn patch: yes")
+              notice("Downloader class present: yes")
+              notice("Launcher icons: all expected densities and dimensions present")
+              notice("512x512 logo PNG present: " + ", ".join(logo_candidates[:3]))
+          PY
