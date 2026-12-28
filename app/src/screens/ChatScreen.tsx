@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
   useWindowDimensions,
 } from 'react-native';
@@ -113,6 +114,12 @@ export function ChatScreen({
     title: string;
   } | null>(null);
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  // Find-in-this-chat (V2 section 16/24): a bar under the header that
+  // jumps between messages containing the query, reusing the same
+  // scroll+highlight path as quote jumps.
+  const [findOpen, setFindOpen] = useState(false);
+  const [findQuery, setFindQuery] = useState('');
+  const [findIndex, setFindIndex] = useState(0);
   const [jumpNotice, setJumpNotice] = useState<string | null>(null);
   const [preflight, setPreflight] = useState<{
     text: string;
@@ -394,6 +401,20 @@ export function ChatScreen({
     inputRef.current?.focus();
   }, []);
 
+  /** Scroll a message into view and flash its highlight. */
+  const scrollHighlightTo = useCallback((messageId: string, index: number) => {
+    setJumpNotice(null);
+    setFollowLatest(false);
+    setHighlightedId(messageId);
+    listRef.current?.scrollToIndex({
+      index,
+      animated: true,
+      viewPosition: 0.35,
+    });
+    if (highlightTimer.current) clearTimeout(highlightTimer.current);
+    highlightTimer.current = setTimeout(() => setHighlightedId(null), 2600);
+  }, []);
+
   /** Jump from a sent quote back to its source card and highlight it. */
   const jumpToSource = useCallback(
     (quote: QuoteRef) => {
@@ -403,18 +424,32 @@ export function ChatScreen({
         setJumpNotice(quoteJumpNotice(quote, activeConversationId));
         return;
       }
-      setJumpNotice(null);
-      setFollowLatest(false);
-      setHighlightedId(sourceMessageId);
-      listRef.current?.scrollToIndex({
-        index,
-        animated: true,
-        viewPosition: 0.35,
-      });
-      if (highlightTimer.current) clearTimeout(highlightTimer.current);
-      highlightTimer.current = setTimeout(() => setHighlightedId(null), 2600);
+      scrollHighlightTo(sourceMessageId, index);
     },
-    [activeMessages, activeConversationId],
+    [activeMessages, activeConversationId, scrollHighlightTo],
+  );
+
+  const findMatches = useMemo(() => {
+    const q = findQuery.trim().toLowerCase();
+    if (!q) return [];
+    const out: { id: string; index: number }[] = [];
+    activeMessages.forEach((m, index) => {
+      if (m.content.toLowerCase().includes(q)) out.push({ id: m.id, index });
+    });
+    return out;
+  }, [activeMessages, findQuery]);
+
+  const goToFindMatch = useCallback(
+    (position: number) => {
+      if (findMatches.length === 0) return;
+      const wrapped =
+        ((position % findMatches.length) + findMatches.length) %
+        findMatches.length;
+      setFindIndex(wrapped);
+      const match = findMatches[wrapped];
+      scrollHighlightTo(match.id, match.index);
+    },
+    [findMatches, scrollHighlightTo],
   );
 
   /**
@@ -852,6 +887,9 @@ export function ChatScreen({
     setPreflight(null);
     setJumpNotice(null);
     setFollowLatest(true);
+    setFindOpen(false);
+    setFindQuery('');
+    setFindIndex(0);
   }, []);
 
   const handleNewChat = () => {
@@ -942,7 +980,89 @@ export function ChatScreen({
             void refreshCloudCatalogs();
           }}
           onSearch={onOpenModels}
+          onFindInChat={() => {
+            setFindOpen(open => !open);
+            if (findOpen) {
+              setFindQuery('');
+              setFindIndex(0);
+            }
+          }}
         />
+
+        {findOpen ? (
+          <View
+            style={[styles.findBar, { backgroundColor: theme.canvas }]}
+          >
+            <TextInput
+              value={findQuery}
+              onChangeText={text => {
+                setFindQuery(text);
+                setFindIndex(0);
+              }}
+              placeholder="Find in this chat"
+              placeholderTextColor={theme.inkFaint}
+              accessibilityLabel="Find in this chat"
+              autoCorrect={false}
+              autoCapitalize="none"
+              style={[
+                styles.findInput,
+                { color: theme.ink, borderColor: theme.border },
+              ]}
+              onSubmitEditing={() => goToFindMatch(findIndex)}
+            />
+            <Text style={[styles.findCount, { color: theme.inkFaint }]}>
+              {findQuery.trim()
+                ? findMatches.length === 0
+                  ? 'No matches'
+                  : `${Math.min(findIndex + 1, findMatches.length)} of ${findMatches.length}`
+                : ''}
+            </Text>
+            <Pressable
+              onPress={() => goToFindMatch(findIndex - 1)}
+              disabled={findMatches.length === 0}
+              accessibilityRole="button"
+              accessibilityLabel="Previous match"
+              accessibilityState={{ disabled: findMatches.length === 0 }}
+              style={styles.findStep}
+            >
+              <Text
+                style={[
+                  styles.findStepText,
+                  {
+                    color:
+                      findMatches.length === 0
+                        ? theme.inkFaint
+                        : theme.accent,
+                  },
+                ]}
+              >
+                Prev
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => goToFindMatch(findIndex + 1)}
+              disabled={findMatches.length === 0}
+              accessibilityRole="button"
+              accessibilityLabel="Next match"
+              accessibilityState={{ disabled: findMatches.length === 0 }}
+              style={styles.findStep}
+            >
+              <Text
+                style={[
+                  styles.findStepText,
+                  {
+                    color:
+                      findMatches.length === 0
+                        ? theme.inkFaint
+                        : theme.accent,
+                  },
+                ]}
+              >
+                Next
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {statusLine ? (
           <View style={[styles.statusRow, { backgroundColor: theme.canvas }]}>
@@ -1463,6 +1583,25 @@ const styles = StyleSheet.create({
   },
   preflightConfirmText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
 
+  findBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.xs,
+    paddingBottom: spacing.xs,
+  },
+  findInput: {
+    flex: 1,
+    fontSize: 14,
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 6,
+  },
+  findCount: { fontSize: 12, minWidth: 52, textAlign: 'center' },
+  findStep: { paddingHorizontal: spacing.xs, paddingVertical: 6 },
+  findStepText: { fontSize: 13, fontWeight: '600' },
   statusRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
   status: { fontSize: 12 },
 
