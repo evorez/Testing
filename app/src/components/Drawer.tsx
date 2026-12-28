@@ -47,6 +47,7 @@ export function Drawer({
   onNewChat,
   onDelete,
   onQuoteFromConversation,
+  onExportConversation,
 }: {
   visible: boolean;
   conversations: Conversation[];
@@ -57,6 +58,8 @@ export function Drawer({
   onDelete?: (id: string) => void;
   /** Quote a message from this conversation into the current chat. */
   onQuoteFromConversation?: (id: string) => void;
+  /** Export this conversation as a Markdown file on the device. */
+  onExportConversation?: (id: string) => void;
 }) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
@@ -210,6 +213,17 @@ export function Drawer({
                   >
                     branch
                   </Text>
+                ) : null}
+                {onExportConversation ? (
+                  <Pressable
+                    onPress={() => onExportConversation(conversation.id)}
+                    hitSlop={10}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Export ${conversation.title}`}
+                    style={styles.quoteButton}
+                  >
+                    <Icon name="download" size={13} color={theme.inkFaint} />
+                  </Pressable>
                 ) : null}
                 {onQuoteFromConversation ? (
                   <Pressable

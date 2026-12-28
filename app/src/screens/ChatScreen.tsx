@@ -56,6 +56,7 @@ import {
   type DisclosureScope,
 } from '../agent/quotes';
 import { loadDraft, saveDraft } from '../store/drafts';
+import { exportConversation } from '../store/exportChat';
 import type { QuoteRef } from '../types';
 
 export function ChatScreen({
@@ -326,6 +327,22 @@ export function ChatScreen({
       inputRef.current?.focus();
     },
     [input, quote],
+  );
+
+  const handleExportConversation = useCallback(
+    async (conversationId: string) => {
+      const conv = conversations.find(c => c.id === conversationId);
+      if (!conv) return;
+      try {
+        const path = await exportConversation(conv);
+        setJumpNotice(`Export saved on this device: ${path}`);
+      } catch (err) {
+        setJumpNotice(
+          `Export failed: ${(err as Error).message ?? 'could not write the file'}`,
+        );
+      }
+    },
+    [conversations],
   );
 
   const handleQuoteFromConversation = useCallback(
@@ -867,6 +884,7 @@ export function ChatScreen({
       onNewChat={handleNewChat}
       onDelete={deleteConversation}
       onQuoteFromConversation={handleQuoteFromConversation}
+      onExportConversation={id => void handleExportConversation(id)}
     />
   );
 

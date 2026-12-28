@@ -37,6 +37,11 @@ export function copyFile(from: string, to: string): Promise<void> {
 }
 
 /** Read a whole file as text. */
+/** Write a text file (UTF-8), replacing any existing content. */
+export function writeFile(path: string, content: string): Promise<void> {
+  return RNFSModule.writeFile(path, content, 'utf8');
+}
+
 export function readFile(path: string, encoding: 'utf8' | 'base64'): Promise<string> {
   return RNFSModule.readFile(path, encoding);
 }

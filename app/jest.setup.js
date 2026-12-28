@@ -35,6 +35,7 @@ jest.mock('@dr.pogodin/react-native-fs', () => ({
   // verification passes for the fake filesystem; suites that model a
   // specific header override this per test.
   read: jest.fn(async () => 'GGUF'),
+  writeFile: jest.fn(async () => {}),
   hash: jest.fn(async () => ''),
   readDir: jest.fn(async () => []),
   stat: jest.fn(async () => ({ size: 0 })),

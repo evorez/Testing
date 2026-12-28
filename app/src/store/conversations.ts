@@ -72,6 +72,62 @@ export async function saveConversations(
   }
 }
 
+/**
+ * Render a conversation as a Markdown transcript for export.
+ *
+ * Faithful by construction: quotes render as attributed blocks with
+ * the snapshot excerpt, stopped partials are marked stopped,
+ * previous revisions are listed under the message they belong to,
+ * and tool calls are named — an export must never look more
+ * complete than the chat was.
+ */
+export function conversationToMarkdown(conv: Conversation): string {
+  const lines: string[] = [
+    `# ${conv.title}`,
+    '',
+    `_Exported from Evorez Ai · ${conv.messages.length} messages_`,
+    '',
+  ];
+  if (conv.branchFrom) {
+    lines.push(
+      `_Branched from another chat at message ${conv.branchFrom.messageId}._`,
+      '',
+    );
+  }
+  for (const m of conv.messages) {
+    const who =
+      m.role === 'user'
+        ? 'You'
+        : m.role === 'tool'
+          ? 'Tool'
+          : (m.modelLabel ?? 'Evorez Ai');
+    const suffix = m.stopped ? ' (stopped)' : m.isError ? ' (error)' : '';
+    lines.push(`## ${who}${suffix}`, '');
+    if (m.quote) {
+      lines.push(`> Quoted from ${m.quote.authorLabel}:`);
+      for (const qLine of m.quote.excerpt.split('\n')) {
+        lines.push(`> ${qLine}`);
+      }
+      lines.push('');
+    }
+    lines.push(m.content, '');
+    if (m.toolCalls?.length) {
+      lines.push(
+        `_Tools used: ${m.toolCalls.map(c => c.name).join(', ')}_`,
+        '',
+      );
+    }
+    if (m.revisions?.length) {
+      lines.push(`_Edited — ${m.revisions.length} previous version(s):_`, '');
+      m.revisions.forEach((rev, i) => {
+        lines.push(`${i + 1}. ${rev.replace(/\s+/g, ' ').trim()}`);
+      });
+      lines.push('');
+    }
+  }
+  return lines.join('\n');
+}
+
 /** Build a conversation title from its first user message. */
 export function titleFromMessage(message: string): string {
   const clean = message.replace(/\s+/g, ' ').trim();
