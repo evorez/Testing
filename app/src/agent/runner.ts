@@ -2,6 +2,7 @@ import type { ChatMessage, ChatSettings, QuoteRef, ToolCall } from '../types';
 import { formatUserContent, wireContentFor } from './quotes';
 import { toolDefinitions, runTool, type ToolContext } from './tools';
 import { streamChat } from '../llama/cloud/client';
+import { modeEffect, resolveMode } from './modes';
 
 /**
  * The agent loop.
@@ -194,14 +195,29 @@ export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
   const { ctx, history, settings, toolCtx, events } = options;
   const startedAt = Date.now();
 
+  // Mode (V2 section 13) decides tools/thinking/instruction for
+  // this turn. The network gate inside toolCtx is the user's
+  // global one — the mode never widens it.
+  const effect = modeEffect(resolveMode(settings), {
+    allowNetworkTools: toolCtx.allowNetwork,
+    enableThinking: settings.enableThinking,
+  });
   const wire = toWire(history, settings);
+  if (effect.systemSuffix && wire[0]?.role === 'system') {
+    wire[0] = {
+      role: 'system',
+      content: `${wire[0].content}\n\n${effect.systemSuffix}`,
+    };
+  }
   wire.push({
     role: 'user',
     content: formatUserContent(options.userInput, options.quote),
   });
 
-  const useTools = settings.agentMode;
-  const tools = useTools ? toolDefinitions(toolCtx.allowNetwork) : undefined;
+  const useTools = effect.tools;
+  const tools = useTools
+    ? toolDefinitions(effect.networkTools)
+    : undefined;
 
   const produced: ChatMessage[] = [];
 
@@ -218,7 +234,7 @@ export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
           temperature: settings.temperature,
           top_p: settings.topP,
           stop: ['</s>', '<|im_end|>', '<|eot_id|>'],
-          ...(settings.enableThinking
+          ...(effect.thinking
             ? { enable_thinking: true, reasoning_format: 'auto' as const }
             : {}),
         } as any,

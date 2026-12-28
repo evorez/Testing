@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_SETTINGS, type ChatSettings } from '../types';
 import type { ModelEntry } from '../types';
 import type { DisclosureScope } from '../agent/quotes';
+import { isChatMode, resolveMode } from '../agent/modes';
 import {
   inferProfile,
   isPerfProfileId,
@@ -96,6 +97,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   freeModelsOnly: false,
   dailyLimitUsd: 0,
   perfProfile: 'balanced',
+  chatMode: 'chat',
 };
 
 export async function loadSettings(): Promise<PersistedSettings> {
@@ -160,6 +162,14 @@ export async function loadSettings(): Promise<PersistedSettings> {
             maxTokens: Math.round(
               clamp(parsed.maxTokens ?? DEFAULT_PERSISTED.maxTokens, 32, 4096),
             ),
+          }),
+      // Modes (V2 section 13): explicit chatMode wins; legacy
+      // agentMode booleans resolve to agent/chat so saved
+      // behaviour survives the upgrade unchanged.
+      chatMode: isChatMode(parsed.chatMode)
+        ? parsed.chatMode
+        : resolveMode({
+            agentMode: parsed.agentMode === true,
           }),
       freeModelsOnly: parsed.freeModelsOnly === true,
       dailyLimitUsd: clamp(

@@ -21,6 +21,7 @@ import { Icon, type IconName } from '../components/Icon';
 import { PERF_PROFILES, applyProfile } from '../llama/perfProfiles';
 import { cancelBenchmark, runBenchmark } from '../llama/benchmark';
 import { CATALOG } from '../llama/catalog';
+import { CHAT_MODES, resolveMode } from '../agent/modes';
 import {
   collectCandidates,
   diagnose,
@@ -752,14 +753,51 @@ export function SettingsScreen({
         </ListSection>
 
         <ListSection header="Agent">
-          <SwitchRow
-            title="Tool calling"
-            detail="Lets the model run the calculator, read files and fetch pages"
-            value={settings.agentMode}
-            onValueChange={v => updateSettings({ agentMode: v })}
-            icon="bolt"
-            iconColor="#FF9F0A"
-          />
+          <View style={styles.profileRow}>
+            {CHAT_MODES.map(m => {
+              const selected = resolveMode(settings) === m.mode;
+              return (
+                <Pressable
+                  key={m.mode}
+                  onPress={() =>
+                    updateSettings({
+                      chatMode: m.mode,
+                      agentMode: m.tools,
+                    })
+                  }
+                  accessibilityRole="button"
+                  accessibilityLabel={`${m.label} mode`}
+                  accessibilityState={{ selected }}
+                  style={[
+                    styles.profileChip,
+                    {
+                      borderColor: theme.border,
+                      backgroundColor: selected
+                        ? theme.accentWash
+                        : theme.surface,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.profileChipText,
+                      { color: selected ? theme.accent : theme.ink },
+                    ]}
+                  >
+                    {m.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            {
+              CHAT_MODES.find(m => m.mode === resolveMode(settings))
+                ?.blurb
+            }{' '}
+            Modes apply to on-device models; cloud models chat without
+            tools.
+          </Text>
           <SwitchRow
             title="Allow network tools"
             detail="Off by default. When on, the model may request web pages. Your prompts still never leave the device otherwise"
@@ -770,7 +808,7 @@ export function SettingsScreen({
           />
           <SwitchRow
             title="Show thinking / reasoning"
-            detail="For models with a reasoning channel. Costs extra tokens"
+            detail="In Chat mode, asks reasoning-capable models to show reasoning. Think mode always does. Costs extra tokens"
             value={settings.enableThinking}
             onValueChange={v => updateSettings({ enableThinking: v })}
             icon="sparkle"

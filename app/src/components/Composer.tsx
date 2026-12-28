@@ -45,6 +45,8 @@ export function Composer({
   placeholder,
   modelLabel,
   onPressModel,
+  modeLabel,
+  onPressMode,
   onPressNewChat,
   canStop,
   cloudProvider,
@@ -64,6 +66,10 @@ export function Composer({
   placeholder: string;
   modelLabel?: string;
   onPressModel?: () => void;
+  /** Current chat mode label (V2 section 13), e.g. "Agent". */
+  modeLabel?: string;
+  /** Tap the mode chip to change mode. */
+  onPressMode?: () => void;
   onPressNewChat?: () => void;
   canStop?: boolean;
   /**
@@ -216,6 +222,29 @@ export function Composer({
           )}
 
           <View style={styles.spacer} />
+
+          {onPressMode && modeLabel ? (
+            <Pressable
+              onPress={onPressMode}
+              style={[
+                styles.modelPill,
+                {
+                  backgroundColor: theme.accentWash,
+                  borderColor: theme.border,
+                },
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`Mode: ${modeLabel}. Change mode`}
+              hitSlop={TOUCH_SLOP}
+            >
+              <Text
+                style={[styles.modelText, { color: theme.ink }]}
+                numberOfLines={1}
+              >
+                {modeLabel}
+              </Text>
+            </Pressable>
+          ) : null}
 
           {onPressModel ? (
             <Pressable

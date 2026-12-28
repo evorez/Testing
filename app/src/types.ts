@@ -169,8 +169,14 @@ export type ChatSettings = {
   contextSize: number;
   threads: number;
   gpuLayers: number;
-  /** Enable the tool-calling agent loop. */
+  /**
+   * Enable the tool-calling agent loop. Legacy: superseded by
+   * `chatMode` (V2 section 13). Kept so settings saved by older
+   * builds still resolve (true → 'agent' mode).
+   */
   agentMode: boolean;
+  /** Active chat mode (V2 section 13); absent on legacy settings. */
+  chatMode?: import('./agent/modes').ChatMode;
   /** Enable the "thinking"/reasoning parser for models that support it. */
   enableThinking: boolean;
 };

@@ -23,6 +23,7 @@ import { ChatIntro } from '../components/ChatIntro';
 import { Icon } from '../components/Icon';
 import { radius, spacing } from '../theme';
 import { runCloudTurn, runTurn } from '../agent/runner';
+import { modeLabel, nextMode, resolveMode } from '../agent/modes';
 import type { ChatMessage } from '../types';
 import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
@@ -1215,6 +1216,12 @@ export function ChatScreen({
                 : undefined
             }
             onPressModel={() => setPickerOpen(true)}
+            modeLabel={modeLabel(resolveMode(settings))}
+            onPressMode={() =>
+              updateSettings({
+                chatMode: nextMode(resolveMode(settings)),
+              })
+            }
             onPressNewChat={handleNewChat}
             quote={quote}
             onRemoveQuote={() => setQuote(null)}
