@@ -49,6 +49,9 @@ Commands are quoted; outcomes are copied from their output.
 | Preview assertions | npm run check (preview/) | PASS — 17 assertions |
 | Hook direct invocation | JSON payloads piped into each hook in .claude/hooks/ | PASS — UserPromptSubmit and SessionStart inject context (handoff excerpt present); PostToolUse blocks a deliberately broken Python file and allows a valid one; Stop blocks once on a dirty tree and allows on stop_hook_active (no loop) |
 
+| Pipeline CI (validator + tests) | GitHub Actions run 52256155235 on commit 47a622d | PASS |
+| App CI (typecheck/lint/Jest) | GitHub Actions run 52256155147 on commit 47a622d | PASS |
+
 Live Claude Code session behaviour (event firing inside the editor)
 is NOT covered by the rows above; see KI-004 in KNOWN_ISSUES.md.
 

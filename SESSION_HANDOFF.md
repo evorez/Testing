@@ -26,8 +26,10 @@ published v0.5.0 tree without changing application behaviour.
 - Engineering-system installation re-verified the same gates locally
   on 2026-12-28 (all PASS, same counts) plus: pipeline validator
   PASS (45 skills, 0 warnings), pipeline tests 11/11 PASS, hooks
-  verified by direct invocation. Pipeline CI disposition is checked
-  on the pushed branch after this commit lands.
+  verified by direct invocation. On the pushed installation commit
+  (47a622d) both PR checks went green: pipeline validation
+  (run 52256155235) and app CI typecheck/lint/test
+  (run 52256155147).
 - This installation commit is the new HEAD; confirm with git log
   rather than trusting this line blindly.
 
