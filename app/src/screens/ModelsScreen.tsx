@@ -35,6 +35,12 @@ import {
 } from '../llama/downloader';
 import { fitRating } from '../llama/fit';
 import {
+  loadQueue,
+  recordFromModel,
+  saveQueue,
+  type QueueRecord,
+} from '../store/downloadQueue';
+import {
   familyFromArchitecture,
   formatParams,
   readGgufMetadata,
@@ -119,6 +125,37 @@ export function ModelsScreen() {
   const handles = useRef<Record<string, DownloadHandle | undefined>>({});
   /** Models the user stopped, so the message says so. */
   const cancelled = useRef<Set<string>>(new Set());
+
+  // Persistent download records (V2 section 07): restored on open,
+  // with anything cut off mid-download shown as interrupted.
+  const [queue, setQueue] = useState<QueueRecord[]>([]);
+  const queueRef = useRef<QueueRecord[]>([]);
+  const applyRecord = useCallback((record: QueueRecord) => {
+    queueRef.current = record.state === 'done'
+      ? queueRef.current.filter(r => r.key !== record.key)
+      : [record, ...queueRef.current.filter(r => r.key !== record.key)];
+    setQueue(queueRef.current);
+    void saveQueue(queueRef.current);
+  }, []);
+  useEffect(() => {
+    let alive = true;
+    loadQueue().then(records => {
+      if (!alive) return;
+      queueRef.current = records;
+      setQueue(records);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const dismissRecord = useCallback(
+    (key: string) => {
+      queueRef.current = queueRef.current.filter(r => r.key !== key);
+      setQueue(queueRef.current);
+      void saveQueue(queueRef.current);
+    },
+    [],
+  );
   /** Bumped on every sync so a stale one cannot overwrite a newer one. */
   const syncToken = useRef(0);
   /** Whether the screen is still mounted, so no state is set after it goes. */
@@ -371,6 +408,7 @@ export function ModelsScreen() {
         return;
       }
 
+      let lastReceived = 0;
       try {
         // Mark the model as downloading straight away. Waiting for the
         // first progress event left the card looking idle — and
@@ -379,11 +417,13 @@ export function ModelsScreen() {
           ...prev,
           [model.id]: { received: 0, total: 0, fraction: 0, speed: 0 },
         }));
+        applyRecord(recordFromModel(model, 'active'));
 
         const handle = downloadModel(
           model.repo,
           model.file,
           p => {
+            lastReceived = p.received;
             setProgress(prev => ({ ...prev, [model.id]: p }));
           },
           {
@@ -422,6 +462,10 @@ export function ModelsScreen() {
           });
         }
         setDownloaded(prev => ({ ...prev, [model.id]: true }));
+        applyRecord({
+          ...recordFromModel(model, 'done'),
+          received: lastReceived,
+        });
 
         await selectModel(model);
         await ensureModelLoaded(model);
@@ -429,6 +473,14 @@ export function ModelsScreen() {
         handles.current[model.id] = undefined;
         cancelled.current.delete(model.id);
         const message = (err as Error).message;
+        applyRecord({
+          ...recordFromModel(
+            model,
+            message === 'Download cancelled' ? 'cancelled' : 'failed',
+          ),
+          received: lastReceived ?? 0,
+          error: message,
+        });
         Alert.alert(
           message === 'Download cancelled' ? 'Download cancelled' : 'Download failed',
           message === 'Download cancelled'
@@ -450,10 +502,24 @@ export function ModelsScreen() {
       selectModel,
       ensureModelLoaded,
       registerCustomModel,
+      applyRecord,
     ],
   );
 
   /** Stop a download that is already running. */
+  /** Rebuild a minimal entry from a queue record, for retry/cancel. */
+  const queueEntry = useCallback(
+    (r: QueueRecord): ModelEntry => ({
+      ...r.model,
+      params: '',
+      quant: '',
+      family: '',
+      license: 'unknown',
+      uncensored: false,
+    }),
+    [],
+  );
+
   const cancelDownload = useCallback((model: ModelEntry) => {
     cancelled.current.add(model.id);
     handles.current[model.id]?.cancel();
@@ -732,6 +798,77 @@ export function ModelsScreen() {
                 onCancel={() => cancelDownload(model)}
               />
             ))}
+          </ListSection>
+        ) : null}
+
+        {queue.length ? (
+          <ListSection header="Downloads">
+            {queue.map(record => {
+              const label =
+                record.state === 'active'
+                  ? 'Downloading…'
+                  : record.state === 'interrupted'
+                    ? 'Interrupted — the app closed before it finished'
+                    : record.state === 'failed'
+                      ? 'Failed'
+                      : record.state === 'cancelled'
+                        ? 'Stopped'
+                        : 'Waiting';
+              return (
+                <View key={record.key} style={styles.queueRow}>
+                  <View style={styles.queueText}>
+                    <Text
+                      style={[styles.queueName, { color: theme.ink }]}
+                      numberOfLines={1}
+                    >
+                      {record.model.name}
+                    </Text>
+                    <Text
+                      style={[styles.queueMeta, { color: theme.inkFaint }]}
+                      numberOfLines={2}
+                    >
+                      {record.error
+                        ? `${label} · ${record.error}`
+                        : label}
+                    </Text>
+                  </View>
+                  {record.state === 'active' ? (
+                    <Pressable
+                      onPress={() => cancelDownload(queueEntry(record))}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Cancel download of ${record.model.name}`}
+                      style={[styles.queueButton, { borderColor: theme.border }]}
+                    >
+                      <Text style={[styles.queueButtonText, { color: theme.inkSoft }]}>
+                        Stop
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <>
+                      <Pressable
+                        onPress={() => handleDownload(queueEntry(record))}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Retry download of ${record.model.name}`}
+                        style={[styles.queueButton, { borderColor: theme.border }]}
+                      >
+                        <Text style={[styles.queueButtonText, { color: theme.accent }]}>
+                          Retry
+                        </Text>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => dismissRecord(record.key)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Dismiss ${record.model.name} download`}
+                        hitSlop={8}
+                        style={styles.queueDismiss}
+                      >
+                        <Icon name="close" size={15} color={theme.inkSoft} />
+                      </Pressable>
+                    </>
+                  )}
+                </View>
+              );
+            })}
           </ListSection>
         ) : null}
 
@@ -1188,6 +1325,23 @@ function formatBytes(bytes?: number): string {
 }
 
 const styles = StyleSheet.create({
+  queueRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingVertical: spacing.sm,
+  },
+  queueText: { flex: 1, minWidth: 0 },
+  queueName: { fontSize: 15, fontWeight: '500' },
+  queueMeta: { fontSize: 12.5, lineHeight: 17, marginTop: 1 },
+  queueButton: {
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 2,
+  },
+  queueButtonText: { fontSize: 13, fontWeight: '600' },
+  queueDismiss: { padding: spacing.xs },
   safe: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
 
