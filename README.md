@@ -252,7 +252,7 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │                             SoC regex fix + thinking-tag fix
 │   ├── scripts/verify-native-artifacts.js
 │   │                             checks the published llama.rn prebuilts
-│   └── __tests__/                221 tests
+│   └── __tests__/                224 tests
 │
 ├── preview/                      browser preview of the interface (see below)
 │                                 renders the real components via
@@ -331,7 +331,7 @@ Reference implementations cloned into `tools/` (gitignored):
 cd app
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm test            # 221 tests
+npm test            # 224 tests
 ```
 
 All green. The test suite covers the parts that actually matter:
@@ -359,6 +359,7 @@ back unnoticed:
 | `__tests__/cloud-providers.test.ts` | The provider list and its addresses; the cloud model id, which has to survive OpenRouter's `:free` suffix; a refused key, a key that wants a paid plan, an error body that is not JSON; and the stream itself — including the frame that arrives split across two progress events. That last one caught a real bug: XHR's `responseText` is the whole body so far, so the client was handing the same tokens over again and again. |
 | `__tests__/ios-controls.test.tsx` | The settings screen has no `−`/`+` buttons, and the controls are real: the switch flips and is 51 × 31 points, the slider moves the value when the track is pressed and lands on its steps, and a screen reader can nudge it. |
 | `__tests__/cloud-chat.test.tsx` | A cloud turn reaches the provider with the right key, model, system prompt and history, and a provider failure becomes a message rather than a crash. |
+| `__tests__/scroll-indicator.test.tsx` | The grey bar that stood on the edge of the screen in a device screenshot — Android's own scroll indicator, mirrored to the other side on one screen and not the next — is turned off on every scrollable screen. iOS's fades away; a solid bar that never fades does not belong here. |
 
 ### What runs in CI
 

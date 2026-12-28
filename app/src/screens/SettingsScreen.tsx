@@ -118,7 +118,13 @@ export function SettingsScreen({
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        // Android draws a solid grey scroll indicator on the edge of the
+        // screen. iOS's fades away after a moment and is barely there to
+        // begin with, so the app does not show one at all.
+        showsVerticalScrollIndicator={false}
+      >
         <LargeTitle>Settings</LargeTitle>
 
         <ListSection

@@ -39,25 +39,42 @@ export function IOSSwitch({
   accessibilityLabel?: string;
 }) {
   const theme = useTheme();
-  const progress = useRef(new Animated.Value(value ? 1 : 0)).current;
+
+  // Two values, because the knob and the track are animated by two
+  // different engines.
+  //
+  // The native driver can move a transform but cannot fade a colour:
+  // asking it to animate `backgroundColor` is refused, and the colour
+  // simply does not change. So the knob travels on the native driver —
+  // where the motion is smooth and off the JS thread — and the track's
+  // colour is faded on the JS driver, which can do colours.
+  const knobProgress = useRef(new Animated.Value(value ? 1 : 0)).current;
+  const colorProgress = useRef(new Animated.Value(value ? 1 : 0)).current;
 
   useEffect(() => {
-    Animated.timing(progress, {
+    Animated.timing(knobProgress, {
       toValue: value ? 1 : 0,
       duration: 220,
       easing: Easing.bezier(0.25, 0.1, 0.25, 1),
       useNativeDriver: true,
     }).start();
-  }, [value, progress]);
 
-  const knobLeft = progress.interpolate({
+    Animated.timing(colorProgress, {
+      toValue: value ? 1 : 0,
+      duration: 220,
+      easing: Easing.bezier(0.25, 0.1, 0.25, 1),
+      useNativeDriver: false,
+    }).start();
+  }, [value, knobProgress, colorProgress]);
+
+  const knobLeft = knobProgress.interpolate({
     inputRange: [0, 1],
     outputRange: [2, 2 + TRAVEL],
   });
 
   // The track's colour crosses over as the knob travels, the way iOS
   // fades the green in rather than snapping it.
-  const trackColor = progress.interpolate({
+  const trackColor = colorProgress.interpolate({
     inputRange: [0, 0.5, 1],
     outputRange: [theme.switchOff, theme.switchOff, theme.switchOn],
   });

@@ -431,6 +431,10 @@ export function ChatScreen({
             listRef.current?.scrollToEnd({ animated: true })
           }
           keyboardDismissMode="interactive"
+          // Android draws a solid grey scroll indicator on the edge of
+          // the screen. iOS's fades away after a moment and is barely
+          // there to begin with, so the app does not show one at all.
+          showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <ChatIntro
               style={styles.empty}

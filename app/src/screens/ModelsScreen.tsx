@@ -564,6 +564,10 @@ export function ModelsScreen() {
       <ScrollView
         contentContainerStyle={styles.content}
         keyboardShouldPersistTaps="handled"
+        // Android draws a solid grey scroll indicator on the edge of the
+        // screen. iOS's fades away after a moment and is barely there to
+        // begin with, so the app does not show one at all.
+        showsVerticalScrollIndicator={false}
       >
         <LargeTitle>Models</LargeTitle>
 
