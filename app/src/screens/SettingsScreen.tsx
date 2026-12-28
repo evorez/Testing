@@ -118,6 +118,13 @@ export function SettingsScreen({
     selectedModel,
     ensureModelLoaded,
     agents,
+    memories,
+    turnMemories,
+    addMemoryAction,
+    deleteMemoryAction,
+    clearMemoriesAction,
+    conversations,
+    activeConversationId,
     updateAgentAction,
     duplicateAgentAction,
     deleteAgentAction,
@@ -145,6 +152,22 @@ export function SettingsScreen({
       temp: agent.temperature ?? settings.temperature,
     });
   };
+
+  // ── personal memory (V2 section 18) ────────────────────────────
+  const [memoryDraft, setMemoryDraft] = useState('');
+  const [memoryScope, setMemoryScope] = useState<'global' | 'project' | 'agent'>(
+    'global',
+  );
+  const [memoryQuery, setMemoryQuery] = useState('');
+  const [memoryError, setMemoryError] = useState<string | null>(null);
+  const activeConversation =
+    conversations.find(c => c.id === activeConversationId) ?? null;
+  const visibleMemories = memories.filter(
+    m =>
+      !memoryQuery.trim() ||
+      m.text.toLowerCase().includes(memoryQuery.trim().toLowerCase()),
+  );
+  const sentMemoryIds = new Set(turnMemories.map(m => m.id));
 
   const saveAgentDraft = () => {
     if (!editingAgentId) return;
@@ -1066,6 +1089,190 @@ export function SettingsScreen({
               </ListRow>
             );
           })}
+        </ListSection>
+
+        <ListSection header="Personal memory">
+          <SwitchRow
+            title="Remember things"
+            detail={
+              settings.memoryEnabled
+                ? 'On: in-scope memories join every chat’s instructions. Secrets are refused.'
+                : 'Off: nothing is remembered, and stored memories are never sent.'
+            }
+            value={settings.memoryEnabled}
+            onValueChange={v => updateSettings({ memoryEnabled: v })}
+            icon="heart"
+            iconColor="#FF375F"
+          />
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            {memories.length} memor
+            {memories.length === 1 ? 'y' : 'ies'} stored ·{' '}
+            {turnMemories.length} sent with chats right now
+            {settings.memoryEnabled ? '' : ' (memory is off)'}.
+          </Text>
+          <View style={styles.agentEditor}>
+            <TextInput
+              value={memoryDraft}
+              onChangeText={t => {
+                setMemoryDraft(t);
+                setMemoryError(null);
+              }}
+              placeholder="Remember that…"
+              placeholderTextColor={theme.inkFaint}
+              accessibilityLabel="Memory to add"
+              autoCorrect={false}
+              style={[
+                styles.agentInput,
+                { color: theme.ink, borderColor: theme.border },
+              ]}
+            />
+            <View style={styles.profileRow}>
+              {(
+                [
+                  ['global', 'Global'],
+                  ...(activeConversation?.projectId
+                    ? [['project', 'This project'] as const]
+                    : []),
+                  ...(settings.activeAgentId
+                    ? [['agent', 'Active agent'] as const]
+                    : []),
+                ] as Array<['global' | 'project' | 'agent', string]>
+              ).map(([scope, label]) => {
+                const selected = memoryScope === scope;
+                return (
+                  <Pressable
+                    key={scope}
+                    onPress={() => setMemoryScope(scope)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${label} memory scope`}
+                    accessibilityState={{ selected }}
+                    style={[
+                      styles.profileChip,
+                      {
+                        borderColor: theme.border,
+                        backgroundColor: selected
+                          ? theme.accentWash
+                          : theme.surface,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.profileChipText,
+                        { color: selected ? theme.accent : theme.ink },
+                      ]}
+                    >
+                      {label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              <Pressable
+                onPress={() => {
+                  const scopeId =
+                    memoryScope === 'project'
+                      ? activeConversation?.projectId
+                      : memoryScope === 'agent'
+                        ? (settings.activeAgentId ?? undefined)
+                        : undefined;
+                  const result = addMemoryAction(
+                    memoryDraft,
+                    memoryScope,
+                    scopeId,
+                  );
+                  if (result.ok) {
+                    setMemoryDraft('');
+                  } else {
+                    setMemoryError(result.reason ?? 'Could not add memory.');
+                  }
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Add memory"
+                style={[
+                  styles.profileChip,
+                  {
+                    borderColor: theme.border,
+                    backgroundColor: theme.accentWash,
+                  },
+                ]}
+              >
+                <Text
+                  style={[styles.profileChipText, { color: theme.accent }]}
+                >
+                  Remember
+                </Text>
+              </Pressable>
+            </View>
+            {memoryError ? (
+              <Text style={[styles.profileBlurb, { color: theme.danger }]}>
+                {memoryError}
+              </Text>
+            ) : null}
+            {memories.length > 3 ? (
+              <TextInput
+                value={memoryQuery}
+                onChangeText={setMemoryQuery}
+                placeholder="Search memories"
+                placeholderTextColor={theme.inkFaint}
+                accessibilityLabel="Search memories"
+                autoCorrect={false}
+                style={[
+                  styles.agentInput,
+                  { color: theme.ink, borderColor: theme.border },
+                ]}
+              />
+            ) : null}
+          </View>
+          {visibleMemories.map((m, i) => (
+            <ListRow
+              key={m.id}
+              title={m.text}
+              detail={
+                m.scope === 'global'
+                  ? 'Global'
+                  : m.scope === 'project'
+                    ? 'Project'
+                    : 'Agent'
+              }
+              value={sentMemoryIds.has(m.id) ? 'Sent in chats' : undefined}
+              last={i === visibleMemories.length - 1 && memories.length === 0}
+            >
+              <View style={styles.agentButtons}>
+                <Pressable
+                  onPress={() => deleteMemoryAction(m.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Forget memory: ${m.text}`}
+                  style={[
+                    styles.profileChip,
+                    {
+                      borderColor: theme.danger,
+                      backgroundColor: theme.surface,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[styles.profileChipText, { color: theme.danger }]}
+                  >
+                    Forget
+                  </Text>
+                </Pressable>
+              </View>
+            </ListRow>
+          ))}
+          {visibleMemories.length === 0 && memories.length > 0 ? (
+            <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+              No memories match “{memoryQuery.trim()}”.
+            </Text>
+          ) : null}
+          {memories.length > 0 ? (
+            <ListRow
+              title="Forget everything"
+              detail="Deletes every stored memory. Chats are not touched."
+              destructive
+              last
+              onPress={() => clearMemoriesAction()}
+            />
+          ) : null}
         </ListSection>
 
         <ListSection header="Memory">

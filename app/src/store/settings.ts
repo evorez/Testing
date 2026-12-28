@@ -72,6 +72,11 @@ export type PersistedSettings = ChatSettings & {
    * slider flips this to 'custom' — the label follows the values.
    */
   perfProfile: PerfProfileId;
+  /**
+   * Personal memory (V2 section 18). Off by default: when off,
+   * nothing is remembered and nothing stored is ever sent.
+   */
+  memoryEnabled: boolean;
   /** Active custom agent (V2 section 15); null = no agent. */
   activeAgentId: string | null;
 };
@@ -100,6 +105,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   dailyLimitUsd: 0,
   perfProfile: 'balanced',
   activeAgentId: null,
+  memoryEnabled: false,
   chatMode: 'chat',
 };
 
@@ -174,6 +180,7 @@ export async function loadSettings(): Promise<PersistedSettings> {
         : resolveMode({
             agentMode: parsed.agentMode === true,
           }),
+      memoryEnabled: parsed.memoryEnabled === true,
       activeAgentId:
         typeof parsed.activeAgentId === 'string' ? parsed.activeAgentId : null,
       freeModelsOnly: parsed.freeModelsOnly === true,

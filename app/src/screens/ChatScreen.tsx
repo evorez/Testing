@@ -25,6 +25,7 @@ import { radius, spacing } from '../theme';
 import { runCloudTurn, runTurn } from '../agent/runner';
 import { modeLabel, nextMode, resolveMode } from '../agent/modes';
 import { applyAgent } from '../store/agents';
+import { memoryBlock } from '../store/memory';
 import type { ChatMessage } from '../types';
 import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
@@ -79,6 +80,7 @@ export function ChatScreen({
     conversations,
     projects,
     activeAgent,
+    turnMemories,
     createProjectAction,
     deleteProjectAction,
     moveConversationToProject,
@@ -190,10 +192,16 @@ export function ChatScreen({
    * temperature (when set) overrides the chat setting — for local
    * and cloud turns alike, and visible in the cloud preflight.
    */
-  const turnSettings = useMemo(
-    () => applyAgent(settings, activeAgent),
-    [settings, activeAgent],
-  );
+  const turnSettings = useMemo(() => {
+    const withAgent = applyAgent(settings, activeAgent);
+    if (!settings.memoryEnabled) return withAgent;
+    const block = memoryBlock(turnMemories);
+    if (!block) return withAgent;
+    return {
+      ...withAgent,
+      systemPrompt: `${withAgent.systemPrompt}\n\n${block}`,
+    };
+  }, [settings, activeAgent, turnMemories]);
 
   const preflightPreview = useMemo(() => {
     if (!preflight || !selectedModel?.cloud) return null;

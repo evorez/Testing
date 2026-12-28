@@ -33,6 +33,15 @@ import {
   type Project,
 } from './projects';
 import {
+  loadMemories,
+  saveMemories,
+  addMemory as buildAddMemory,
+  removeMemory as buildRemoveMemory,
+  memoriesForTurn,
+  type MemoryEntry,
+  type MemoryScope,
+} from './memory';
+import {
   loadAgents,
   saveAgents,
   duplicateAgent as buildDuplicateAgent,
@@ -94,6 +103,16 @@ type AppContextValue = {
   ) => void;
   duplicateAgentAction: (id: string) => void;
   deleteAgentAction: (id: string) => void;
+  memories: MemoryEntry[];
+  /** Memories this turn may include (scope + budget applied). */
+  turnMemories: MemoryEntry[];
+  addMemoryAction: (
+    text: string,
+    scope: MemoryScope,
+    scopeId?: string,
+  ) => { ok: boolean; reason?: string };
+  deleteMemoryAction: (id: string) => void;
+  clearMemoriesAction: () => void;
   /**
    * Replace a user message's content, keeping the previous text in
    * its revision history. Returns false when not found.
@@ -212,6 +231,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [agents, setAgents] = useState<AgentPreset[]>([]);
+  const [memories, setMemories] = useState<MemoryEntry[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(null);
@@ -249,6 +269,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setConversations(stored);
       loadProjects().then(setProjects);
       loadAgents().then(setAgents);
+      loadMemories().then(setMemories);
 
       const model =
         (loaded.selectedModelId
@@ -332,6 +353,73 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [conversations],
   );
+
+  const activeConversationForMemory = conversations.find(
+    c => c.id === activeConversationId,
+  );
+
+  const turnMemories = useMemo(() => {
+    if (!settings.memoryEnabled) return [];
+    return memoriesForTurn(memories, {
+      projectId: activeConversationForMemory?.projectId,
+      agentId: settings.activeAgentId ?? undefined,
+    }).included;
+  }, [
+    settings.memoryEnabled,
+    settings.activeAgentId,
+    memories,
+    activeConversationForMemory,
+  ]);
+
+  const addMemoryAction = useCallback(
+    (
+      text: string,
+      scope: MemoryScope,
+      scopeId?: string,
+    ): { ok: boolean; reason?: string } => {
+      // Validity from current state, same pattern as edits:
+      // addMemory is pure over the list, so decide against it now.
+      const id = `mem_${Date.now().toString(36)}${Math.floor(
+        Math.random() * 1e6,
+      ).toString(36)}`;
+      const { result } = buildAddMemory(
+        memories,
+        text,
+        scope,
+        scopeId,
+        id,
+        Date.now(),
+      );
+      if (!result.ok) return { ok: false, reason: result.reason };
+      setMemories(prev => {
+        const next = buildAddMemory(
+          prev,
+          text,
+          scope,
+          scopeId,
+          id,
+          Date.now(),
+        ).entries;
+        void saveMemories(next);
+        return next;
+      });
+      return { ok: true };
+    },
+    [memories],
+  );
+
+  const deleteMemoryAction = useCallback((id: string) => {
+    setMemories(prev => {
+      const next = buildRemoveMemory(prev, id);
+      void saveMemories(next);
+      return next;
+    });
+  }, []);
+
+  const clearMemoriesAction = useCallback(() => {
+    setMemories([]);
+    void saveMemories([]);
+  }, []);
 
   const activeAgent = useMemo(
     () =>
@@ -744,6 +832,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateAgentAction,
       duplicateAgentAction,
       deleteAgentAction,
+      memories,
+      turnMemories,
+      addMemoryAction,
+      deleteMemoryAction,
+      clearMemoriesAction,
       editMessage,
       spliceReplaceMessage,
       renameConversation,
@@ -784,6 +877,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateAgentAction,
       duplicateAgentAction,
       deleteAgentAction,
+      memories,
+      turnMemories,
+      addMemoryAction,
+      deleteMemoryAction,
+      clearMemoriesAction,
       editMessage,
       spliceReplaceMessage,
       renameConversation,
