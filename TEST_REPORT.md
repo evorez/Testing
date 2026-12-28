@@ -93,9 +93,16 @@ verification remain pending (KI-002/KI-010) and are not claimed.
 | P2-D download queue `bb5f70b` | download-queue 4/4 | Jest 268 PASS |
 | P3-1 cloud catalogues `299f460` | cloud-catalog 6/6 (key never stored; Local Only zero-network) | Jest 274 PASS |
 | P3-2 disclosure scopes `0aa2ff8` | quotes scope matrix 5/5 | Jest 279 PASS |
+| P3-3 cost policy `a4a9820` | cloud-pricing 10/10 | Jest 289 PASS |
+| P4-1 branches `12fb290` | branches 5/5 | Jest 294 PASS |
+| P4-2 edit revisions `b874534` | edit-revisions 4/4 | Jest 298 PASS |
+| P4-3 drawer search `468243a` | drawer-search 3/3 | Jest 301 PASS |
+| P4-4 regenerate `e18e380` | regenerate 2/2 | Jest 303 PASS |
+| P4-5 cross-chat quotes `a83a696` | cross-chat-quote 4/4 | Jest 307 PASS |
+| P4-6 chat export `da9ff59` | export-chat 3/3 | Jest 310 PASS |
 
 Final local gates for the phase: `tsc --noEmit` PASS,
-`eslint` 0 errors, Jest **32 suites / 279 tests PASS**, preview
+`eslint` 0 errors, Jest **39 suites / 310 tests PASS**, preview
 check **17 assertions PASS**, pipeline validator PASS, pipeline
 tests **14/14 PASS**. Branch `arena/c31ed2f6-testing` is ahead of
 the pushed `de90b0d` by these local commits only; no push, no CI
