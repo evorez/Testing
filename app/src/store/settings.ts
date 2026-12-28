@@ -57,6 +57,10 @@ export type PersistedSettings = ChatSettings & {
    * The preflight can widen it per send; the choice is remembered.
    */
   cloudScope: DisclosureScope;
+  /** Block cloud sends to models not listed as free (V2 section 12). */
+  freeModelsOnly: boolean;
+  /** Estimated USD/day budget for cloud sends; 0 = no limit. */
+  dailyLimitUsd: number;
 };
 
 export type CloudProviderSettings = {
@@ -79,6 +83,8 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   allowCloudModels: true,
   favoriteModelIds: [],
   cloudScope: 'message-quote',
+  freeModelsOnly: false,
+  dailyLimitUsd: 0,
 };
 
 export async function loadSettings(): Promise<PersistedSettings> {
@@ -125,6 +131,14 @@ export async function loadSettings(): Promise<PersistedSettings> {
         parsed.cloudScope === 'full-thread'
           ? parsed.cloudScope
           : 'message-quote',
+      freeModelsOnly: parsed.freeModelsOnly === true,
+      dailyLimitUsd: clamp(
+        typeof parsed.dailyLimitUsd === 'number'
+          ? parsed.dailyLimitUsd
+          : 0,
+        0,
+        1000,
+      ),
     };
   } catch {
     return { ...DEFAULT_PERSISTED };

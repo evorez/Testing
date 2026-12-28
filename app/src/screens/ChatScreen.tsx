@@ -33,6 +33,18 @@ import {
   useCloudCatalogs,
 } from '../llama/cloud/catalog';
 import {
+  estimateCostUsd,
+  estimateTokens,
+  evaluateSpendPolicy,
+  formatUsd,
+} from '../llama/cloud/pricing';
+import {
+  loadSpend,
+  recordSpend,
+  summarizeToday,
+  type SpendRecord,
+} from '../store/cloudSpend';
+import {
   DISCLOSURE_SCOPES,
   buildQuote,
   buildSendPreview,
@@ -117,6 +129,20 @@ export function ChatScreen({
     refresh: refreshCloudCatalogs,
   } = useCloudCatalogs(cloudProviders, settings.allowCloudModels);
 
+  const [spend, setSpend] = useState<SpendRecord[]>([]);
+  const spendRef = useRef<SpendRecord[]>([]);
+  useEffect(() => {
+    let alive = true;
+    loadSpend().then(records => {
+      if (!alive) return;
+      spendRef.current = records;
+      setSpend(records);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const cloudModels = useMemo(
     () => buildCloudEntries(cloudProviders, cloudCatalogs),
     [cloudProviders, cloudCatalogs],
@@ -148,6 +174,36 @@ export function ChatScreen({
     selectedModel,
     settings.systemPrompt,
     activeMessages,
+  ]);
+
+  const preflightPolicy = useMemo(() => {
+    if (!preflight || !preflightPreview || !selectedModel?.cloud) return null;
+    const catalogModel = cloudCatalogs[
+      selectedModel.cloud.providerId
+    ]?.find(m => m.id === selectedModel.cloud?.modelId);
+    const today = summarizeToday(spend, Date.now());
+    const promptText = preflightPreview.parts.map(p => p.text).join('\n');
+    const estimate = estimateCostUsd(
+      catalogModel,
+      promptText,
+      settings.maxTokens,
+    );
+    const policy = evaluateSpendPolicy({
+      model: catalogModel,
+      freeModelsOnly: settings.freeModelsOnly,
+      spentTodayUsd: today.knownUsd,
+      dailyLimitUsd: settings.dailyLimitUsd,
+    });
+    return { ...policy, catalogModel, today, estimate };
+  }, [
+    preflight,
+    preflightPreview,
+    selectedModel,
+    cloudCatalogs,
+    spend,
+    settings.freeModelsOnly,
+    settings.dailyLimitUsd,
+    settings.maxTokens,
   ]);
 
   const allModels = useMemo(
@@ -361,6 +417,35 @@ export function ChatScreen({
         });
 
         cloudSignalRef.current = null;
+        // Estimated-spend ledger (labelled estimate, never a bill).
+        {
+          const completionText = produced
+            .filter(m => m.role === 'assistant')
+            .map(m => m.content)
+            .join('\n');
+          const promptText = [
+            ...history.map(m => m.content),
+            text,
+          ].join('\n');
+          const catalogModel = cloudCatalogs[
+            selectedModel.cloud.providerId
+          ]?.find(m => m.id === selectedModel.cloud?.modelId);
+          void recordSpend(spendRef.current, {
+            at: Date.now(),
+            providerId: selectedModel.cloud.providerId,
+            modelId: selectedModel.cloud.modelId,
+            promptTokens: estimateTokens(promptText),
+            completionTokens: estimateTokens(completionText),
+            estimatedUsd: estimateCostUsd(
+              catalogModel,
+              promptText,
+              estimateTokens(completionText),
+            ),
+          }).then(next => {
+            spendRef.current = next;
+            setSpend(next);
+          });
+        }
         // A stopped turn keeps whatever arrived, labelled as stopped
         // rather than presented as a finished answer (V2 section 16).
         appendMessages(
@@ -482,6 +567,7 @@ export function ChatScreen({
     setIsBusy,
     engineStatus,
     cloudProviders,
+    cloudCatalogs,
   ]);
 
   /**
@@ -868,6 +954,45 @@ export function ChatScreen({
                 keeps your draft and quote.
               </Text>
 
+              {preflightPolicy ? (
+                <View style={styles.preflightCost}>
+                  <Text
+                    style={[
+                      styles.preflightCostText,
+                      { color: theme.inkSoft },
+                    ]}
+                  >
+                    {preflightPolicy.class === 'free'
+                      ? 'This model is listed as free.'
+                      : preflightPolicy.estimate !== null
+                        ? `Estimated cost of this send: up to ${formatUsd(
+                            preflightPolicy.estimate,
+                          )} (estimate).`
+                        : 'Cost unknown — this provider has not published pricing the app can read.'}
+                    {preflightPolicy.today.requests > 0
+                      ? ` Today’s estimated spend: ${formatUsd(
+                          preflightPolicy.today.knownUsd,
+                        )}${
+                          preflightPolicy.today.unpricedRequests > 0
+                            ? ` (+${preflightPolicy.today.unpricedRequests} unpriced)`
+                            : ''
+                        }.`
+                      : ''}
+                  </Text>
+                  {!preflightPolicy.allowed && preflightPolicy.reason ? (
+                    <Text
+                      style={[
+                        styles.preflightCostText,
+                        styles.preflightBlocked,
+                        { color: theme.ember },
+                      ]}
+                    >
+                      {preflightPolicy.reason}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : null}
+
               <View style={styles.preflightButtons}>
                 <Pressable
                   onPress={() => setPreflight(null)}
@@ -894,9 +1019,20 @@ export function ChatScreen({
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={`Send to ${preflightPreview.providerName}`}
+                  accessibilityState={{
+                    disabled: preflightPolicy
+                      ? !preflightPolicy.allowed
+                      : false,
+                  }}
+                  disabled={
+                    preflightPolicy ? !preflightPolicy.allowed : false
+                  }
                   style={[
                     styles.preflightConfirm,
                     { backgroundColor: theme.accentFill },
+                    preflightPolicy && !preflightPolicy.allowed
+                      ? styles.preflightConfirmDisabled
+                      : null,
                   ]}
                 >
                   <Text style={styles.preflightConfirmText}>
@@ -986,6 +1122,10 @@ const styles = StyleSheet.create({
   },
   preflightPartText: { fontSize: 14, lineHeight: 20 },
   preflightNote: { fontSize: 12.5, marginTop: spacing.sm },
+  preflightCost: { marginTop: spacing.sm },
+  preflightCostText: { fontSize: 12.5, lineHeight: 17 },
+  preflightBlocked: { marginTop: spacing.xs, fontWeight: '600' },
+  preflightConfirmDisabled: { opacity: 0.45 },
   preflightButtons: {
     flexDirection: 'row',
     gap: spacing.sm,

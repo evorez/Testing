@@ -22,6 +22,12 @@ export type CloudModel = {
   name: string;
   /** The context window, when the provider says. */
   contextLength?: number;
+  /**
+   * Per-token prices in USD when the provider publishes them
+   * (OpenRouter does; many others do not). Absent means unknown —
+   * never read as free.
+   */
+  pricing?: { promptPerToken?: number; completionPerToken?: number };
 };
 
 export type CloudError = Error & {
@@ -148,10 +154,26 @@ export async function listModels(
       const contextLength =
         Number(item?.context_length ?? item?.contextLength ?? item?.max_context_length) ||
         undefined;
+      const promptPrice = Number(item?.pricing?.prompt);
+      const completionPrice = Number(item?.pricing?.completion);
+      const hasPrompt =
+        item?.pricing?.prompt !== undefined && Number.isFinite(promptPrice);
+      const hasCompletion =
+        item?.pricing?.completion !== undefined &&
+        Number.isFinite(completionPrice);
+      const pricing: CloudModel['pricing'] = hasPrompt
+        ? {
+            promptPerToken: promptPrice,
+            ...(hasCompletion
+              ? { completionPerToken: completionPrice }
+              : {}),
+          }
+        : undefined;
       return {
         id,
         name: String(item?.name ?? item?.id ?? id),
         ...(contextLength ? { contextLength } : {}),
+        ...(pricing ? { pricing } : {}),
       } satisfies CloudModel;
     })
     .filter((m): m is CloudModel => m !== null);

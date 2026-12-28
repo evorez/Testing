@@ -191,6 +191,29 @@ export function SettingsScreen({
           </ListRow>
         </ListSection>
 
+        <ListSection header="Cloud spending">
+          <ListRow
+            title="Free models only"
+            detail="Block sends to paid models — and to models whose price is unknown. Unknown is never treated as free."
+          >
+            <IOSSwitch
+              value={settings.freeModelsOnly}
+              onValueChange={v => updateSettings({ freeModelsOnly: v })}
+              accessibilityLabel="Free models only"
+            />
+          </ListRow>
+          <IOSSlider
+            label="Daily cloud limit"
+            value={settings.dailyLimitUsd}
+            min={0}
+            max={50}
+            step={1}
+            format={v => (v <= 0 ? 'Off' : `$${v.toFixed(0)}/day`)}
+            onChange={v => updateSettings({ dailyLimitUsd: Math.round(v) })}
+            hint="An estimate, not a bill: the app counts tokens roughly and uses prices only when a provider publishes them. Unpriced requests are counted, never costed at $0."
+          />
+        </ListSection>
+
         <ListSection header="Persona">
           <View style={styles.personaHead}>
             <View style={[styles.switchIcon, { backgroundColor: '#5E5CE6' }]}>
