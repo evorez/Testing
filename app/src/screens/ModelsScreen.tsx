@@ -46,7 +46,11 @@ import {
   readGgufMetadata,
 } from '../llama/gguf';
 import { sortModels, type ModelSort } from '../llama/sort';
-import { CLOUD_PROVIDERS, cloudModelEntry } from '../llama/cloud/providers';
+import { CLOUD_PROVIDERS } from '../llama/cloud/providers';
+import {
+  buildCloudEntries,
+  useCloudCatalogs,
+} from '../llama/cloud/catalog';
 import { Icon } from '../components/Icon';
 import { SortChips } from '../components/SortChips';
 import { LargeTitle } from '../components/NavBar';
@@ -326,16 +330,19 @@ export function ModelsScreen() {
    * is where a person looks for a model — whether it is on the phone or
    * not is a detail of where it runs.
    */
-  const cloudModels = useMemo(() => {
-    const out: ModelEntry[] = [];
-    for (const [providerId, config] of Object.entries(cloudProviders ?? {})) {
-      if (!config?.apiKey?.trim()) continue;
-      const modelId = config.model?.trim();
-      if (!modelId) continue;
-      out.push(cloudModelEntry(providerId, modelId));
-    }
-    return out;
-  }, [cloudProviders]);
+  const { catalogs: cloudCatalogs, refresh: refreshCloudCatalogs } =
+    useCloudCatalogs(cloudProviders, settings.allowCloudModels);
+
+  const cloudModels = useMemo(
+    () => buildCloudEntries(cloudProviders, cloudCatalogs),
+    [cloudProviders, cloudCatalogs],
+  );
+
+  // Refresh provider catalogues when this section opens (and when a
+  // key is saved while it is mounted). Cache renders first either way.
+  useEffect(() => {
+    void refreshCloudCatalogs();
+  }, [refreshCloudCatalogs]);
 
   /** The models that are already on this device. */
   const onDevice = useMemo(() => {

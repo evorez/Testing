@@ -21,12 +21,16 @@ import { ThinkingDots } from '../components/ThinkingIndicator';
 import { ChatIntro } from '../components/ChatIntro';
 import { radius, spacing } from '../theme';
 import { runCloudTurn, runTurn } from '../agent/runner';
-import type { ChatMessage, ModelEntry } from '../types';
+import type { ChatMessage } from '../types';
 import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
 import { modelLocalPath } from '../llama/downloader';
 import { getContext } from '../llama/engine';
-import { CLOUD_PROVIDERS, cloudModelEntry } from '../llama/cloud/providers';
+import { CLOUD_PROVIDERS } from '../llama/cloud/providers';
+import {
+  buildCloudEntries,
+  useCloudCatalogs,
+} from '../llama/cloud/catalog';
 import {
   buildQuote,
   buildSendPreview,
@@ -101,16 +105,16 @@ export function ChatScreen({
    * They join the local models in the picker, so a cloud model is
    * picked the same way a downloaded one is.
    */
-  const cloudModels = useMemo(() => {
-    const out: ModelEntry[] = [];
-    for (const [providerId, config] of Object.entries(cloudProviders ?? {})) {
-      if (!config?.apiKey?.trim()) continue;
-      const modelId = config.model?.trim();
-      if (!modelId) continue;
-      out.push(cloudModelEntry(providerId, modelId));
-    }
-    return out;
-  }, [cloudProviders]);
+  const {
+    catalogs: cloudCatalogs,
+    refreshing: cloudRefreshing,
+    refresh: refreshCloudCatalogs,
+  } = useCloudCatalogs(cloudProviders, settings.allowCloudModels);
+
+  const cloudModels = useMemo(
+    () => buildCloudEntries(cloudProviders, cloudCatalogs),
+    [cloudProviders, cloudCatalogs],
+  );
 
   const cloudIds = useMemo(
     () => cloudModels.map(m => m.id),
@@ -590,6 +594,8 @@ export function ChatScreen({
         downloadedIds={downloadedIds}
         cloudIds={cloudIds}
         favoriteIds={settings.favoriteModelIds}
+        onRefresh={() => void refreshCloudCatalogs()}
+        refreshing={cloudRefreshing}
         onSelect={handlePickModel}
         onClose={() => setPickerOpen(false)}
         onBrowse={onOpenModels}
@@ -605,7 +611,12 @@ export function ChatScreen({
           titleLabel={`Model: ${selectedModel?.name ?? 'none'}. Change model`}
           showMenu={!wide}
           onMenu={() => setDrawerOpen(true)}
-          onPressTitle={() => setPickerOpen(true)}
+          onPressTitle={() => {
+            setPickerOpen(true);
+            // Opening the picker refreshes the provider catalogues
+            // (cache renders first; Local Only peeks only).
+            void refreshCloudCatalogs();
+          }}
           onSearch={onOpenModels}
         />
 

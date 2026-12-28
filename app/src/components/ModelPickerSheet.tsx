@@ -36,6 +36,8 @@ export function ModelPickerSheet({
   downloadedIds,
   cloudIds,
   favoriteIds,
+  onRefresh,
+  refreshing,
   onSelect,
   onClose,
   onBrowse,
@@ -50,6 +52,9 @@ export function ModelPickerSheet({
   cloudIds?: string[];
   /** Favourited catalogue ids — shown in their own first section. */
   favoriteIds?: string[];
+  /** Pull-to-refresh the per-provider cloud catalogues. */
+  onRefresh?: () => void;
+  refreshing?: boolean;
   onSelect: (model: ModelEntry) => void;
   onClose: () => void;
   onBrowse?: () => void;
@@ -177,6 +182,8 @@ export function ModelPickerSheet({
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
             stickySectionHeadersEnabled={false}
+            onRefresh={onRefresh}
+            refreshing={refreshing}
             renderSectionHeader={({ section }) => (
               <Text
                 style={[
