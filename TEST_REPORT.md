@@ -100,9 +100,11 @@ verification remain pending (KI-002/KI-010) and are not claimed.
 | P4-4 regenerate `e18e380` | regenerate 2/2 | Jest 303 PASS |
 | P4-5 cross-chat quotes `a83a696` | cross-chat-quote 4/4 | Jest 307 PASS |
 | P4-6 chat export `da9ff59` | export-chat 3/3 | Jest 310 PASS |
+| P4-7 projects `9b9e54c` | projects 6/6 | Jest 316 PASS |
+| P4-8 find in chat `6821fa3` | find-in-chat 3/3 | Jest 319 PASS |
 
 Final local gates for the phase: `tsc --noEmit` PASS,
-`eslint` 0 errors, Jest **39 suites / 310 tests PASS**, preview
+`eslint` 0 errors, Jest **41 suites / 319 tests PASS**, preview
 check **17 assertions PASS**, pipeline validator PASS, pipeline
 tests **14/14 PASS**. Branch `arena/c31ed2f6-testing` is ahead of
 the pushed `de90b0d` by these local commits only; no push, no CI

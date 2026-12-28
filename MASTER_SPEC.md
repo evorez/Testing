@@ -439,7 +439,8 @@ device/Android-compile evidence still pending throughout):
   032.14 stable IDs, reference ≠ branch parent, snapshot excerpts,
   deletion redaction, cycle/broken-restore protection, quote graph
   in backups, migration tests for unquoted chats 🔧 (snapshot +
-  stable IDs ✅; rest P4/P10).
+  stable IDs ✅; rest P4/P10); chat organisation 🟡 (projects,
+  drawer + in-chat search and Markdown export landed P4).
 - **§17 / EV-REQ-033** — 033.1 same-header multi-model run w/
   destinations + combined cost shown first ⬜; 033.2 independent
   labelled answers, swipeable/side-by-side ⬜; 033.3 sequential
@@ -498,7 +499,8 @@ device/Android-compile evidence still pending throughout):
   039.7 TalkBack announces status, not every token ✅-pattern.
 - **§24 / EV-REQ-040** — 040.1 drawer-first nav (New Chat, Search,
   pinned/recents, Projects, Agents, Model Hub, Downloads, Arena,
-  Knowledge, Performance, Settings) 🔧; 040.2 power tools
+  Knowledge, Performance, Settings) 🟡 (drawer search + projects +
+  in-chat find landed P4; route set still lands per milestone); 040.2 power tools
   collapsible on small screens 🔧; 040.3 settings search across
   sections ⬜; 040.4 no redundant tab bar ✅ (superseded by drawer);
   040.5 empty/loading/failure/retry/populated per route 🔧.

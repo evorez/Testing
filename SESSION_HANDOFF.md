@@ -54,15 +54,16 @@ complete and green in CI.
    cloud catalogues, disclosure scopes) were built as LOCAL
    commits on this branch: 4317726, 5a100f7, ae8f74b, a9ab155,
    0f1848d, 175df4b, bb5f70b, 299f460, 0aa2ff8, a4a9820, 12fb290,
-   b874534, 468243a, e18e380, a83a696, da9ff59 (+ docs syncs).
+   b874534, 468243a, e18e380, a83a696, da9ff59, 9b9e54c, 6821fa3
+   (+ docs syncs).
    NOT pushed — origin still has de90b0d; no CI run, no release.
-   Gates at HEAD: tsc PASS, eslint 0 errors, Jest 39/310 PASS,
+   Gates at HEAD: tsc PASS, eslint 0 errors, Jest 41/319 PASS,
    preview 17 PASS, validator PASS, pipeline tests 14/14. Do not
-   push without fresh owner authorization. Resume at P4 remainder
-   (projects), then P5 (Performance Studio/benchmarks/Model
-   Doctor), per MASTER_SPEC audit statuses. P3 cost policy landed
-   (a4a9820); vault (EV-REQ-027) stays blocked on the native
-   milestone (KI-010).
+   push without fresh owner authorization. Resume at P5
+   (Performance Studio/benchmarks/Model Doctor), per MASTER_SPEC
+   audit statuses. P4 complete (projects + find-in-chat landed);
+   vault (EV-REQ-027) stays blocked on the native milestone
+   (KI-010).
 1. Owner-device verification (KI-002 plus V2 slice): Hub download +
    load, scroll-indicator bar gone, control feel, live cloud chat
    with the owner's own key, composer/keyboard — and the new
