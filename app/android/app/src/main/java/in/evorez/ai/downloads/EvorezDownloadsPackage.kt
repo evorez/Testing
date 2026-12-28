@@ -1,4 +1,4 @@
-package in.evorez.ai.downloads
+package `in`.evorez.ai.downloads
 
 import com.facebook.react.ReactPackage
 import com.facebook.react.bridge.NativeModule
