@@ -48,6 +48,15 @@ import {
   type StoredDocument,
 } from './documents';
 import {
+  loadTemplates,
+  saveTemplates,
+  addTemplate as buildAddTemplate,
+  removeTemplate as buildRemoveTemplate,
+  toggleTemplateFavorite as buildToggleFavorite,
+  importTemplates as buildImportTemplates,
+  type PromptTemplate,
+} from './templates';
+import {
   loadMemories,
   saveMemories,
   addMemory as buildAddMemory,
@@ -141,6 +150,19 @@ type AppContextValue = {
   /** Passage quoted from the Knowledge library into the composer. */
   pendingQuote: import('../types').QuoteRef | null;
   setPendingQuote: (q: import('../types').QuoteRef | null) => void;
+  /** Prompt templates (037.3) and a template sent here from Settings. */
+  templates: PromptTemplate[];
+  addTemplateAction: (
+    name: string,
+    body: string,
+  ) => { ok: boolean; reason?: string };
+  deleteTemplateAction: (id: string) => void;
+  toggleTemplateFavoriteAction: (id: string) => void;
+  importTemplatesAction: (
+    json: string,
+  ) => { added: number; error?: string };
+  pendingTemplateText: string | null;
+  setPendingTemplateText: (t: string | null) => void;
   /**
    * Replace a user message's content, keeping the previous text in
    * its revision history. Returns false when not found.
@@ -263,6 +285,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [agents, setAgents] = useState<AgentPreset[]>([]);
   const [memories, setMemories] = useState<MemoryEntry[]>([]);
   const [documents, setDocuments] = useState<StoredDocument[]>([]);
+  const [templates, setTemplates] = useState<PromptTemplate[]>([]);
+  const [pendingTemplateText, setPendingTemplateTextState] =
+    useState<string | null>(null);
   const [pendingQuote, setPendingQuoteState] =
     useState<import('../types').QuoteRef | null>(null);
   const [activeConversationId, setActiveConversationId] = useState<
@@ -305,6 +330,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       loadAgents().then(setAgents);
       loadMemories().then(setMemories);
       loadDocuments().then(setDocuments);
+      loadTemplates().then(setTemplates);
 
       const model =
         (loaded.selectedModelId
@@ -490,6 +516,54 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [documents, selectedModel],
   );
+
+  const addTemplateAction = useCallback(
+    (name: string, body: string): { ok: boolean; reason?: string } => {
+      const res = buildAddTemplate(templates, {
+        id: `t_${Date.now()}`,
+        name: name.trim(),
+        body: body.trimEnd(),
+        createdAt: Date.now(),
+      });
+      if (!res.ok) return { ok: false, reason: res.reason };
+      setTemplates(res.templates);
+      void saveTemplates(res.templates);
+      return { ok: true };
+    },
+    [templates],
+  );
+
+  const deleteTemplateAction = useCallback((id: string) => {
+    setTemplates(prev => {
+      const next = buildRemoveTemplate(prev, id);
+      void saveTemplates(next);
+      return next;
+    });
+  }, []);
+
+  const toggleTemplateFavoriteAction = useCallback((id: string) => {
+    setTemplates(prev => {
+      const next = buildToggleFavorite(prev, id);
+      void saveTemplates(next);
+      return next;
+    });
+  }, []);
+
+  const importTemplatesAction = useCallback(
+    (json: string): { added: number; error?: string } => {
+      const res = buildImportTemplates(templates, json, Date.now());
+      if (res.added > 0) {
+        setTemplates(res.templates);
+        void saveTemplates(res.templates);
+      }
+      return { added: res.added, error: res.error };
+    },
+    [templates],
+  );
+
+  const setPendingTemplateText = useCallback((t: string | null) => {
+    setPendingTemplateTextState(t);
+  }, []);
 
   const deleteDocumentAction = useCallback(
     (id: string) => {
@@ -951,6 +1025,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addDocumentAction,
       refreshDocumentEmbeddingsAction,
       deleteDocumentAction,
+      templates,
+      addTemplateAction,
+      deleteTemplateAction,
+      toggleTemplateFavoriteAction,
+      importTemplatesAction,
+      pendingTemplateText,
+      setPendingTemplateText,
       pendingQuote,
       setPendingQuote,
       editMessage,
@@ -1004,6 +1085,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addDocumentAction,
       refreshDocumentEmbeddingsAction,
       deleteDocumentAction,
+      templates,
+      addTemplateAction,
+      deleteTemplateAction,
+      toggleTemplateFavoriteAction,
+      importTemplatesAction,
+      pendingTemplateText,
+      setPendingTemplateText,
       pendingQuote,
       setPendingQuote,
       editMessage,

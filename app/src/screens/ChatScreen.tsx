@@ -47,6 +47,12 @@ import {
   type ConvoPhase,
 } from '../llama/conversation';
 import {
+  draftWithoutCommand,
+  insertTemplate,
+  matchingCommands,
+  type SlashCommand,
+} from '../llama/slash';
+import {
   launchCamera,
   launchImageLibrary,
   type PhotoQuality,
@@ -113,6 +119,9 @@ export function ChatScreen({
     turnMemories,
     activeDocument,
     refreshDocumentEmbeddingsAction,
+    templates,
+    pendingTemplateText,
+    setPendingTemplateText,
     pendingQuote,
     setPendingQuote,
     createProjectAction,
@@ -357,6 +366,18 @@ export function ChatScreen({
     setPendingQuote(null);
     inputRef.current?.focus();
   }, [pendingQuote, setPendingQuote]);
+
+  // A template used from Settings likewise lands in the draft
+  // only — never sent from here (037.3/037.4 honesty rule).
+  useEffect(() => {
+    if (pendingTemplateText == null) return;
+    const body = pendingTemplateText;
+    setPendingTemplateText(null);
+    setInput(prev =>
+      prev.trim() ? `${prev.trimEnd()}\n\n${body}` : body,
+    );
+    inputRef.current?.focus();
+  }, [pendingTemplateText, setPendingTemplateText]);
 
   const preflightPreview = useMemo(() => {
     if (!preflight || !selectedModel?.cloud) return null;
@@ -1001,8 +1022,9 @@ export function ChatScreen({
    * draft and quote untouched; confirming submits exactly once. Every
    * other send goes straight to doSend, as before.
    */
-  const send = useCallback(() => {
-    const text = input.trim();
+  const submitDraft = useCallback(
+    (rawText: string) => {
+    const text = rawText.trim();
     if (!text || !selectedModel || isBusy) return;
     // Dictation/read-aloud never overlap a new turn.
     void stopDictation();
@@ -1054,8 +1076,8 @@ export function ChatScreen({
     const imageToSend = attachedImage;
     setAttachedImage(null);
     void doSend(text, quote, 'message-quote', undefined, imageToSend);
-  }, [
-    input,
+    },
+    [
     isBusy,
     selectedModel,
     visionReady,
@@ -1067,133 +1089,13 @@ export function ChatScreen({
     editingId,
     activeConversationId,
     editMessage,
-  ]);
+    ],
+  );
+
+  const send = useCallback(() => {
+    submitDraft(input);
+  }, [input, submitDraft]);
   sendRef.current = send;
-
-  const stop = useCallback(async () => {
-    abortRef.current = true;
-    // A cloud turn is stopped by its signal; a local one by the
-    // engine's own interrupt.
-    if (cloudSignalRef.current) cloudSignalRef.current.aborted = true;
-    await interrupt();
-  }, [interrupt]);
-
-  const data = useMemo(() => {
-    const list = [...activeMessages];
-    if (streamingText) {
-      list.push({
-        id: '__streaming__',
-        role: 'assistant',
-        content: streamingText,
-        createdAt: Date.now(),
-      });
-    }
-    return list;
-  }, [activeMessages, streamingText]);
-
-  const lastRealId = useMemo(
-    () =>
-      [...data].reverse().find(m => m.id !== '__streaming__')?.id ?? null,
-    [data],
-  );
-
-  const statusLine = useMemo(() => {
-    if (isBusy) return liveTool ? `running ${liveTool}…` : 'thinking…';
-    if (engineStatus.state === 'loading') {
-      return `loading ${engineStatus.name}…`;
-    }
-    if (engineStatus.state === 'error') return engineStatus.message;
-    return null;
-  }, [isBusy, liveTool, engineStatus]);
-
-  /** What the header shows in the middle: the model, the way ChatGPT does. */
-  const headerTitle = useMemo(() => {
-    if (isBusy) return 'thinking…';
-    if (engineStatus.state === 'loading') return `loading ${engineStatus.name}…`;
-    if (engineStatus.state === 'error') return 'problem';
-    return selectedModel?.name ?? 'Evorez Ai';
-  }, [isBusy, engineStatus, selectedModel]);
-
-  useEffect(
-    () =>
-      onSpeakingFinished(() => {
-        setSpeakingId(null);
-        const next = convoAfterSpeaking({
-          enabled: conversationEnabledRef.current,
-          phase: convoPhaseRef.current,
-        });
-        if (next === 'listening') {
-          setConvoPhase('listening');
-          void beginDictationRef.current().then(started => {
-            if (!started) setConvoPhase('idle');
-          });
-        }
-      }),
-    [],
-  );
-
-  // The loop's speaking leg: a fresh finished reply is read aloud
-  // once. Primed on first sight so opening a chat never speaks an
-  // old answer unprompted.
-  useEffect(() => {
-    if (isBusy) return;
-    const last = [...activeMessages]
-      .reverse()
-      .find(m => m.role === 'assistant');
-    if (!convoPrimedRef.current) {
-      convoPrimedRef.current = true;
-      convoSpokenForRef.current = last?.id ?? null;
-      return;
-    }
-    const decision = convoAfterTurnEnd({
-      enabled: settings.conversationMode === true,
-      phase: convoPhase,
-      spokenForId: convoSpokenForRef.current,
-      lastAssistant: last ?? null,
-    });
-    if (!decision.speakMessageId || !last) return;
-    convoSpokenForRef.current = last.id;
-    setConvoPhase('speaking');
-    void speakText(last.content, {
-      rate: settings.ttsRate ?? 1,
-      voiceId: settings.ttsVoiceId,
-    })
-      .then(() => setSpeakingId(last.id))
-      .catch((err: Error) => {
-        setConvoPhase('idle');
-        setJumpNotice(err.message);
-      });
-  }, [
-    isBusy,
-    activeMessages,
-    convoPhase,
-    settings.conversationMode,
-    settings.ttsRate,
-    settings.ttsVoiceId,
-  ]);
-
-  const handleToggleSpeak = useCallback(
-    async (message: ChatMessage) => {
-      if (speakingId === message.id) {
-        // Manual stop breaks the conversation loop too.
-        setConvoPhase('idle');
-        await stopSpeaking();
-        setSpeakingId(null);
-        return;
-      }
-      try {
-        await speakText(message.content, {
-          rate: settings.ttsRate ?? 1,
-          voiceId: settings.ttsVoiceId,
-        });
-        convoSpokenForRef.current = message.id;
-        setSpeakingId(message.id);
-      } catch (err) {
-        setJumpNotice((err as Error).message);
-      }
-    },
-    [speakingId, settings.ttsRate, settings.ttsVoiceId],
-  );
 
   const handleToggleDictation = useCallback(async () => {
     if (listening) {
@@ -1354,11 +1256,175 @@ export function ChatScreen({
     setFindIndex(0);
   }, []);
 
-  const handleNewChat = () => {
+  const handleNewChat = useCallback(() => {
     startConversation();
     resetQuoteState();
     setDrawerOpen(false);
-  };
+  }, [startConversation, resetQuoteState]);
+
+  // Slash commands act on the draft only, from an explicit chip
+  // tap. Nothing here sends typed text silently: /send is itself
+  // the explicit instruction.
+  const runSlashCommand = useCallback(
+    (cmd: SlashCommand) => {
+      switch (cmd.kind) {
+        case 'clear':
+          setInput('');
+          setQuote(null);
+          break;
+        case 'new':
+          handleNewChat();
+          break;
+        case 'think':
+          void updateSettings({
+            enableThinking: !settings.enableThinking,
+          });
+          setInput(prev => draftWithoutCommand(prev));
+          break;
+        case 'send': {
+          const text = draftWithoutCommand(input);
+          setInput(text);
+          if (text) submitDraft(text);
+          break;
+        }
+        case 'template':
+          setInput(prev => insertTemplate(prev, cmd.template.body));
+          break;
+      }
+    },
+    [
+      input,
+      settings.enableThinking,
+      updateSettings,
+      submitDraft,
+      handleNewChat,
+    ],
+  );
+
+  const stop = useCallback(async () => {
+    abortRef.current = true;
+    // A cloud turn is stopped by its signal; a local one by the
+    // engine's own interrupt.
+    if (cloudSignalRef.current) cloudSignalRef.current.aborted = true;
+    await interrupt();
+  }, [interrupt]);
+
+  const data = useMemo(() => {
+    const list = [...activeMessages];
+    if (streamingText) {
+      list.push({
+        id: '__streaming__',
+        role: 'assistant',
+        content: streamingText,
+        createdAt: Date.now(),
+      });
+    }
+    return list;
+  }, [activeMessages, streamingText]);
+
+  const lastRealId = useMemo(
+    () =>
+      [...data].reverse().find(m => m.id !== '__streaming__')?.id ?? null,
+    [data],
+  );
+
+  const statusLine = useMemo(() => {
+    if (isBusy) return liveTool ? `running ${liveTool}…` : 'thinking…';
+    if (engineStatus.state === 'loading') {
+      return `loading ${engineStatus.name}…`;
+    }
+    if (engineStatus.state === 'error') return engineStatus.message;
+    return null;
+  }, [isBusy, liveTool, engineStatus]);
+
+  /** What the header shows in the middle: the model, the way ChatGPT does. */
+  const headerTitle = useMemo(() => {
+    if (isBusy) return 'thinking…';
+    if (engineStatus.state === 'loading') return `loading ${engineStatus.name}…`;
+    if (engineStatus.state === 'error') return 'problem';
+    return selectedModel?.name ?? 'Evorez Ai';
+  }, [isBusy, engineStatus, selectedModel]);
+
+  useEffect(
+    () =>
+      onSpeakingFinished(() => {
+        setSpeakingId(null);
+        const next = convoAfterSpeaking({
+          enabled: conversationEnabledRef.current,
+          phase: convoPhaseRef.current,
+        });
+        if (next === 'listening') {
+          setConvoPhase('listening');
+          void beginDictationRef.current().then(started => {
+            if (!started) setConvoPhase('idle');
+          });
+        }
+      }),
+    [],
+  );
+
+  // The loop's speaking leg: a fresh finished reply is read aloud
+  // once. Primed on first sight so opening a chat never speaks an
+  // old answer unprompted.
+  useEffect(() => {
+    if (isBusy) return;
+    const last = [...activeMessages]
+      .reverse()
+      .find(m => m.role === 'assistant');
+    if (!convoPrimedRef.current) {
+      convoPrimedRef.current = true;
+      convoSpokenForRef.current = last?.id ?? null;
+      return;
+    }
+    const decision = convoAfterTurnEnd({
+      enabled: settings.conversationMode === true,
+      phase: convoPhase,
+      spokenForId: convoSpokenForRef.current,
+      lastAssistant: last ?? null,
+    });
+    if (!decision.speakMessageId || !last) return;
+    convoSpokenForRef.current = last.id;
+    setConvoPhase('speaking');
+    void speakText(last.content, {
+      rate: settings.ttsRate ?? 1,
+      voiceId: settings.ttsVoiceId,
+    })
+      .then(() => setSpeakingId(last.id))
+      .catch((err: Error) => {
+        setConvoPhase('idle');
+        setJumpNotice(err.message);
+      });
+  }, [
+    isBusy,
+    activeMessages,
+    convoPhase,
+    settings.conversationMode,
+    settings.ttsRate,
+    settings.ttsVoiceId,
+  ]);
+
+  const handleToggleSpeak = useCallback(
+    async (message: ChatMessage) => {
+      if (speakingId === message.id) {
+        // Manual stop breaks the conversation loop too.
+        setConvoPhase('idle');
+        await stopSpeaking();
+        setSpeakingId(null);
+        return;
+      }
+      try {
+        await speakText(message.content, {
+          rate: settings.ttsRate ?? 1,
+          voiceId: settings.ttsVoiceId,
+        });
+        convoSpokenForRef.current = message.id;
+        setSpeakingId(message.id);
+      } catch (err) {
+        setJumpNotice((err as Error).message);
+      }
+    },
+    [speakingId, settings.ttsRate, settings.ttsVoiceId],
+  );
 
   const handlePickModel = async (model: (typeof allModels)[number]) => {
     setPickerOpen(false);
@@ -1661,6 +1727,46 @@ export function ChatScreen({
           behavior="padding"
           keyboardVerticalOffset={insets.top}
         >
+          {(() => {
+            const cmds = matchingCommands(input, templates);
+            if (!cmds || cmds.length === 0) return null;
+            return (
+              <View style={styles.slashRow}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.slashScroll}
+                >
+                  {cmds.map((cmd, i) => (
+                    <Pressable
+                      key={`${cmd.kind}-${i}`}
+                      onPress={() => runSlashCommand(cmd)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Use slash command ${cmd.label}`}
+                      style={[
+                        styles.slashChip,
+                        {
+                          borderColor: theme.border,
+                          backgroundColor: theme.surfaceSunken,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.slashChipText,
+                          { color: theme.accent },
+                        ]}
+                      >
+                        {cmd.kind === 'template'
+                          ? cmd.template.name
+                          : cmd.label}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </ScrollView>
+              </View>
+            );
+          })()}
           <Composer
             value={input}
             onChangeText={setInput}
@@ -1970,6 +2076,17 @@ const styles = StyleSheet.create({
 
   noticeRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
   noticeText: { fontSize: 12.5 },
+
+  slashRow: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
+  slashScroll: { gap: spacing.sm, paddingRight: spacing.lg },
+  slashChip: {
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    paddingHorizontal: spacing.md,
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  slashChipText: { fontSize: 13, fontWeight: '600' },
 
   latestRow: {
     alignItems: 'center',

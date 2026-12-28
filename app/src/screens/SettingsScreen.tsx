@@ -24,6 +24,11 @@ import {
   detectPreset,
   presetByName,
 } from '../store/presets';
+import {
+  exportTemplates,
+  sortTemplates,
+  templateVariables,
+} from '../store/templates';
 import { cancelBenchmark, runBenchmark } from '../llama/benchmark';
 import { CATALOG } from '../llama/catalog';
 import { pick, keepLocalCopy } from '@react-native-documents/picker';
@@ -151,6 +156,12 @@ export function SettingsScreen({
     addDocumentAction,
     deleteDocumentAction,
     setPendingQuote,
+    templates,
+    addTemplateAction,
+    deleteTemplateAction,
+    toggleTemplateFavoriteAction,
+    importTemplatesAction,
+    setPendingTemplateText,
     updateAgentAction,
     duplicateAgentAction,
     deleteAgentAction,
@@ -181,6 +192,10 @@ export function SettingsScreen({
 
   // ── voice (V2 section 20) ──────────────────────────────────────
   const [voiceList, setVoiceList] = useState<VoiceInfo[] | null>(null);
+  const [tplName, setTplName] = useState('');
+  const [tplBody, setTplBody] = useState('');
+  const [tplImport, setTplImport] = useState('');
+  const [tplNotice, setTplNotice] = useState<string | null>(null);
   const [voiceTesting, setVoiceTesting] = useState(false);
 
   useEffect(() => {
@@ -1332,6 +1347,189 @@ export function SettingsScreen({
           })}
         </ListSection>
 
+        <ListSection header="Prompt templates">
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            Reusable drafts. Using one puts its text in your chat
+            draft — placeholders like {'{{topic}}'} stay visible
+            for you to complete. Nothing sends itself. In chat,
+            typing / filters these by name.
+          </Text>
+          <TextInput
+            style={[
+              styles.textarea,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                color: theme.ink,
+              },
+            ]}
+            value={tplName}
+            onChangeText={setTplName}
+            placeholder="Template name"
+            placeholderTextColor={theme.inkFaint}
+            accessibilityLabel="Template name"
+          />
+          <TextInput
+            style={[
+              styles.textarea,
+              {
+                backgroundColor: theme.surface,
+                borderColor: theme.border,
+                color: theme.ink,
+              },
+            ]}
+            value={tplBody}
+            onChangeText={setTplBody}
+            multiline
+            placeholder="Template text — use {{placeholders}} for parts to fill in"
+            placeholderTextColor={theme.inkFaint}
+            accessibilityLabel="Template body"
+          />
+          <Pressable
+            onPress={() => {
+              const res = addTemplateAction(tplName, tplBody);
+              if (res.ok) {
+                setTplName('');
+                setTplBody('');
+                setTplNotice('Template saved.');
+              } else {
+                setTplNotice(res.reason ?? 'Could not save the template.');
+              }
+            }}
+            accessibilityRole="button"
+            accessibilityLabel="Save template"
+            style={[styles.profileChip, { borderColor: theme.border, backgroundColor: theme.accentWash }]}
+          >
+            <Text style={[styles.profileChipText, { color: theme.accent }]}>
+              Save template
+            </Text>
+          </Pressable>
+          {tplNotice ? (
+            <Text style={[styles.hint, { color: theme.inkSoft }]}>
+              {tplNotice}
+            </Text>
+          ) : null}
+          {sortTemplates(templates).map(t => {
+            const vars = templateVariables(t.body);
+            return (
+              <View key={t.id} style={styles.templateRow}>
+                <View style={styles.templateTexts}>
+                  <Text style={[styles.templateName, { color: theme.ink }]}>
+                    {t.favorite ? '★ ' : ''}
+                    {t.name}
+                  </Text>
+                  <Text
+                    style={[styles.hint, { color: theme.inkFaint }]}
+                    numberOfLines={2}
+                  >
+                    {t.body}
+                  </Text>
+                  {vars.length ? (
+                    <Text style={[styles.hint, { color: theme.inkFaint }]}>
+                      Placeholders: {vars.map(v => `{{${v}}}`).join(', ')}
+                    </Text>
+                  ) : null}
+                </View>
+                <View style={styles.templateButtons}>
+                  <Pressable
+                    onPress={() => {
+                      setPendingTemplateText(t.body);
+                      setTplNotice(
+                        'In your chat draft now — switch to Chat to finish and send it yourself.',
+                      );
+                    }}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Use template ${t.name}`}
+                    hitSlop={8}
+                  >
+                    <Text style={[styles.templateAction, { color: theme.accent }]}>
+                      Use
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => toggleTemplateFavoriteAction(t.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      t.favorite
+                        ? `Unfavorite template ${t.name}`
+                        : `Favorite template ${t.name}`
+                    }
+                    hitSlop={8}
+                  >
+                    <Text style={[styles.templateAction, { color: theme.inkSoft }]}>
+                      {t.favorite ? 'Unfavorite' : 'Favorite'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => deleteTemplateAction(t.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete template ${t.name}`}
+                    hitSlop={8}
+                  >
+                    <Text style={[styles.templateAction, { color: theme.danger }]}>
+                      Delete
+                    </Text>
+                  </Pressable>
+                </View>
+              </View>
+            );
+          })}
+          {templates.length ? (
+            <>
+              <Text style={[styles.hint, { color: theme.inkFaint }]}>
+                Export (select the text to copy it):
+              </Text>
+              <TextInput
+                style={[
+                  styles.textarea,
+                  {
+                    backgroundColor: theme.surfaceSunken,
+                    borderColor: theme.border,
+                    color: theme.inkSoft,
+                  },
+                ]}
+                value={exportTemplates(templates)}
+                editable={false}
+                multiline
+                accessibilityLabel="Exported templates JSON"
+              />
+              <TextInput
+                style={[
+                  styles.textarea,
+                  {
+                    backgroundColor: theme.surface,
+                    borderColor: theme.border,
+                    color: theme.ink,
+                  },
+                ]}
+                value={tplImport}
+                onChangeText={setTplImport}
+                multiline
+                placeholder="Paste templates JSON to import"
+                placeholderTextColor={theme.inkFaint}
+                accessibilityLabel="Import templates JSON"
+              />
+              <Pressable
+                onPress={() => {
+                  const res = importTemplatesAction(tplImport);
+                  setTplNotice(
+                    res.error ??
+                      `Imported ${res.added} template${res.added === 1 ? '' : 's'}.`,
+                  );
+                  if (!res.error) setTplImport('');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Import templates"
+                style={[styles.profileChip, { borderColor: theme.border, backgroundColor: theme.surface }]}
+              >
+                <Text style={[styles.profileChipText, { color: theme.ink }]}>
+                  Import templates
+                </Text>
+              </Pressable>
+            </>
+          ) : null}
+        </ListSection>
+
         <ListSection header="Voice">
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             Dictation uses this device’s speech recogniser — on
@@ -1899,6 +2097,17 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   hint: { fontSize: 12.5, lineHeight: 17, marginTop: 4, marginBottom: spacing.sm },
+  templateRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    gap: spacing.md,
+  },
+  templateTexts: { flex: 1 },
+  templateName: { fontSize: 14.5, fontWeight: '600' },
+  templateButtons: { gap: spacing.xs, alignItems: 'flex-end' },
+  templateAction: { fontSize: 13.5, fontWeight: '600', paddingVertical: 2 },
 
   agentButtons: {
     flexDirection: 'row',
