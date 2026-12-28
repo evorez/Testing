@@ -26,6 +26,7 @@ import { runCloudTurn, runTurn } from '../agent/runner';
 import { modeLabel, nextMode, resolveMode } from '../agent/modes';
 import { applyAgent } from '../store/agents';
 import { memoryBlock } from '../store/memory';
+import { retrievalBlock, searchChunks } from '../llama/docIngest';
 import type { ChatMessage } from '../types';
 import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
@@ -81,6 +82,9 @@ export function ChatScreen({
     projects,
     activeAgent,
     turnMemories,
+    activeDocument,
+    pendingQuote,
+    setPendingQuote,
     createProjectAction,
     deleteProjectAction,
     moveConversationToProject,
@@ -203,6 +207,37 @@ export function ChatScreen({
     };
   }, [settings, activeAgent, turnMemories]);
 
+  /**
+   * Keyword retrieval (V2 section 19): when a document is active,
+   * the passages matching this question join the system prompt —
+   * in the cloud preflight preview too, so nothing is sent that
+   * was not shown. Labelled keyword-only in the Knowledge UI.
+   */
+  const withRetrieval = useCallback(
+    (base: typeof turnSettings, query: string) => {
+      if (!activeDocument) return base;
+      const block = retrievalBlock(
+        activeDocument.name,
+        searchChunks(activeDocument.chunks, query),
+      );
+      if (!block) return base;
+      return {
+        ...base,
+        systemPrompt: `${base.systemPrompt}\n\n${block}`,
+      };
+    },
+    [activeDocument],
+  );
+
+  // A passage quoted from the Knowledge library lands in the
+  // composer here (Settings and Chat are separate tabs).
+  useEffect(() => {
+    if (!pendingQuote) return;
+    setQuote(pendingQuote);
+    setPendingQuote(null);
+    inputRef.current?.focus();
+  }, [pendingQuote, setPendingQuote]);
+
   const preflightPreview = useMemo(() => {
     if (!preflight || !selectedModel?.cloud) return null;
     const providerName =
@@ -213,7 +248,8 @@ export function ChatScreen({
       providerName,
       modelId: selectedModel.cloud.modelId,
       modelName: selectedModel.name,
-      systemPrompt: turnSettings.systemPrompt,
+      systemPrompt: withRetrieval(turnSettings, preflight.text)
+        .systemPrompt,
       history: historyForScope(activeMessages, preflightScope),
       userText: preflight.text,
       quote: quoteForScope(preflight.quote, preflightScope),
@@ -222,7 +258,8 @@ export function ChatScreen({
     preflight,
     preflightScope,
     selectedModel,
-    turnSettings.systemPrompt,
+    turnSettings,
+    withRetrieval,
     activeMessages,
   ]);
 
@@ -502,6 +539,10 @@ export function ChatScreen({
     const effectiveQuote =
       selectedModel.cloud && scope === 'new-message' ? null : activeQuote;
 
+    // Retrieval for this exact question (same helper the cloud
+    // preflight preview uses, so preview and send agree).
+    const effectiveSettings = withRetrieval(turnSettings, text);
+
     // Regenerate: the base is everything before the user message
     // that produced the old answer; that question is re-sent as the
     // new turn's input, never duplicated into history.
@@ -590,7 +631,7 @@ export function ChatScreen({
           history,
           userInput: text,
           quote: effectiveQuote ?? undefined,
-          settings: turnSettings,
+          settings: effectiveSettings,
           signal,
           events: {
             onDelta: piece => {
@@ -695,7 +736,7 @@ export function ChatScreen({
         history,
         userInput: text,
         quote: activeQuote ?? undefined,
-        settings: turnSettings,
+        settings: effectiveSettings,
         toolCtx: {
           sandboxRoot: fs.DocumentDirectoryPath,
           allowNetwork: settings.allowNetworkTools,
@@ -763,6 +804,7 @@ export function ChatScreen({
     ensureModelLoaded,
     settings,
     turnSettings,
+    withRetrieval,
     setIsBusy,
     engineStatus,
     cloudProviders,

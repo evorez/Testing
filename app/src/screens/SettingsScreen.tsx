@@ -21,6 +21,12 @@ import { Icon, type IconName } from '../components/Icon';
 import { PERF_PROFILES, applyProfile } from '../llama/perfProfiles';
 import { cancelBenchmark, runBenchmark } from '../llama/benchmark';
 import { CATALOG } from '../llama/catalog';
+import { pick, keepLocalCopy } from '@react-native-documents/picker';
+import * as fs from '../llama/fs';
+import {
+  ingestDocument,
+  searchChunks,
+} from '../llama/docIngest';
 import { CHAT_MODES, resolveMode } from '../agent/modes';
 import {
   collectCandidates,
@@ -125,6 +131,11 @@ export function SettingsScreen({
     clearMemoriesAction,
     conversations,
     activeConversationId,
+    documents,
+    activeDocument,
+    addDocumentAction,
+    deleteDocumentAction,
+    setPendingQuote,
     updateAgentAction,
     duplicateAgentAction,
     deleteAgentAction,
@@ -150,6 +161,78 @@ export function SettingsScreen({
       instructions: agent.instructions,
       tempOn: agent.temperature != null,
       temp: agent.temperature ?? settings.temperature,
+    });
+  };
+
+  // ── knowledge library (V2 section 19) ──────────────────────────
+  const [docBusy, setDocBusy] = useState(false);
+  const [docError, setDocError] = useState<string | null>(null);
+  const [docQuery, setDocQuery] = useState('');
+
+  const addDocumentFromPicker = useCallback(async () => {
+    setDocBusy(true);
+    setDocError(null);
+    try {
+      const [file] = await pick({
+        type: ['*/*'],
+        mode: 'import',
+        allowMultiSelection: false,
+      });
+      const copies = await keepLocalCopy({
+        files: [{ uri: file.uri, fileName: file.name ?? 'document.txt' }],
+        destination: 'documentDirectory',
+      });
+      const copy = copies[0];
+      if (copy.status !== 'success') {
+        setDocError(copy.copyError ?? 'Could not copy that file.');
+        return;
+      }
+      const raw = await fs.readFile(copy.localUri, 'utf8');
+      const result = ingestDocument(
+        file.name ?? 'document.txt',
+        raw,
+        file.type ?? undefined,
+      );
+      if (!result.ok) {
+        setDocError(result.reason);
+        return;
+      }
+      const added = addDocumentAction({
+        id: `doc_${Date.now().toString(36)}`,
+        name: result.name,
+        createdAt: Date.now(),
+        textLength: result.textLength,
+        chunks: result.chunks,
+      });
+      if (!added.ok) setDocError(added.reason ?? 'Could not add it.');
+    } catch (err) {
+      // Picker cancellation is not an error worth shouting about.
+      const message = err instanceof Error ? err.message : '';
+      if (!/cancel/i.test(message)) {
+        setDocError(
+          message ? `Could not read that file: ${message}` : 'Could not read that file.',
+        );
+      }
+    } finally {
+      setDocBusy(false);
+    }
+  }, [addDocumentAction]);
+
+  const docHits = activeDocument
+    ? searchChunks(activeDocument.chunks, docQuery, 5)
+    : [];
+
+  const quoteDocChunk = (chunkIndex: number) => {
+    if (!activeDocument) return;
+    const chunk = activeDocument.chunks.find(c => c.index === chunkIndex);
+    if (!chunk) return;
+    setPendingQuote({
+      sourceMessageId: `doc:${activeDocument.id}:${chunk.index}`,
+      sourceRole: 'assistant',
+      authorLabel: activeDocument.name,
+      excerpt: chunk.text,
+      kind: 'message',
+      sourceConversationId: `document:${activeDocument.id}`,
     });
   };
 
@@ -1089,6 +1172,172 @@ export function SettingsScreen({
               </ListRow>
             );
           })}
+        </ListSection>
+
+        <ListSection header="Knowledge">
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            Text documents you add stay on this phone. When one is
+            active, keyword-matched passages join your questions
+            (keyword search in this build — no embeddings). PDF/Word
+            files are refused with the reason, never half-read.
+          </Text>
+          <View style={styles.profileRow}>
+            <Pressable
+              onPress={() => void addDocumentFromPicker()}
+              disabled={docBusy}
+              accessibilityRole="button"
+              accessibilityLabel="Add a document"
+              accessibilityState={{ disabled: docBusy }}
+              style={[
+                styles.profileChip,
+                {
+                  borderColor: theme.border,
+                  backgroundColor: theme.accentWash,
+                  opacity: docBusy ? 0.5 : 1,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.profileChipText, { color: theme.accent }]}
+              >
+                {docBusy ? 'Adding…' : 'Add document'}
+              </Text>
+            </Pressable>
+          </View>
+          {docError ? (
+            <Text style={[styles.profileBlurb, { color: theme.danger }]}>
+              {docError}
+            </Text>
+          ) : null}
+          {documents.map((doc, i) => {
+            const isActive = activeDocument?.id === doc.id;
+            return (
+              <ListRow
+                key={doc.id}
+                title={doc.name}
+                detail={`${doc.chunks.length} passages · ${(
+                  doc.textLength / 1000
+                ).toFixed(1)}k chars`}
+                value={isActive ? 'Asking' : undefined}
+                last={i === documents.length - 1}
+              >
+                <View style={styles.agentButtons}>
+                  <Pressable
+                    onPress={() =>
+                      updateSettings({
+                        activeDocumentId: isActive ? null : doc.id,
+                      })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isActive
+                        ? `Stop asking ${doc.name}`
+                        : `Ask ${doc.name}`
+                    }
+                    style={[
+                      styles.profileChip,
+                      {
+                        borderColor: theme.border,
+                        backgroundColor: isActive
+                          ? theme.accentWash
+                          : theme.surface,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.profileChipText,
+                        { color: isActive ? theme.accent : theme.ink },
+                      ]}
+                    >
+                      {isActive ? 'Asking — tap to stop' : 'Ask'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => deleteDocumentAction(doc.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete ${doc.name}`}
+                    style={[
+                      styles.profileChip,
+                      {
+                        borderColor: theme.danger,
+                        backgroundColor: theme.surface,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.profileChipText,
+                        { color: theme.danger },
+                      ]}
+                    >
+                      Delete
+                    </Text>
+                  </Pressable>
+                </View>
+              </ListRow>
+            );
+          })}
+          {documents.length === 0 ? (
+            <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+              No documents yet. Add a .txt, .md, .json, .csv or .html
+              file to ask questions about it offline.
+            </Text>
+          ) : null}
+          {activeDocument ? (
+            <View style={styles.agentEditor}>
+              <TextInput
+                value={docQuery}
+                onChangeText={setDocQuery}
+                placeholder={`Search “${activeDocument.name}”`}
+                placeholderTextColor={theme.inkFaint}
+                accessibilityLabel="Search the active document"
+                autoCorrect={false}
+                style={[
+                  styles.agentInput,
+                  { color: theme.ink, borderColor: theme.border },
+                ]}
+              />
+              <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+                {docQuery.trim()
+                  ? docHits.length === 0
+                    ? 'No passages match — try different words.'
+                    : `${docHits.length} passage${docHits.length === 1 ? '' : 's'} matched. Quote one into your next message.`
+                  : 'Type to find passages you can quote.'}
+              </Text>
+              {docHits.map(hit => (
+                <ListRow
+                  key={hit.index}
+                  title={`Passage ${hit.index + 1}`}
+                  detail={hit.text.slice(0, 140)}
+                >
+                  <View style={styles.agentButtons}>
+                    <Pressable
+                      onPress={() => quoteDocChunk(hit.index)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Quote passage ${hit.index + 1} from ${activeDocument.name}`}
+                      style={[
+                        styles.profileChip,
+                        {
+                          borderColor: theme.border,
+                          backgroundColor: theme.surface,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.profileChipText,
+                          { color: theme.accent },
+                        ]}
+                      >
+                        Quote
+                      </Text>
+                    </Pressable>
+                  </View>
+                </ListRow>
+              ))}
+            </View>
+          ) : null}
         </ListSection>
 
         <ListSection header="Personal memory">

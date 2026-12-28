@@ -77,6 +77,8 @@ export type PersistedSettings = ChatSettings & {
    * nothing is remembered and nothing stored is ever sent.
    */
   memoryEnabled: boolean;
+  /** Document whose passages retrieval may include (V2 section 19). */
+  activeDocumentId: string | null;
   /** Active custom agent (V2 section 15); null = no agent. */
   activeAgentId: string | null;
 };
@@ -106,6 +108,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   perfProfile: 'balanced',
   activeAgentId: null,
   memoryEnabled: false,
+  activeDocumentId: null,
   chatMode: 'chat',
 };
 
@@ -181,6 +184,10 @@ export async function loadSettings(): Promise<PersistedSettings> {
             agentMode: parsed.agentMode === true,
           }),
       memoryEnabled: parsed.memoryEnabled === true,
+      activeDocumentId:
+        typeof parsed.activeDocumentId === 'string'
+          ? parsed.activeDocumentId
+          : null,
       activeAgentId:
         typeof parsed.activeAgentId === 'string' ? parsed.activeAgentId : null,
       freeModelsOnly: parsed.freeModelsOnly === true,

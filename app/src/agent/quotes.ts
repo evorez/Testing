@@ -116,6 +116,12 @@ export function quoteJumpNotice(
   quote: QuoteRef,
   activeConversationId: string | null,
 ): string {
+  if (quote.sourceConversationId?.startsWith('document:')) {
+    return (
+      `That quote came from your document library (“${quote.excerpt.slice(0, 60)}…”). ` +
+      'The excerpt travels with your message.'
+    );
+  }
   if (
     quote.sourceConversationId &&
     quote.sourceConversationId !== activeConversationId

@@ -33,6 +33,13 @@ import {
   type Project,
 } from './projects';
 import {
+  loadDocuments,
+  saveDocuments,
+  addDocument as buildAddDocument,
+  removeDocument as buildRemoveDocument,
+  type StoredDocument,
+} from './documents';
+import {
   loadMemories,
   saveMemories,
   addMemory as buildAddMemory,
@@ -113,6 +120,13 @@ type AppContextValue = {
   ) => { ok: boolean; reason?: string };
   deleteMemoryAction: (id: string) => void;
   clearMemoriesAction: () => void;
+  documents: StoredDocument[];
+  activeDocument: StoredDocument | null;
+  addDocumentAction: (doc: StoredDocument) => { ok: boolean; reason?: string };
+  deleteDocumentAction: (id: string) => void;
+  /** Passage quoted from the Knowledge library into the composer. */
+  pendingQuote: import('../types').QuoteRef | null;
+  setPendingQuote: (q: import('../types').QuoteRef | null) => void;
   /**
    * Replace a user message's content, keeping the previous text in
    * its revision history. Returns false when not found.
@@ -232,6 +246,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [agents, setAgents] = useState<AgentPreset[]>([]);
   const [memories, setMemories] = useState<MemoryEntry[]>([]);
+  const [documents, setDocuments] = useState<StoredDocument[]>([]);
+  const [pendingQuote, setPendingQuoteState] =
+    useState<import('../types').QuoteRef | null>(null);
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(null);
@@ -270,6 +287,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       loadProjects().then(setProjects);
       loadAgents().then(setAgents);
       loadMemories().then(setMemories);
+      loadDocuments().then(setDocuments);
 
       const model =
         (loaded.selectedModelId
@@ -415,6 +433,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
   }, []);
+
+  const activeDocument = useMemo(
+    () =>
+      documents.find(d => d.id === settings.activeDocumentId) ?? null,
+    [documents, settings.activeDocumentId],
+  );
+
+  const addDocumentAction = useCallback(
+    (doc: StoredDocument): { ok: boolean; reason?: string } => {
+      const { docs, ok, reason } = buildAddDocument(documents, doc);
+      if (!ok) return { ok: false, reason };
+      setDocuments(docs);
+      void saveDocuments(docs);
+      return { ok: true };
+    },
+    [documents],
+  );
+
+  const deleteDocumentAction = useCallback(
+    (id: string) => {
+      setDocuments(prev => {
+        const next = buildRemoveDocument(prev, id);
+        void saveDocuments(next);
+        return next;
+      });
+      // The document and its chunks go together; if it was the
+      // active one, retrieval simply has nothing to include.
+      if (settingsRef.current.activeDocumentId === id) {
+        void updateSettings({ activeDocumentId: null });
+      }
+    },
+    [updateSettings],
+  );
+
+  const setPendingQuote = useCallback(
+    (q: import('../types').QuoteRef | null) => setPendingQuoteState(q),
+    [],
+  );
 
   const clearMemoriesAction = useCallback(() => {
     setMemories([]);
@@ -837,6 +893,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addMemoryAction,
       deleteMemoryAction,
       clearMemoriesAction,
+      documents,
+      activeDocument,
+      addDocumentAction,
+      deleteDocumentAction,
+      pendingQuote,
+      setPendingQuote,
       editMessage,
       spliceReplaceMessage,
       renameConversation,
@@ -882,6 +944,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       addMemoryAction,
       deleteMemoryAction,
       clearMemoriesAction,
+      documents,
+      activeDocument,
+      addDocumentAction,
+      deleteDocumentAction,
+      pendingQuote,
+      setPendingQuote,
       editMessage,
       spliceReplaceMessage,
       renameConversation,
