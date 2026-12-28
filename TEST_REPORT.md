@@ -141,7 +141,7 @@ resolve Node's `crypto` required behind a runtime guard in
 asmcrypto.js — Jest (Node) stayed green while the production
 bundle broke, the exact compile-vs-launch gap the cold-launch
 smoke exists to close. Fixed with a Metro `crypto` stub
-(`metro/empty.js`); the release bundle then builds cleanly
+(`app/metro/empty.js`); the release bundle then builds cleanly
 locally (1.5 MB) with the backup/vault code inside. Follow-up
 run `52283101898` (from `28af6ff`): **SUCCESS** — every step
 green including JS gates (Jest 494), the native compile with
