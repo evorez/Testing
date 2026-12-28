@@ -7,14 +7,7 @@ file and summarize the shipped change set.
 
 ## [Unreleased]
 
-Nothing yet.
-
-## [0.5.1] — 2026-12-28
-
-Separate APK build requested by the owner, built by CI from this tag
-and published as its own release (v0.5.0 remains untouched).
-
-### Added — Permanent engineering system V1 (repository tooling)
+### Added — Permanent engineering system V1 (not yet released)
 
 - Repository-level workflow installed: `CLAUDE.md`, `AGENTS.md`,
   `EXECUTION_PIPELINE.md`, `SKILLS_REGISTRY.md`, `MASTER_SPEC.md`,
@@ -33,14 +26,6 @@ and published as its own release (v0.5.0 remains untouched).
 - Noted (owner instruction: note-only, no behaviour change): cloud
   models still require Test connection + manual select + Save; see
   KI-001 in `KNOWN_ISSUES.md`.
-
-### Notes
-
-- No application source changes since v0.5.0: the app code in this APK
-  is identical to v0.5.0 (2d8d911). Everything added since is
-  repository documentation and tooling, which does not change the
-  installed app's behaviour. This release exists so the current tree
-  has its own separate, downloadable APK.
 
 ## [0.5.0] — 2026-12-28
 
