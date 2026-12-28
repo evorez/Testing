@@ -12,6 +12,7 @@
  */
 
 import React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
 import { render, findByLabel, press, collectText } from '../test-utils/render';
 import { IOSSwitch } from '../src/components/IOSSwitch';
 import { IOSSlider } from '../src/components/IOSSlider';
@@ -217,6 +218,49 @@ describe('the iOS slider', () => {
     );
 
     expect(collectText(tree.toJSON()).join(' ')).toContain('512');
+  });
+
+  it('fills the track up to the middle of the knob', async () => {
+    const { tree } = await render(
+      wrap(
+        <IOSSlider
+          label="Temperature"
+          value={1}
+          min={0}
+          max={2}
+          step={0.05}
+          onChange={() => {}}
+        />,
+      ),
+    );
+
+    const node = findByLabel(tree.toJSON(), 'Temperature');
+    await ReactTestRenderer.act(async () => {
+      node!.props.onLayout({
+        nativeEvent: { layout: { width: 200, height: 44 } },
+      });
+    });
+
+    // At half the range the knob's left edge is at 86, so the fill
+    // reaches 86 - 14 = 72. Filling to the knob's *edge* instead would
+    // make it 86 and poke out from under the knob.
+    const widths: number[] = [];
+    (function walk(current: any) {
+      if (!current || typeof current !== 'object') return;
+      if (Array.isArray(current)) {
+        current.forEach(walk);
+        return;
+      }
+      const style = Array.isArray(current.props?.style)
+        ? Object.assign({}, ...current.props.style.filter(Boolean))
+        : current.props?.style;
+      if (typeof style?.width === 'number' && style?.height === '100%') {
+        widths.push(style.width);
+      }
+      walk(current.children);
+    })(tree.toJSON());
+
+    expect(widths).toEqual([72]);
   });
 
   it('ignores a touch that lands before the slider knows its width', async () => {

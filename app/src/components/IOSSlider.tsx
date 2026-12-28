@@ -99,8 +99,11 @@ export function IOSSlider({
 
   const ratio = max > min ? (value - min) / (max - min) : 0;
   const clamped = Math.min(1, Math.max(0, ratio));
-  const fillWidth = width > 0 ? clamped * (width - KNOB) : 0;
   const knobLeft = width > 0 ? clamped * (width - KNOB) : 0;
+  // The fill runs from the start of the track to the *middle* of the
+  // knob, not to its edge — otherwise the fill pokes out from under
+  // the knob by half its width.
+  const fillWidth = Math.max(0, knobLeft - KNOB / 2);
 
   const shown = format ? format(value) : String(value);
 

@@ -16,7 +16,7 @@
  */
 
 import React from 'react';
-import { render, findByLabel } from '../test-utils/render';
+import { render, findByLabel, collectText } from '../test-utils/render';
 import { AppProvider } from '../src/store/AppContext';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import { Composer } from '../src/components/Composer';
@@ -169,6 +169,27 @@ describe('the composer', () => {
     // 17-point type on a 44-point line: the size of a real text field.
     expect(style.fontSize).toBe(17);
     expect(style.minHeight).toBeGreaterThanOrEqual(44);
+  });
+
+  it('says when the message will leave the phone', async () => {
+    const { tree } = await render(
+      <AppProvider>
+        <ThemeProvider override="light" material="solid">
+          <Composer
+            value=""
+            onChangeText={() => {}}
+            onSend={() => {}}
+            busy={false}
+            placeholder="Ask anything…"
+            cloudProvider="OpenRouter"
+          />
+        </ThemeProvider>
+      </AppProvider>,
+    );
+
+    const text = collectText(tree.toJSON()).join(' ');
+    expect(text).toContain('leaves this phone');
+    expect(text).toContain('OpenRouter');
   });
 
   it('has a model button that says which model is in use', async () => {

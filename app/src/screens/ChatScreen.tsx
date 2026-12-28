@@ -24,7 +24,7 @@ import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
 import { modelLocalPath } from '../llama/downloader';
 import { getContext } from '../llama/engine';
-import { cloudModelEntry } from '../llama/cloud/providers';
+import { CLOUD_PROVIDERS, cloudModelEntry } from '../llama/cloud/providers';
 
 export function ChatScreen({
   onOpenModels,
@@ -484,6 +484,13 @@ export function ChatScreen({
               selectedModel ? 'Ask anything…' : 'Choose a model to begin'
             }
             modelLabel={selectedModel?.name}
+            cloudProvider={
+              selectedModel?.cloud
+                ? CLOUD_PROVIDERS.find(
+                    p => p.id === selectedModel.cloud?.providerId,
+                  )?.name ?? selectedModel.cloud.providerId
+                : undefined
+            }
             onPressModel={() => setPickerOpen(true)}
             onPressNewChat={handleNewChat}
           />

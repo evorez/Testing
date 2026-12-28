@@ -46,6 +46,7 @@ export function Composer({
   onPressModel,
   onPressNewChat,
   canStop,
+  cloudProvider,
 }: {
   value: string;
   onChangeText: (t: string) => void;
@@ -58,6 +59,14 @@ export function Composer({
   onPressModel?: () => void;
   onPressNewChat?: () => void;
   canStop?: boolean;
+  /**
+   * The provider a cloud model runs on.
+   *
+   * When this is set, the message leaves the phone, and the composer
+   * says so. A person who believes everything stays on the device
+   * should never be wrong about that.
+   */
+  cloudProvider?: string;
 }) {
   const theme = useTheme();
   const canSend = !!value.trim() && !busy && !disabled;
@@ -182,7 +191,9 @@ export function Composer({
       </View>
 
       <Text style={[styles.disclaimer, { color: theme.inkFaint }]}>
-        Evorez Ai can be wrong — check what matters.
+        {cloudProvider
+          ? `This model runs on ${cloudProvider}, so your message leaves this phone.`
+          : 'Evorez Ai can be wrong — check what matters.'}
       </Text>
     </View>
   );
