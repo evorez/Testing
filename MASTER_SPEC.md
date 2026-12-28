@@ -327,22 +327,28 @@ device/Android-compile evidence still pending throughout):
   🔧; 023.10 extra-storage disclosure before private copies ⬜;
   023.11 originals never deleted without confirmation 🟡.
 - **§08 / EV-REQ-024** — 024.1 Battery Saver/Balanced/Performance/
-  Maximum/Custom profiles 🔧 (individual controls exist);
-  024.2 supported-controls-with-reasons (threads/context/batch/
-  mmap/KV-quant/FlashAttn/GPU/Vulkan/keep-alive) 🔧; 024.3 reliable
+  Maximum/Custom profiles ✅ (P5 slice 1: bundles over the real
+  controls, slider edits flip to Custom, migration infers honestly);
+  024.2 supported-controls-with-reasons 🟡 (threads/context real;
+  batch fixed-256, KV-quant/FlashAttn unavailable-with-reason,
+  mmap on, GPU iOS-only/Android-CPU — Vulkan/keep-alive not
+  exposed by this build, named in Settings); 024.3 reliable
   CPU fallback ✅ (n_gpu_layers 0); 024.4 opt-in bounded multi-run
-  benchmark with thermal/memory tracking, per-device/model/backend
-  profiles, thermal back-off, reset/cancel, battery warning ⬜;
-  benchmarks are never auto-run.
-- **§09 / EV-REQ-025** — 025.1 per-answer tok/s 🟡; 025.2 expandable
-  measurement dashboard (TTFT/prefill/decode/tokens/context/
-  backend/threads/memory/RAM/thermal/battery) ⬜; 025.3 provider
-  usage vs local estimates distinguished 🔧; 025.4 stream chunks
-  never equated with tokens ✅ (labelled by measured tok/s only);
-  025.5 unknown shown as unknown ✅ (no invented values);
-  025.6 repeatable multi-run benchmarks with conditions ⬜;
-  025.7 Model Doctor with actionable recovery 🔧 (load-failure
-  explanations exist; full doctor ⬜ P5).
+  benchmark 🟡 (P5 slice 2: local-only, 1-5 runs, cancel, per-model
+  stored conditions, reset, heat/battery warning; thermal and
+  battery level are null/unknown on this stack — no back-off or
+  per-backend profile claim); benchmarks are never auto-run ✅.
+- **§09 / EV-REQ-025** — 025.1 per-answer tok/s ✅; 025.2 expandable
+  measurement dashboard 🟡 (P5 slice 3: speed/tokens/time/source
+  expandable per answer; TTFT/prefill/backend/thermal/battery are
+  not measurable on this stack and are not shown — context/threads
+  live in benchmark conditions + doctor); 025.3 provider usage vs
+  local estimates distinguished ✅ (measured vs estimated+tokens
+  not reported; cloud `(est.)` in compact line); 025.4 stream
+  chunks never equated with tokens ✅; 025.5 unknown shown as
+  unknown ✅; 025.6 repeatable multi-run benchmarks with
+  conditions 🟡 (P5 slice 2; thermal/battery unknown); 025.7 Model
+  Doctor with actionable recovery ✅ (P5 slice 4).
 - **§10 / EV-REQ-026** — 026.1 mandatory header pill → searchable
   sheet 🟡 (search + virtualized SectionList landed; draggable
   sheet mechanics partial);
