@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
 
@@ -168,9 +168,16 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
 export function Markdown({
   text,
   streaming,
+  onSelectionExcerpt,
 }: {
   text: string;
   streaming?: boolean;
+  /**
+   * Fires with the exact selected substring whenever the user selects
+   * text in a paragraph or code block. Ranges are turned into the
+   * excerpt here, where the rendered plain text is known.
+   */
+  onSelectionExcerpt?: (excerpt: string) => void;
 }) {
   const theme = useTheme();
   const blocks = useMemo(() => parseBlocks(text), [text]);
@@ -193,16 +200,27 @@ export function Markdown({
                     {block.language}
                   </Text>
                 ) : null}
-                <Text
+                {/* A read-only TextInput, not Text: React Native 0.87's
+                    Text has no selection-change event wired to JS, but
+                    TextInput does — and a code excerpt must be exact,
+                    whitespace included. */}
+                <TextInput
+                  editable={false}
+                  multiline
+                  value={block.content}
+                  onSelectionChange={e => {
+                    const sel = e.nativeEvent.selection;
+                    onSelectionExcerpt?.(
+                      block.content.slice(sel.start, sel.end),
+                    );
+                  }}
                   style={[
                     styles.codeText,
+                    styles.codeInput,
                     { color: theme.codeText },
                     typography.mono,
                   ]}
-                  selectable
-                >
-                  {block.content}
-                </Text>
+                />
               </View>
             );
 
@@ -297,6 +315,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   codeText: { fontSize: 13, lineHeight: 19 },
+  codeInput: { padding: 0, margin: 0, backgroundColor: 'transparent' },
   listRow: { flexDirection: 'row', marginBottom: spacing.xs },
   bulletMark: { width: 18, fontSize: 15.5, lineHeight: 22 },
   orderedMark: {

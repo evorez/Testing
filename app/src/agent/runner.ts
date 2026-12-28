@@ -1,4 +1,5 @@
-import type { ChatMessage, ChatSettings, ToolCall } from '../types';
+import type { ChatMessage, ChatSettings, QuoteRef, ToolCall } from '../types';
+import { formatUserContent, wireContentFor } from './quotes';
 import { toolDefinitions, runTool, type ToolContext } from './tools';
 import { streamChat } from '../llama/cloud/client';
 
@@ -43,6 +44,8 @@ export type RunOptions = {
   ctx: any;
   history: ChatMessage[];
   userInput: string;
+  /** The quote attached to this turn's user message, when it is a reply. */
+  quote?: QuoteRef;
   settings: ChatSettings;
   toolCtx: ToolContext;
   events?: RunEvents;
@@ -67,6 +70,8 @@ export type CloudRunOptions = {
   model: string;
   history: ChatMessage[];
   userInput: string;
+  /** The quote attached to this turn's user message, when it is a reply. */
+  quote?: QuoteRef;
   settings: ChatSettings;
   /** Flipped to true to stop the turn. */
   signal?: { aborted: boolean };
@@ -100,7 +105,12 @@ function toWire(history: ChatMessage[], settings: ChatSettings): WireMessage[] {
       });
       continue;
     }
-    messages.push({ role: m.role, content: m.content });
+    // A stored user message that was a reply carries its quote into
+    // the assembled prompt, formatted once at this single point.
+    messages.push({
+      role: m.role,
+      content: m.role === 'user' ? wireContentFor(m) : m.content,
+    });
   }
 
   return messages;
@@ -119,13 +129,14 @@ export async function runCloudTurn(
     settings,
     signal,
     events,
+    quote,
   } = options;
 
   const messages = toWire(history, settings).map(m => ({
     role: m.role,
     content: m.content,
   }));
-  messages.push({ role: 'user', content: userInput });
+  messages.push({ role: 'user', content: formatUserContent(userInput, quote) });
 
   const startedAt = Date.now();
 
@@ -176,11 +187,14 @@ export async function runCloudTurn(
 }
 
 export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
-  const { ctx, history, userInput, settings, toolCtx, events } = options;
+  const { ctx, history, settings, toolCtx, events } = options;
   const startedAt = Date.now();
 
   const wire = toWire(history, settings);
-  wire.push({ role: 'user', content: userInput });
+  wire.push({
+    role: 'user',
+    content: formatUserContent(options.userInput, options.quote),
+  });
 
   const useTools = settings.agentMode;
   const tools = useTools ? toolDefinitions(toolCtx.allowNetwork) : undefined;

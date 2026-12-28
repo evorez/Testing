@@ -7,6 +7,32 @@ file and summarize the shipped change set.
 
 ## [Unreleased]
 
+### Added — V2 first slice (P1 opening-demo core, not yet released)
+
+- Quoted replies: swipe or long-press any message (or use the
+  accessibility Reply actions) to quote it whole or by exact
+  selection; the quote sits above the draft, renders inside the
+  replying card, travels to the model exactly once as attributed
+  quoted context, and taps jump back to the highlighted original.
+- Cloud preflight for quoted sends: before a quoted message goes to
+  a provider, a sheet shows the destination and the exact system,
+  history, quote and new-message text that would leave the phone;
+  cancelling sends nothing.
+- Assistant replies carry the producing model's name; the thread
+  auto-follows only at the bottom and offers a Latest jump while
+  reading older messages.
+- V2 specification merged into MASTER_SPEC.md (requirements with
+  stable IDs and P0–P11 milestones) and ADR-010 recording the
+  incremental delivery strategy on the shipped stack.
+
+### Known limitations of this slice
+
+- Assistant prose selection capture is platform-limited in RN 0.87
+  (KI-009); code-block and user-text selections are byte-exact.
+- Full preflight scopes, cost policy and multi-model provider
+  catalogues are P3 (KI-001). Native Kotlin baseline not started
+  (KI-010).
+
 ### Added — Permanent engineering system V1 (not yet released)
 
 - Repository-level workflow installed: `CLAUDE.md`, `AGENTS.md`,

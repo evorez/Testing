@@ -55,6 +55,27 @@ Commands are quoted; outcomes are copied from their output.
 Live Claude Code session behaviour (event firing inside the editor)
 is NOT covered by the rows above; see KI-004 in KNOWN_ISSUES.md.
 
+## V2 P1 first slice evidence (2026-12-28)
+
+Quoted replies end-to-end (swipe/long-press/accessibility reply,
+selection excerpts, snapshot storage, once-only prompt assembly,
+jump-to-source logic, cloud preflight builder) on the existing
+React Native stack per ADR-010.
+
+| Check | Command | Outcome |
+|---|---|---|
+| Quotes suite | npx jest __tests__/quotes.test.tsx (app/) | PASS — 14 tests (snapshot vs later edits, byte-exact selection incl. code whitespace, clamping, once-only attributed assembly for cloud, jump target found/missing, preflight parts with no secrets, card accessibility actions, composer chip removal) |
+| TypeScript | npx tsc --noEmit (app/) | PASS |
+| Lint | npx eslint . --quiet (app/) | PASS |
+| Jest full suite | npx jest (app/) | PASS — 27 suites, 240 tests |
+| Preview assertions | npm run check (preview/) | PASS — 17 assertions |
+
+Not covered by the rows above (honestly pending, see
+IMPLEMENTATION_STATUS.md): swipe/long-press feel and jump scrolling
+on a real device, RN 0.87 prose-selection limits (KI-009), live
+provider behaviour with a real key, and the native Kotlin baseline
+(KI-010).
+
 ## Standing verification menu (by change type)
 
 - TypeScript/logic: `npx tsc --noEmit`, `npx eslint . --quiet`,

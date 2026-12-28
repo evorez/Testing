@@ -2,6 +2,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   FlatList,
   KeyboardAvoidingView,
+  Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -25,6 +27,13 @@ import * as fs from '../llama/fs';
 import { modelLocalPath } from '../llama/downloader';
 import { getContext } from '../llama/engine';
 import { CLOUD_PROVIDERS, cloudModelEntry } from '../llama/cloud/providers';
+import {
+  buildQuote,
+  buildSendPreview,
+  findQuoteTargetIndex,
+  type SendPreview,
+} from '../agent/quotes';
+import type { QuoteRef } from '../types';
 
 export function ChatScreen({
   onOpenModels,
@@ -59,6 +68,21 @@ export function ChatScreen({
   } = useApp();
 
   const [input, setInput] = useState('');
+  // V2 quoted replies: the quote attached to the draft, a jump target
+  // highlight, a missing-source notice, and the cloud preflight.
+  const [quote, setQuote] = useState<QuoteRef | null>(null);
+  const [highlightedId, setHighlightedId] = useState<string | null>(null);
+  const [jumpNotice, setJumpNotice] = useState<string | null>(null);
+  const [preflight, setPreflight] = useState<{
+    preview: SendPreview;
+    text: string;
+    quote: QuoteRef;
+  } | null>(null);
+  // Auto-follow stays on at the bottom; reading older messages turns
+  // it off and offers a Latest jump instead of yanking the scroll.
+  const [followLatest, setFollowLatest] = useState(true);
+  const inputRef = useRef<any>(null);
+  const highlightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [streamingText, setStreamingText] = useState('');
   const [liveTool, setLiveTool] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -117,21 +141,70 @@ export function ChatScreen({
     };
   }, [allModels]);
 
-  const send = useCallback(async () => {
-    const text = input.trim();
-    if (!text || !selectedModel || isBusy) return;
+  /**
+   * Quote a message (swipe, long-press, or accessibility action).
+   * The composer keeps its draft; the quote sits above it until the
+   * message is accepted or removed.
+   */
+  const handleReply = useCallback((source: ChatMessage, excerpt?: string) => {
+    setQuote(buildQuote(source, excerpt));
+    setJumpNotice(null);
+    inputRef.current?.focus();
+  }, []);
+
+  /** Jump from a sent quote back to its source card and highlight it. */
+  const jumpToSource = useCallback(
+    (sourceMessageId: string) => {
+      const index = findQuoteTargetIndex(activeMessages, sourceMessageId);
+      if (index < 0) {
+        setJumpNotice('That original message is no longer in this chat.');
+        return;
+      }
+      setJumpNotice(null);
+      setFollowLatest(false);
+      setHighlightedId(sourceMessageId);
+      listRef.current?.scrollToIndex({
+        index,
+        animated: true,
+        viewPosition: 0.35,
+      });
+      if (highlightTimer.current) clearTimeout(highlightTimer.current);
+      highlightTimer.current = setTimeout(() => setHighlightedId(null), 2600);
+    },
+    [activeMessages],
+  );
+
+  /**
+   * Actually submit a turn. Splitting this from `send` is what lets
+   * the cloud preflight preview the exact request — and cancel with
+   * zero sends — before anything leaves the phone.
+   */
+  const doSend = useCallback(
+    async (text: string, activeQuote: QuoteRef | null) => {
+    if (!selectedModel || isBusy) return;
 
     setInput('');
     setStreamingText('');
     setLiveTool(null);
     abortRef.current = false;
+    setFollowLatest(true);
+    // Accepted submission consumes the one-use quote.
+    if (activeQuote) setQuote(null);
 
     const userMessage: ChatMessage = {
       id: `u_${Date.now()}`,
       role: 'user',
       content: text,
+      ...(activeQuote ? { quote: activeQuote } : {}),
       createdAt: Date.now(),
     };
+
+    const stampModel = (msgs: ChatMessage[]): ChatMessage[] =>
+      msgs.map(m =>
+        m.role === 'assistant' && !m.modelLabel
+          ? { ...m, modelLabel: selectedModel.name }
+          : m,
+      );
 
     const history = activeMessages;
     appendMessages([userMessage]);
@@ -184,6 +257,7 @@ export function ChatScreen({
           model: selectedModel.cloud.modelId,
           history,
           userInput: text,
+          quote: activeQuote ?? undefined,
           settings,
           signal,
           events: {
@@ -196,9 +270,11 @@ export function ChatScreen({
 
         cloudSignalRef.current = null;
         appendMessages(
-          abortRef.current
-            ? produced.map(m => ({ ...m, content: m.content || '(stopped)' }))
-            : produced,
+          stampModel(
+            abortRef.current
+              ? produced.map(m => ({ ...m, content: m.content || '(stopped)' }))
+              : produced,
+          ),
         );
         return;
       }
@@ -240,6 +316,7 @@ export function ChatScreen({
         ctx,
         history,
         userInput: text,
+        quote: activeQuote ?? undefined,
         settings,
         toolCtx: {
           sandboxRoot: fs.DocumentDirectoryPath,
@@ -259,16 +336,22 @@ export function ChatScreen({
         const partial = produced.find(
           m => m.role === 'assistant' && m.content.length > 0,
         );
-        appendMessages([
-          partial ?? {
-            id: `a_${Date.now()}`,
-            role: 'assistant' as const,
-            content: '(stopped)',
-            createdAt: Date.now(),
-          },
-        ]);
+        appendMessages(
+          stampModel(
+            partial
+              ? [partial]
+              : [
+                  {
+                    id: `a_${Date.now()}`,
+                    role: 'assistant' as const,
+                    content: '(stopped)',
+                    createdAt: Date.now(),
+                  },
+                ],
+          ),
+        );
       } else {
-        appendMessages(produced);
+        appendMessages(stampModel(produced));
       }
     } catch (err) {
       appendMessages([
@@ -286,7 +369,6 @@ export function ChatScreen({
       setIsBusy(false);
     }
   }, [
-    input,
     isBusy,
     selectedModel,
     selectedModelReady,
@@ -297,6 +379,55 @@ export function ChatScreen({
     setIsBusy,
     engineStatus,
     cloudProviders,
+  ]);
+
+  /**
+   * The press handler behind the composer's Send.
+   *
+   * A quoted reply to a reachable cloud model previews exactly what
+   * will leave the phone first (destination, quote, history and the
+   * new text). Cancelling that preview sends nothing and leaves the
+   * draft and quote untouched; confirming submits exactly once. Every
+   * other send goes straight to doSend, as before.
+   */
+  const send = useCallback(() => {
+    const text = input.trim();
+    if (!text || !selectedModel || isBusy) return;
+
+    if (selectedModel.cloud && quote) {
+      const provider = cloudProviders?.[selectedModel.cloud.providerId];
+      if (provider?.apiKey?.trim() && settings.allowCloudModels) {
+        const providerName =
+          CLOUD_PROVIDERS.find(p => p.id === selectedModel.cloud?.providerId)
+            ?.name ?? selectedModel.cloud.providerId;
+        setPreflight({
+          preview: buildSendPreview({
+            providerId: selectedModel.cloud.providerId,
+            providerName,
+            modelId: selectedModel.cloud.modelId,
+            modelName: selectedModel.name,
+            systemPrompt: settings.systemPrompt,
+            history: activeMessages,
+            userText: text,
+            quote,
+          }),
+          text,
+          quote,
+        });
+        return;
+      }
+    }
+
+    void doSend(text, quote);
+  }, [
+    input,
+    isBusy,
+    selectedModel,
+    quote,
+    cloudProviders,
+    settings,
+    activeMessages,
+    doSend,
   ]);
 
   const stop = useCallback(async () => {
@@ -337,8 +468,17 @@ export function ChatScreen({
     return selectedModel?.name ?? 'Evorez Ai';
   }, [isBusy, engineStatus, selectedModel]);
 
+  const resetQuoteState = useCallback(() => {
+    setQuote(null);
+    setHighlightedId(null);
+    setPreflight(null);
+    setJumpNotice(null);
+    setFollowLatest(true);
+  }, []);
+
   const handleNewChat = () => {
     startConversation();
+    resetQuoteState();
     setDrawerOpen(false);
   };
 
@@ -361,6 +501,8 @@ export function ChatScreen({
       activeId={activeConversationId ?? undefined}
       onSelect={id => {
         selectConversation(id);
+        // A quote belongs to the conversation it was taken from.
+        resetQuoteState();
         setDrawerOpen(false);
       }}
       onClose={() => setDrawerOpen(false)}
@@ -424,12 +566,36 @@ export function ChatScreen({
             <MessageBubble
               message={item}
               streaming={item.id === '__streaming__'}
+              highlighted={item.id === highlightedId}
+              onReply={
+                item.role === 'tool' || item.id === '__streaming__'
+                  ? undefined
+                  : handleReply
+              }
+              onJumpToQuote={jumpToSource}
             />
           )}
           contentContainerStyle={styles.listContent}
-          onContentSizeChange={() =>
-            listRef.current?.scrollToEnd({ animated: true })
-          }
+          onScroll={e => {
+            const { contentOffset, layoutMeasurement, contentSize } =
+              e.nativeEvent;
+            const nearBottom =
+              contentOffset.y + layoutMeasurement.height >=
+              contentSize.height - 96;
+            setFollowLatest(nearBottom);
+          }}
+          scrollEventThrottle={16}
+          onContentSizeChange={() => {
+            if (followLatest) {
+              listRef.current?.scrollToEnd({ animated: true });
+            }
+          }}
+          onScrollToIndexFailed={info => {
+            listRef.current?.scrollToOffset({
+              offset: info.averageItemLength * info.index,
+              animated: true,
+            });
+          }}
           keyboardDismissMode="interactive"
           // Android draws a solid grey scroll indicator on the edge of
           // the screen. iOS's fades away after a moment and is barely
@@ -447,6 +613,32 @@ export function ChatScreen({
             ) : undefined
           }
         />
+
+        {jumpNotice ? (
+          <View style={styles.noticeRow}>
+            <Text style={[styles.noticeText, { color: theme.inkSoft }]}>
+              {jumpNotice}
+            </Text>
+          </View>
+        ) : null}
+
+        {!followLatest && data.length > 0 ? (
+          <View style={styles.latestRow}>
+            <Pressable
+              onPress={() => {
+                setFollowLatest(true);
+                listRef.current?.scrollToEnd({ animated: true });
+              }}
+              accessibilityRole="button"
+              accessibilityLabel="Jump to latest message"
+              style={[styles.latestChip, { backgroundColor: theme.accentWash }]}
+            >
+              <Text style={[styles.latestText, { color: theme.accent }]}>
+                Latest
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
 
         {/*
           The composer has to sit above the keyboard on Android too.
@@ -493,8 +685,94 @@ export function ChatScreen({
             }
             onPressModel={() => setPickerOpen(true)}
             onPressNewChat={handleNewChat}
+            quote={quote}
+            onRemoveQuote={() => setQuote(null)}
+            onPressQuote={() =>
+              quote && jumpToSource(quote.sourceMessageId)
+            }
+            inputRef={inputRef}
           />
         </KeyboardAvoidingView>
+
+        {preflight ? (
+          <View style={styles.preflightOverlay}>
+            <View
+              style={[
+                styles.preflightSheet,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+              ]}
+            >
+              <Text style={[styles.preflightTitle, { color: theme.ink }]}>
+                This will leave your phone
+              </Text>
+              <Text style={[styles.preflightSub, { color: theme.inkSoft }]}>
+                To {preflight.preview.providerName} ·{' '}
+                {preflight.preview.modelName} ({preflight.preview.modelId})
+              </Text>
+
+              <ScrollView style={styles.preflightParts}>
+                {preflight.preview.parts.map((part, i) => (
+                  <View key={`${part.kind}-${i}`} style={styles.preflightPart}>
+                    <Text
+                      style={[
+                        styles.preflightPartLabel,
+                        { color: theme.accent },
+                      ]}
+                    >
+                      {part.label}
+                    </Text>
+                    <Text
+                      selectable
+                      style={[styles.preflightPartText, { color: theme.ink }]}
+                    >
+                      {part.text}
+                    </Text>
+                  </View>
+                ))}
+              </ScrollView>
+
+              <Text style={[styles.preflightNote, { color: theme.inkFaint }]}>
+                Nothing has been sent yet. Cancelling sends nothing and
+                keeps your draft and quote.
+              </Text>
+
+              <View style={styles.preflightButtons}>
+                <Pressable
+                  onPress={() => setPreflight(null)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Cancel sending"
+                  style={styles.preflightCancel}
+                >
+                  <Text
+                    style={[
+                      styles.preflightCancelText,
+                      { color: theme.inkSoft },
+                    ]}
+                  >
+                    Cancel
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => {
+                    const pending = preflight;
+                    setPreflight(null);
+                    void doSend(pending.text, pending.quote);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Send to ${preflight.preview.providerName}`}
+                  style={[
+                    styles.preflightConfirm,
+                    { backgroundColor: theme.accentFill },
+                  ]}
+                >
+                  <Text style={styles.preflightConfirmText}>
+                    Send to {preflight.preview.providerName}
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -505,6 +783,75 @@ const styles = StyleSheet.create({
   column: { flex: 1 },
   wideRow: { flex: 1, flexDirection: 'row' },
   wideMain: { flex: 1 },
+
+  noticeRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
+  noticeText: { fontSize: 12.5 },
+
+  latestRow: {
+    alignItems: 'center',
+    paddingVertical: spacing.xs,
+  },
+  latestChip: {
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.lg,
+    minHeight: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  latestText: { fontSize: 13.5, fontWeight: '700' },
+
+  preflightOverlay: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+    backgroundColor: 'rgba(0, 0, 0, 0.42)',
+    justifyContent: 'flex-end',
+  },
+  preflightSheet: {
+    maxHeight: '78%',
+    borderTopLeftRadius: radius.xl,
+    borderTopRightRadius: radius.xl,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    paddingBottom: spacing.lg,
+  },
+  preflightTitle: { fontSize: 18, fontWeight: '700' },
+  preflightSub: { fontSize: 13.5, marginTop: 2 },
+  preflightParts: { marginTop: spacing.md },
+  preflightPart: { marginBottom: spacing.md },
+  preflightPartLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    marginBottom: 2,
+  },
+  preflightPartText: { fontSize: 14, lineHeight: 20 },
+  preflightNote: { fontSize: 12.5, marginTop: spacing.sm },
+  preflightButtons: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+    marginTop: spacing.md,
+  },
+  preflightCancel: {
+    flex: 1,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.lg,
+  },
+  preflightCancelText: { fontSize: 15, fontWeight: '600' },
+  preflightConfirm: {
+    flex: 2,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.lg,
+  },
+  preflightConfirmText: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
 
   statusRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
   status: { fontSize: 12 },

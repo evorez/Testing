@@ -9,6 +9,7 @@ import {
 import { useTheme } from '../theme/ThemeProvider';
 import { glassBar, radius, spacing } from '../theme';
 import { Icon } from './Icon';
+import type { QuoteRef } from '../types';
 
 /**
  * The composer.
@@ -47,6 +48,10 @@ export function Composer({
   onPressNewChat,
   canStop,
   cloudProvider,
+  quote,
+  onRemoveQuote,
+  onPressQuote,
+  inputRef,
 }: {
   value: string;
   onChangeText: (t: string) => void;
@@ -67,6 +72,14 @@ export function Composer({
    * should never be wrong about that.
    */
   cloudProvider?: string;
+  /** The quoted excerpt this draft replies to, shown above the field. */
+  quote?: QuoteRef | null;
+  /** Remove the quote without touching the typed draft. */
+  onRemoveQuote?: () => void;
+  /** Tap the quote chip to jump to its source message. */
+  onPressQuote?: () => void;
+  /** Lets the screen focus the field after a swipe-to-reply. */
+  inputRef?: React.RefObject<any>;
 }) {
   const theme = useTheme();
   const canSend = !!value.trim() && !busy && !disabled;
@@ -84,6 +97,47 @@ export function Composer({
           : { backgroundColor: theme.canvas },
       ]}
     >
+      {quote ? (
+        <Pressable
+          onPress={onPressQuote}
+          accessibilityRole="button"
+          accessibilityLabel={`Quoting ${quote.authorLabel}. Go to original message`}
+          style={[
+            styles.quoteChip,
+            {
+              backgroundColor: theme.surfaceSunken,
+              borderLeftColor: theme.accent,
+            },
+          ]}
+        >
+          <View style={styles.quoteTexts}>
+            <Text
+              style={[styles.quoteAuthor, { color: theme.accent }]}
+              numberOfLines={1}
+            >
+              {quote.authorLabel}
+            </Text>
+            <Text
+              style={[styles.quoteText, { color: theme.inkSoft }]}
+              numberOfLines={2}
+            >
+              {quote.excerpt}
+            </Text>
+          </View>
+          {onRemoveQuote ? (
+            <Pressable
+              onPress={onRemoveQuote}
+              hitSlop={TOUCH_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel="Remove quote"
+              style={styles.quoteRemove}
+            >
+              <Icon name="close" size={15} color={theme.inkSoft} />
+            </Pressable>
+          ) : null}
+        </Pressable>
+      ) : null}
+
       <View
         style={[
           styles.field,
@@ -94,6 +148,7 @@ export function Composer({
         ]}
       >
         <TextInput
+          ref={inputRef}
           style={[styles.input, { color: theme.ink }]}
           value={value}
           onChangeText={onChangeText}
@@ -258,6 +313,26 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   modelText: { fontSize: 13.5, fontWeight: '500' },
+
+  quoteChip: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    borderLeftWidth: 3,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.sm,
+    gap: spacing.sm,
+  },
+  quoteTexts: { flex: 1 },
+  quoteAuthor: { fontSize: 12.5, fontWeight: '700' },
+  quoteText: { fontSize: 13.5, lineHeight: 18 },
+  quoteRemove: {
+    width: 32,
+    height: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 
   disclaimer: {
     fontSize: 11.5,

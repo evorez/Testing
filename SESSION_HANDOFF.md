@@ -7,10 +7,18 @@ alone, and do not restart completed milestones.
 
 ## Current milestone
 
-Permanent engineering system V1 installation (owner-authorized on
-2026-12-28): the 13 project documents, 45 project skills, Claude Code
-hooks, validator + tests and pipeline CI, installed on top of the
-published v0.5.0 tree without changing application behaviour.
+V2 delivery. The owner's V2 master prompt (2026-12-28) is merged into
+MASTER_SPEC.md (stable IDs EV-REQ-019..044, milestones P0–P11), and
+the P1 opening-demo core has landed on the unreleased branch:
+quoted replies (swipe/long-press/accessibility, byte-exact code and
+user-text selections, snapshot storage, tap-to-jump with highlight),
+quote-aware prompt assembly in the single runner, the cloud
+preflight preview for quoted sends, assistant model labels, and
+bottom-only auto-follow with a Latest chip. Delivery strategy for
+the native-Kotlin baseline is ADR-010 (incremental on the shipped
+React Native stack; native migration as a later CI-verified
+milestone). Permanent engineering system V1 (previous milestone) is
+complete and green in CI.
 
 ## Working state
 
@@ -23,6 +31,9 @@ published v0.5.0 tree without changing application behaviour.
   green; Evorez.Ai.apk 109,146,083 bytes plus apk-verification.md.
 - App gates at v0.5.0: TypeScript PASS, ESLint PASS, Jest
   26 suites / 226 tests PASS, preview 17 assertions PASS.
+- V2 P1 slice gates (2026-12-28, this branch): TypeScript PASS,
+  ESLint PASS, Jest 27 suites / 240 tests PASS (14 new quote tests),
+  preview 17 assertions PASS. Not yet in any published tag.
 - Engineering-system installation re-verified the same gates locally
   on 2026-12-28 (all PASS, same counts) plus: pipeline validator
   PASS (45 skills, 0 warnings), pipeline tests 11/11 PASS, hooks
@@ -35,15 +46,24 @@ published v0.5.0 tree without changing application behaviour.
 
 ## Pending requirements (in priority order)
 
-1. Owner-device verification of v0.5.0 (KI-002): Hub download + load,
-   scroll-indicator bar gone, control feel, live cloud chat with the
-   owner's own key, composer/keyboard. Screenshots close items.
-2. Cloud model-loading UX improvement (KI-001): **NOTED ONLY** by
-   explicit owner instruction ("Changes mat karna, sirf note kr").
-   Auto-fetching models after key save and multi-model catalogue
-   support require a fresh explicit go before any code changes.
-3. Next release (v0.5.1) once fixes from (1) or (2) exist: new tag
-   from a verified tree; published tags never move.
+1. Owner-device verification (KI-002 plus V2 slice): Hub download +
+   load, scroll-indicator bar gone, control feel, live cloud chat
+   with the owner's own key, composer/keyboard — and the new
+   opening-demo path on hardware: swipe/long-press to quote a
+   reply, selection-quote a code block, header model switch with
+   draft+quote intact, cloud preflight cancel (zero sends) and
+   confirm (exactly one), tap sent quote to jump + highlight.
+   Screenshots close items.
+2. V2 P2 — Model Hub completion and reliable download/install
+   (section 06/07 requirements in MASTER_SPEC) on top of the v0.4.1
+   hardening.
+3. V2 P3 — credential vault, full in-chat provider catalogues
+   (pagination/cache/multi-model storage; this is KI-001, now
+   explicitly authorized by the V2 prompt, superseding the earlier
+   note-only direction), full preflight scopes and cost policy.
+4. Next release once a verified slice is ready: new tag from a
+   verified tree; published tags never move. V2 target is 1.0.0 at
+   P11 per the spec header.
 
 ## Known failures and blockers
 
@@ -56,6 +76,10 @@ published v0.5.0 tree without changing application behaviour.
 - KI-006 keyboard activity-exit behaviour unverified.
 - KI-007 back-chevron icon geometry wants a visual review on device.
 - KI-008 provider free tiers drift over time; copy is a snapshot.
+- KI-009 assistant prose selection capture is platform-limited in
+  RN 0.87 (code/user selections are byte-exact via TextInput).
+- KI-010 native Kotlin baseline not started; no Android SDK here,
+  so native compilation is CI-only (ADR-010 strategy).
 
 Full text and unblockers: `KNOWN_ISSUES.md`.
 
@@ -73,15 +97,19 @@ Full text and unblockers: `KNOWN_ISSUES.md`.
 
 ## Unfinished changes at handoff time
 
-The engineering-system installation itself. Application source under
-`app/` is untouched by this milestone (documentation, skills, hooks
-and CI only), so the v0.5.0 runtime behaviour is unchanged. If git
-status shows anything else dirty, treat it as foreign work: inspect
-before touching, per source-protection rules in the pipeline.
+The V2 P1 slice described above (application changes under app/ plus
+spec/docs sync). The cancelled v0.5.1 duplicate-APK prepare commit
+was reverted (9958739) and its unpublished tag deleted when the
+owner redirected to the V2 prompt; v0.5.0 remains the last published
+release. If git status shows anything else dirty, treat it as
+foreign work: inspect before touching, per source-protection rules
+in the pipeline.
 
 ## Next recommended action
 
-After this handoff: confirm pipeline CI is green on the pushed
-branch, present the installation report to the owner, and wait for
-the device verification in pending item 1 (or an explicit go on
-item 2). Do not start v0.5.1 fixes speculatively.
+After this handoff: confirm CI is green on the pushed P1 slice,
+present the Hinglish report to the owner, and continue to P2 — or
+first take the owner's device screenshots for pending item 1 if
+they arrive. Do not start the native skeleton (KI-010) or P3
+catalogue work speculatively ahead of P2 ordering without owner
+direction.

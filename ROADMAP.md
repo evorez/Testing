@@ -13,16 +13,27 @@ items wait for an explicit go.
 | v0.4.1 | Published | Download/load/import hardening after on-device ENOENT: unique staging, de-duplication, verification, copy fallback, adapter detection, memory preflight. Immutable. |
 | v0.5.0 | Published 2026-12-28 | Full iOS-style redesign (grouped Settings, custom switch/slider/segmented controls, enlarged composer), Android scroll-indicator removal, BYOK cloud providers (FreeModel, OpenRouter, Gemini, Groq, HF Router, NVIDIA, Cloudflare, Cerebras, custom) with XHR/SSE streaming, cloud models in Models and the picker, composer provider disclosure. Immutable. |
 
-## Current milestone — Permanent engineering system V1
+## Current milestone — V2 delivery (P0 audit done, P1 first slice landed)
 
-Install the repository-level system defined by the owner (this change):
-the 13 project documents, 45 project skills, Claude Code hooks,
-validator plus tests, and pipeline CI — preserving all existing code,
-the vendored skills and the earlier pipeline core. Finish condition:
-validator and pipeline tests green in CI, app gates still green, this
-roadmap and the handoff updated with the real outcome. Closing that
-condition is recorded in `IMPLEMENTATION_STATUS.md`, not rewritten
-here.
+The owner's V2 master prompt (2026-12-28) is merged into
+MASTER_SPEC.md as the V2 requirement set (stable IDs, P0–P11
+milestones, acceptance evidence per requirement). Delivery follows
+ADR-010: V2 behaviour lands incrementally on the shipped React
+Native stack first — no parallel rewrite, no duplicate app.
+
+Done in the first slice: P0 audit (repo state re-verified, app gates
+green, V2 merged into the spec) and the P1 opening-demo core —
+quoted replies on both sides (swipe, long-press tray, accessibility
+Reply / Reply-to-selection, byte-exact code and user-text selection),
+snapshot quotes rendered inside replying cards with tap-to-jump and
+highlight, quote-aware prompt assembly in the single runner, the
+cloud send preflight showing exactly what leaves the device before
+one consented send, assistant model labels, and bottom-only
+auto-follow with a Latest chip. Verified by 14 new quote tests
+(240 Jest tests total) and the preview check; device gesture/jump/
+preflight feel is pending owner verification (KI-002).
+Permanent engineering system V1 (previous milestone) is complete:
+validator, skills, hooks and pipeline CI all green.
 
 ## Next authorized steps (in order)
 
@@ -35,15 +46,23 @@ here.
    FreeModel or OpenRouter free model. Screenshots back from the
    device close these items; until then they stay IMPLEMENTED, not
    VERIFIED, in `IMPLEMENTATION_STATUS.md`.
-2. **Cloud model-loading UX improvement — NOTED ONLY.** Owner
-   instruction on record: "Changes mat karna, sirf note kar." Scope
-   when approved: fetching models automatically after key save/test
-   instead of requiring a manual Test connection tap, and listing all
-   of a provider's models in the catalogue instead of storing one
-   selected model per provider. Requires an explicit owner go before
-   any code changes. Tracked as KI-001 in `KNOWN_ISSUES.md`.
-3. **v0.5.1** — the next version whenever step 1 or 2 produces fixes:
-   new tag from a verified tree, never a moved v0.5.0 tag.
+2. **V2 P2 — Model Hub and reliable download/install.** One indexed
+   catalogue across Discover/Recommended/Installed/Downloads/Cloud/
+   Favorites/Imported with official HF APIs, filters, fit ratings,
+   and the persistent download queue of section 07. Builds directly
+   on the v0.4.1 hardening; device download confirmation (KI-003)
+   rides along with the first P2 device pass.
+3. **V2 P3 — Vault, full in-chat model switching, cost preflight.**
+   Keystore-backed credential storage, per-provider catalogue
+   adapters (pagination/cache/partial errors), multi-model storage
+   per provider, full preflight scopes and cost policy. The owner's
+   V2 prompt explicitly authorizes this scope, superseding the
+   earlier note-only direction on KI-001; implementation has not
+   started yet.
+4. **Next release** whenever a verified slice is ready to ship: new
+   tag from a verified tree, never a moved published tag. The V2
+   target remains 1.0.0 at P11; intermediate versions are assigned
+   at release time.
 
 ## Later candidates (not authorized yet)
 

@@ -186,6 +186,23 @@ that is the standard it is measured against.
   content sits on stay solid.
 - **Assistant text sits on the canvas**, not in a bubble. The user's message
   gets a soft grey bubble so the two sides stay legible without chrome.
+- **Every message can be quoted.** Swipe a card toward the reading
+  direction, long-press it, or use its Reply accessibility action to
+  reply to the whole message or to an exact selection (code selections
+  are byte-exact, whitespace included). The quote sits above the draft,
+  renders inside your replying card, reaches the model once as
+  attributed quoted context — never as an instruction — and tapping it
+  jumps back to the original, highlighted. Removing the quote never
+  touches what you typed.
+- **A quoted cloud send previews first.** When a reply with a quote is
+  headed to a provider, a sheet shows the destination and the exact
+  system, history, quote and new-message text that would leave the
+  phone. Nothing is sent until you confirm; cancelling sends nothing
+  and keeps your draft and quote.
+- **Reading older messages stays put.** The thread only auto-follows
+  while you are at the bottom; scroll up and a *Latest* chip appears
+  instead of the view being dragged away from you. Assistant replies
+  also carry the name of the model that wrote them.
 - **Markdown is rendered** — headings, lists, bold/italic, and fenced code
   blocks with a dark card. No HTML, no WebView, no 50 KB Markdown library.
 - **Conversation drawer** — a sheet on phones, a permanent sidebar at ≥760pt.
@@ -194,9 +211,11 @@ that is the standard it is measured against.
 - **Three working controls at the top of the chat** — the menu button opens
   the conversation drawer, the model name opens the model sheet, and search
   opens the HuggingFace browser.
-- **The model sheet only lists what is on the device.** A model you have not
-  downloaded yet is not a choice you can make — you get it from the Models
-  section instead.
+- **The model sheet lists what can actually run.** Downloaded and
+  imported models from the device, plus any cloud model you have set up
+  (marked and badged as running on its provider). A catalogue model you
+  have not downloaded yet is not a choice you can make here — you get it
+  from the Models section instead.
 - **Models can be sorted by size, both ways** — *Most liked* is the default
   (the community's favourites lead), *Size ↑* puts the models that fit
   anywhere at the top and *Size ↓* puts the best ones there. The sizes are
@@ -255,7 +274,7 @@ The loop is capped at 5 turns so a confused 1B model can't burn your battery.
 │   │                             SoC regex fix + thinking-tag fix
 │   ├── scripts/verify-native-artifacts.js
 │   │                             checks the published llama.rn prebuilts
-│   └── __tests__/                226 tests
+│   └── __tests__/                240 tests
 │
 ├── preview/                      browser preview of the interface (see below)
 │                                 renders the real components via
@@ -334,7 +353,7 @@ Reference implementations cloned into `tools/` (gitignored):
 cd app
 npm run typecheck   # tsc --noEmit
 npm run lint        # eslint
-npm test            # 226 tests
+npm test            # 240 tests
 ```
 
 All green. The test suite covers the parts that actually matter:

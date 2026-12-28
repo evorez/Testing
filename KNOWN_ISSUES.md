@@ -23,8 +23,14 @@ close only with the evidence named here, recorded in
   connection → tap a model (or type its exact id) → Save (top-right
   check) → Models tab "In the cloud" → Use, or pick it in the chat
   model sheet. Explained to the owner on 2026-12-28.
-- **Unblocker:** explicit owner approval to implement (scope in
-  ROADMAP.md step 2). Until then: do not touch this flow.
+- **Update (2026-12-28):** the owner's V2 master prompt (sections 10
+  and 12) now explicitly requires full in-chat provider catalogues
+  and send-preview consent. That supersedes the earlier note-only
+  direction for this item: implementation is authorized and scheduled
+  as P3, but it has not been built yet, so the behaviour above is
+  still what ships today.
+- **Unblocker:** P3 implementation (per-provider adapters, pagination
+  and caching, multi-model catalogue storage).
 
 ## KI-002 — v0.5.0 physical-device verification pending 🟡
 
@@ -110,3 +116,34 @@ close only with the evidence named here, recorded in
 - **Handling:** re-verify limits against provider docs before quoting
   them in release notes; the app itself surfaces provider errors
   verbatim, so drift shows up as a clear message, not silent breakage.
+
+## KI-009 — Assistant prose selection capture is platform-limited 🟡
+
+- **Evidence:** React Native 0.87's `Text` exposes no
+  selection-change event to JS (absent from its types and from the
+  native view config's direct event types in the installed
+  node_modules). There is therefore no JS-side range for prose
+  paragraphs in assistant Markdown.
+- **What works today:** exact selection capture where it matters
+  most — user messages and code blocks render as read-only
+  `TextInput`, whose selection event is fully typed, giving
+  byte-exact excerpts including indentation. Assistant prose can be
+  quoted whole-message (swipe / long-press / accessibility Reply).
+- **Unblocker:** a native text-selection bridge (part of the native
+  migration, ADR-010) or an upstream RN event. Until then prose
+  sentence-selection remains PARTIAL by platform, not by omission.
+
+## KI-010 — Native Kotlin baseline not started; no local Android SDK ❌
+
+- **Context:** V2 section 02 prescribes native Kotlin/Compose/Room/
+  DataStore/WorkManager/Keystore/NDK. The shipped app remains
+  React Native (see ADR-010 for the incremental strategy). This
+  sandbox has no Android SDK and no Claude CLI; native compilation
+  can only be verified by the CI release workflow.
+- **Impact:** stack-bound V2 items (Room migrations, Keystore-backed
+  vault, 16 KB page verification of packaged libraries, offline
+  no-INTERNET variant manifest proof) cannot be claimed from the
+  current tree. They are tracked per-requirement in MASTER_SPEC.
+- **Unblocker:** an authorized native-skeleton milestone verified
+  through CI (debug APK job), after the RN P1 behaviours are proven
+  on device. Deliberately not started inside the P1 slice.

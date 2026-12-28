@@ -115,3 +115,48 @@ references the old one; never rewrite history silently.
   and indexed in SKILLS_REGISTRY.md.
 - **Consequences:** registry availability distinguishes Installed
   (project), Installed (vendored) and reference-only entries.
+
+## ADR-010 — V2 delivery strategy: incremental on the shipped stack, native as a later migration (2026-12-28)
+
+- **Context:** The V2 specification prescribes a native Kotlin /
+  Jetpack Compose baseline (Room, DataStore, WorkManager, Keystore,
+  NDK/CMake/JNI, upstream llama.cpp). The shipped, published app is
+  React Native + llama.rn with 226 passing tests at v0.5.0. There is
+  no Android SDK in the development sandbox, so a Kotlin build can
+  only be verified through CI. V2 section 01 simultaneously requires
+  preserving working features, avoiding a rewrite and duplicate
+  implementations, and delivering the opening demonstration path in
+  the first working slice.
+- **Decision:** Deliver V2 behaviour incrementally on the existing
+  stack first (P1 quoted replies and cloud preflight slice), reusing
+  the runner, engine, cloud client and stores. Treat the native
+  baseline as a subsequent migration milestone: it starts from a
+  CI-verifiable native skeleton and reuses the data contracts proven
+  here (stable message/quote ids, snapshot excerpts, route identity
+  as configuration ID + exact model ID), replacing the shell
+  module-by-module rather than by flag-day rewrite. Until that
+  migration exists, stack-bound V2 items (Room migrations, Keystore
+  storage, 16 KB native page checks) are recorded as gaps against
+  the current implementation, not claimed.
+- **Why:** a parallel native rewrite would duplicate every working
+  feature, discard 240 tests of verified behaviour, and could not be
+  compile-verified in this environment — the exact failure mode the
+  anti-rewrite and no-fake-completion rules exist for.
+- **Consequences:** MASTER_SPEC V2 requirements are behavioural and
+  bind whichever stack ships them; IMPLEMENTATION_STATUS labels the
+  native baseline as not started (KI-010) instead of implied.
+
+## ADR-011 — Quote storage contract: snapshot excerpt + source reference (2026-12-28)
+
+- **Decision:** A quote stores both an immutable excerpt snapshot
+  (the exact approved text, including whitespace) and a separate
+  sourceMessageId reference. Prompt assembly formats the excerpt
+  once, inside the user's turn, as attributed quoted context. Edits
+  to the source never rewrite the snapshot; deletion of the source
+  makes jump-to-source report unavailable instead of guessing.
+- **Why:** V2 section 16 requires both exactness at send time and
+  restorability of provenance later; a live index-based link gives
+  neither (indices shift, edits rewrite history).
+- **Consequences:** wireContentFor is the single formatting point for
+  stored user messages; backup scope must include quote references
+  and snapshots (tracked under the backup requirement, P10).

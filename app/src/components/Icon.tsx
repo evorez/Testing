@@ -39,7 +39,8 @@ export type IconName =
   | 'person'
   | 'shield'
   | 'cpu'
-  | 'sparkle';
+  | 'sparkle'
+  | 'reply';
 
 export function Icon({
   name,
@@ -438,6 +439,61 @@ export function Icon({
               right: 0,
               bottom: size * 0.12,
               transform: [{ rotate: '45deg' }],
+            }}
+          />
+        </View>
+      );
+    }
+
+    case 'reply': {
+      // A left-pointing arrow with a short dropped tail: the universal
+      // "answer this" mark, drawn in the same bar language as send.
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              position: 'absolute',
+              left: size * 0.3,
+              top: size * 0.42,
+              width: size * 0.56,
+              height: t,
+              borderRadius: t / 2,
+              backgroundColor: color,
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              left: size * 0.18,
+              top: size * 0.42,
+              width: size * 0.3,
+              height: t,
+              borderRadius: t / 2,
+              backgroundColor: color,
+              transform: [{ rotate: '-45deg' }],
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              left: size * 0.18,
+              top: size * 0.42,
+              width: size * 0.3,
+              height: t,
+              borderRadius: t / 2,
+              backgroundColor: color,
+              transform: [{ rotate: '45deg' }],
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              right: size * 0.12,
+              top: size * 0.42,
+              width: t,
+              height: size * 0.34,
+              borderRadius: t / 2,
+              backgroundColor: color,
             }}
           />
         </View>

@@ -1,84 +1,343 @@
-import React, { memo } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  I18nManager,
+  PanResponder,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  Vibration,
+  View,
+  type AccessibilityActionEvent,
+} from 'react-native';
 import type { ChatMessage } from '../types';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
 import { Markdown } from './Markdown';
+import { Icon } from './Icon';
+import { excerptFromSelection } from '../agent/quotes';
 
 /**
- * Message rendering.
+ * Message rendering (V2 spec section 16).
  *
- * The model's answer sits directly on the canvas with no bubble and runs
- * the full width of the thread — the conversation reads as a document,
- * not a chat log. What the user said gets a soft bubble, so the two sides
- * stay legible without heavy chrome.
+ * Both sides are replyable cards. The user's messages sit in a soft
+ * tinted bubble at the end; assistant answers in a neutral card at
+ * the start with the producing model's name on them. A card can be
+ * swiped toward the reading direction, long-pressed, or acted on
+ * through accessibility actions to quote it — in whole or by exact
+ * text selection — and a sent quote renders inside the replying card
+ * and jumps back to its source when tapped.
  *
- * The bubble is Atomic Chat's shape: 16px corners all round, 12px of
- * padding vertically and 16px horizontally, right-aligned, and never
- * wider than 80% of the thread.
+ * What this slice deliberately is not: a permanent action row. The
+ * reply actions appear only while the card's action tray is open.
  */
+
+const SWIPE_TRIGGER = 64;
+
 export const MessageBubble = memo(function MessageBubbleView({
   message,
   streaming,
+  highlighted,
+  onReply,
+  onJumpToQuote,
 }: {
   message: ChatMessage;
   streaming?: boolean;
+  /** True briefly after a jump-to-source lands on this card. */
+  highlighted?: boolean;
+  /**
+   * Quote this message. Called with the message and no excerpt for a
+   * whole-message quote, or with the exact selected substring for a
+   * selection quote. Stable across renders (see ChatScreen) so the
+   * memo() below holds while a reply streams in.
+   */
+  onReply?: (message: ChatMessage, selectionExcerpt?: string) => void;
+  /** Jump to a quoted message's source. */
+  onJumpToQuote?: (sourceMessageId: string) => void;
 }) {
   const theme = useTheme();
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [selectionExcerpt, setSelectionExcerpt] = useState<string | null>(null);
+
+  const isUser = message.role === 'user';
+  const replyEnabled = !!onReply && !streaming && message.role !== 'tool';
+  const rtl = I18nManager.isRTL;
+  const direction = rtl ? -1 : 1;
+
+  const offset = useRef(new Animated.Value(0)).current;
+  const triggeredRef = useRef(false);
+
+  const springBack = useCallback(() => {
+    Animated.spring(offset, {
+      toValue: 0,
+      speed: 18,
+      bounciness: 4,
+      useNativeDriver: true,
+    }).start();
+  }, [offset]);
+
+  const pan = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_e, g) =>
+          replyEnabled &&
+          Math.abs(g.dx) > 14 &&
+          Math.abs(g.dx) > Math.abs(g.dy) * 1.6,
+        onPanResponderGrant: () => {
+          triggeredRef.current = false;
+        },
+        onPanResponderMove: (_e, g) => {
+          const progress = g.dx * direction;
+          // Resistance: the card follows at a little over half the
+          // finger's travel, capped, so it never flies off-screen.
+          const damped =
+            progress > 0
+              ? Math.min(progress * 0.55, 42)
+              : progress * 0.25;
+          offset.setValue(damped * direction);
+        },
+        onPanResponderRelease: (_e, g) => {
+          springBack();
+          if (g.dx * direction > SWIPE_TRIGGER && !triggeredRef.current) {
+            triggeredRef.current = true;
+            try {
+              Vibration.vibrate(8);
+            } catch {
+              // Haptics are a nicety; some devices/emulators refuse.
+            }
+            onReply?.(message);
+          }
+        },
+        onPanResponderTerminate: springBack,
+      }),
+    [replyEnabled, direction, offset, onReply, springBack, message],
+  );
 
   if (message.role === 'tool') {
     return <ToolCard message={message} />;
   }
 
-  const isUser = message.role === 'user';
+  const glyphOpacity = offset.interpolate({
+    inputRange: direction > 0 ? [0, 42] : [-42, 0],
+    outputRange: [0, 1],
+  });
+
+  const selectionReady = !!selectionExcerpt && selectionExcerpt.length > 0;
+
+  const reply = (excerpt?: string) => {
+    setActionsOpen(false);
+    onReply?.(message, excerpt);
+  };
+
+  const onAccessibilityAction = (event: AccessibilityActionEvent) => {
+    const action = event.nativeEvent.actionName;
+    if (action === 'customReply') {
+      onReply?.(message, undefined);
+    } else if (action === 'customReplySelection' && selectionReady) {
+      onReply?.(message, selectionExcerpt ?? undefined);
+    }
+  };
 
   return (
     <View style={[styles.row, isUser ? styles.rowUser : styles.rowAssistant]}>
-      <View
+      {replyEnabled ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.replyGlyph,
+            rtl ? styles.replyGlyphRtl : styles.replyGlyphLtr,
+            { opacity: glyphOpacity, backgroundColor: theme.accentWash },
+          ]}
+        >
+          <Icon name="reply" size={16} color={theme.accent} />
+        </Animated.View>
+      ) : null}
+
+      <Animated.View
         style={[
-          styles.bubble,
-          isUser
-            ? {
-                backgroundColor: theme.userBubble,
-                borderRadius: radius.lg,
-              }
-            : { backgroundColor: theme.assistantBubble },
+          styles.cardWrap,
+          isUser ? styles.cardWrapUser : styles.cardWrapAssistant,
+          { transform: [{ translateX: offset }] },
         ]}
+        {...pan.panHandlers}
       >
-        {isUser ? (
-          <Text style={[styles.body, { color: theme.ink }, typography.body]} selectable>
-            {message.content}
-          </Text>
-        ) : (
-          <>
-            {message.toolCalls?.length ? (
-              <View style={styles.toolChips}>
-                {message.toolCalls.map(call => (
-                  <View
-                    key={call.id}
-                    style={[
-                      styles.chip,
-                      { backgroundColor: theme.accentWash },
-                    ]}
+        <Pressable
+          onLongPress={replyEnabled ? () => setActionsOpen(v => !v) : undefined}
+          delayLongPress={350}
+          accessibilityLabel={
+            replyEnabled
+              ? `${isUser ? 'Your message' : 'Assistant message'}. Long press for reply actions`
+              : undefined
+          }
+          accessibilityActions={
+            replyEnabled
+              ? [
+                  { name: 'customReply', label: 'Reply' },
+                  ...(selectionReady
+                    ? [
+                        {
+                          name: 'customReplySelection',
+                          label: 'Reply to selection',
+                        },
+                      ]
+                    : []),
+                ]
+              : undefined
+          }
+          onAccessibilityAction={replyEnabled ? onAccessibilityAction : undefined}
+        >
+          <View
+            style={[
+              styles.bubble,
+              isUser
+                ? {
+                    backgroundColor: theme.userBubble,
+                    borderRadius: radius.lg,
+                  }
+                : { backgroundColor: theme.assistantBubble },
+              highlighted
+                ? { borderWidth: 2, borderColor: theme.accent }
+                : null,
+            ]}
+          >
+            {message.quote ? (
+              <Pressable
+                onPress={() => onJumpToQuote?.(message.quote!.sourceMessageId)}
+                accessibilityRole="button"
+                accessibilityLabel={`Quoted ${message.quote.authorLabel}. Go to original message`}
+                style={[
+                  styles.quoteInset,
+                  {
+                    borderLeftColor: theme.accent,
+                    backgroundColor: theme.surfaceSunken,
+                  },
+                ]}
+              >
+                <Text
+                  style={[styles.quoteAuthor, { color: theme.accent }]}
+                  numberOfLines={1}
+                >
+                  {message.quote.authorLabel}
+                </Text>
+                <Text
+                  style={[styles.quoteText, { color: theme.inkSoft }]}
+                  numberOfLines={2}
+                >
+                  {message.quote.excerpt}
+                </Text>
+              </Pressable>
+            ) : null}
+
+            {isUser ? (
+              // Read-only TextInput for the same reason as code blocks:
+              // RN 0.87 Text exposes no selection event to JS, and a
+              // quoted selection must be byte-exact.
+              <TextInput
+                editable={false}
+                multiline
+                value={message.content}
+                onSelectionChange={e => {
+                  const sel = e.nativeEvent.selection;
+                  setSelectionExcerpt(
+                    excerptFromSelection(message.content, {
+                      start: sel.start,
+                      end: sel.end,
+                    }),
+                  );
+                }}
+                style={[
+                  styles.body,
+                  styles.userInputReset,
+                  { color: theme.ink },
+                  typography.body,
+                ]}
+              />
+            ) : (
+              <>
+                {message.modelLabel ? (
+                  <Text
+                    style={[styles.modelLabel, { color: theme.inkFaint }]}
+                    numberOfLines={1}
                   >
-                    <Text style={[styles.chipText, { color: theme.accent }]}>
-                      {call.name}
-                    </Text>
+                    {message.modelLabel}
+                  </Text>
+                ) : null}
+                {message.toolCalls?.length ? (
+                  <View style={styles.toolChips}>
+                    {message.toolCalls.map(call => (
+                      <View
+                        key={call.id}
+                        style={[
+                          styles.chip,
+                          { backgroundColor: theme.accentWash },
+                        ]}
+                      >
+                        <Text style={[styles.chipText, { color: theme.accent }]}>
+                          {call.name}
+                        </Text>
+                      </View>
+                    ))}
                   </View>
-                ))}
-              </View>
-            ) : null}
+                ) : null}
 
-            <Markdown text={message.content} streaming={streaming} />
+                <Markdown
+                  text={message.content}
+                  streaming={streaming}
+                  onSelectionExcerpt={excerpt =>
+                    setSelectionExcerpt(excerpt || null)
+                  }
+                />
 
-            {message.tps ? (
-              <Text style={[styles.meta, { color: theme.inkFaint }]}>
-                {message.tps.toFixed(1)} tok/s
+                {message.tps ? (
+                  <Text style={[styles.meta, { color: theme.inkFaint }]}>
+                    {message.tps.toFixed(1)} tok/s
+                  </Text>
+                ) : null}
+              </>
+            )}
+          </View>
+        </Pressable>
+
+        {actionsOpen && replyEnabled ? (
+          <View style={styles.actionRow}>
+            <Pressable
+              onPress={() => reply()}
+              accessibilityRole="button"
+              accessibilityLabel="Reply to this message"
+              style={[styles.actionChip, { backgroundColor: theme.accentWash }]}
+            >
+              <Icon name="reply" size={14} color={theme.accent} />
+              <Text style={[styles.actionText, { color: theme.accent }]}>
+                Reply
               </Text>
-            ) : null}
-          </>
-        )}
-      </View>
+            </Pressable>
+            <Pressable
+              onPress={() => selectionReady && reply(selectionExcerpt ?? undefined)}
+              disabled={!selectionReady}
+              accessibilityRole="button"
+              accessibilityLabel="Reply to selection"
+              accessibilityState={{ disabled: !selectionReady }}
+              style={[
+                styles.actionChip,
+                { backgroundColor: theme.accentWash, opacity: selectionReady ? 1 : 0.45 },
+              ]}
+            >
+              <Text style={[styles.actionText, { color: theme.accent }]}>
+                Reply to selection
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setActionsOpen(false)}
+              accessibilityRole="button"
+              accessibilityLabel="Close message actions"
+              style={[styles.actionChip, { backgroundColor: theme.accentWash }]}
+            >
+              <Icon name="close" size={14} color={theme.accent} />
+            </Pressable>
+          </View>
+        ) : null}
+      </Animated.View>
     </View>
   );
 });
@@ -134,12 +393,41 @@ const styles = StyleSheet.create({
   rowUser: { alignItems: 'flex-end' },
   rowAssistant: { alignItems: 'flex-start' },
 
+  cardWrap: { width: '100%' },
+  cardWrapUser: { alignItems: 'flex-end' },
+  cardWrapAssistant: { alignItems: 'flex-start' },
+
+  replyGlyph: {
+    position: 'absolute',
+    top: 10,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  replyGlyphLtr: { left: spacing.lg + 2 },
+  replyGlyphRtl: { right: spacing.lg + 2 },
+
   bubble: {
     maxWidth: '80%',
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
   },
   body: {},
+  userInputReset: { padding: 0, margin: 0, backgroundColor: 'transparent' },
+
+  quoteInset: {
+    borderLeftWidth: 3,
+    borderRadius: radius.sm,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs,
+    marginBottom: spacing.sm,
+  },
+  quoteAuthor: { fontSize: 12, fontWeight: '700' },
+  quoteText: { fontSize: 13, lineHeight: 17 },
+
+  modelLabel: { fontSize: 11.5, fontWeight: '600', marginBottom: 2 },
 
   toolChips: { flexDirection: 'row', flexWrap: 'wrap', marginBottom: spacing.xs },
   chip: {
@@ -152,6 +440,23 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 12, fontWeight: '500' },
 
   meta: { fontSize: 12, marginTop: spacing.xs },
+
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+  },
+  actionChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.md,
+    minHeight: 36,
+    justifyContent: 'center',
+  },
+  actionText: { fontSize: 13, fontWeight: '600' },
 
   toolWrap: {
     paddingHorizontal: spacing.lg,

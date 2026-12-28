@@ -4,10 +4,35 @@
 
 export type Role = 'system' | 'user' | 'assistant' | 'tool';
 
+/**
+ * A quoted excerpt attached to a message (V2 spec section 16).
+ *
+ * The reference and the snapshot are different things: the reference
+ * names the source message so a tap can jump back to it, while the
+ * excerpt is the exact text that was approved at quote time. Editing
+ * or trimming the source later does not rewrite what was quoted.
+ */
+export type QuoteRef = {
+  /** Stable id of the source message. Separate from any branch parent. */
+  sourceMessageId: string;
+  /** Exact excerpt approved by the user (snapshot, not a live link). */
+  excerpt: string;
+  /** Who wrote the source: "You" for user messages, model label otherwise. */
+  authorLabel: string;
+  /** Role of the source message at quote time. */
+  sourceRole: 'user' | 'assistant';
+  /** Whole message, or an exact user selection within it. */
+  kind: 'message' | 'selection';
+};
+
 export type ChatMessage = {
   id: string;
   role: Role;
   content: string;
+  /** The quote this message replies to, when it is a reply. */
+  quote?: QuoteRef;
+  /** Display name of the model that produced an assistant message. */
+  modelLabel?: string;
   /** Set when the assistant requested a tool. */
   toolCalls?: ToolCall[];
   /** Set on role === 'tool'. */
