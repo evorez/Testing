@@ -98,6 +98,10 @@ type AppContextValue = {
   activeConversationId: string | null;
   activeMessages: ChatMessage[];
   startConversation: () => string;
+  /** Start a temporary (unsaved) session (034.6). Returns its id. */
+  startTemporaryConversation: () => string;
+  /** Discard any temporary session; starts a normal chat if it was active. */
+  discardEphemeral: () => void;
   selectConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
   appendMessages: (messages: ChatMessage[]) => void;
@@ -396,10 +400,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updatedAt: Date.now(),
       messages: [],
     };
-    setConversations(prev => [conversation, ...prev]);
+    // Starting a normal chat ends any temporary session.
+    setConversations(prev => [
+      conversation,
+      ...prev.filter(c => !c.ephemeral),
+    ]);
     setActiveConversationId(id);
     return id;
   }, []);
+
+  const startTemporaryConversation = useCallback(() => {
+    const id = `tmp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    const conversation: Conversation = {
+      id,
+      title: 'Temporary chat',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      messages: [],
+      ephemeral: true,
+    };
+    setConversations(prev => [
+      conversation,
+      ...prev.filter(c => !c.ephemeral),
+    ]);
+    setActiveConversationId(id);
+    return id;
+  }, []);
+
+  const discardEphemeral = useCallback(() => {
+    if (!conversations.some(c => c.ephemeral)) return;
+    setConversations(prev => prev.filter(c => !c.ephemeral));
+    const active = conversations.find(c => c.id === activeConversationId);
+    if (active?.ephemeral) {
+      startConversation();
+    }
+  }, [conversations, activeConversationId, startConversation]);
 
   const branchConversation = useCallback(
     (fromId: string, messageId: string): string | null => {
@@ -408,7 +443,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const id = `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const branched = branchMessages(source, messageId, id, Date.now());
       if (!branched) return null;
-      setConversations(prev => [branched, ...prev]);
+      setConversations(prev => [
+        branched,
+        ...prev.filter(c => !c.ephemeral),
+      ]);
       setActiveConversationId(branched.id);
       return branched.id;
     },
@@ -759,9 +797,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [conversations],
   );
 
-  const selectConversation = useCallback((id: string) => {
-    setActiveConversationId(id);
-  }, []);
+  const selectConversation = useCallback(
+    (id: string) => {
+      setActiveConversationId(id);
+      // Leaving a temporary session for a saved chat discards it.
+      const target = conversations.find(c => c.id === id);
+      if (target && !target.ephemeral) {
+        setConversations(prev => prev.filter(c => !c.ephemeral));
+      }
+    },
+    [conversations],
+  );
 
   const deleteConversation = useCallback((id: string) => {
     setConversations(prev => prev.filter(c => c.id !== id));
@@ -1002,6 +1048,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeConversationId,
       activeMessages,
       startConversation,
+      startTemporaryConversation,
+      discardEphemeral,
       selectConversation,
       deleteConversation,
       appendMessages,
@@ -1062,6 +1110,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeConversationId,
       activeMessages,
       startConversation,
+      startTemporaryConversation,
+      discardEphemeral,
       selectConversation,
       deleteConversation,
       appendMessages,

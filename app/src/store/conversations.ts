@@ -19,6 +19,12 @@ export type Conversation = {
   branchFrom?: { conversationId: string; messageId: string };
   /** Project this chat is filed under (V2 section 16). */
   projectId?: string;
+  /**
+   * Temporary session (V2 section 18 / EV-REQ-034.6): lives in
+   * memory only. saveConversations never writes it, and switching
+   * away discards it.
+   */
+  ephemeral?: boolean;
 };
 
 /**
@@ -67,7 +73,9 @@ export async function saveConversations(
   conversations: Conversation[],
 ): Promise<void> {
   try {
-    const trimmed = conversations.slice(0, MAX_CONVERSATIONS);
+    const trimmed = conversations
+      .filter(c => !c.ephemeral)
+      .slice(0, MAX_CONVERSATIONS);
     await AsyncStorage.setItem(KEY, JSON.stringify(trimmed));
   } catch {
     // ignore

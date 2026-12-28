@@ -24,6 +24,8 @@ export type Conversation = {
   updatedAt: number;
   /** True when this chat branched from an earlier message. */
   branch?: boolean;
+  /** Temporary (unsaved) session marker (034.6). */
+  ephemeral?: boolean;
   /** Project this chat is filed under, when any. */
   projectId?: string;
 };
@@ -47,6 +49,7 @@ export function Drawer({
   onSelect,
   onClose,
   onNewChat,
+  onTemporaryChat,
   onDelete,
   onQuoteFromConversation,
   onExportConversation,
@@ -61,6 +64,8 @@ export function Drawer({
   onSelect: (id: string) => void;
   onClose: () => void;
   onNewChat: () => void;
+  /** Start a temporary session that is never saved (034.6). */
+  onTemporaryChat?: () => void;
   onDelete?: (id: string) => void;
   /** Quote a message from this conversation into the current chat. */
   onQuoteFromConversation?: (id: string) => void;
@@ -167,6 +172,24 @@ export function Drawer({
         <Icon name="pencil" size={16} color={theme.ink} />
         <Text style={[styles.newChatText, { color: theme.ink }]}>New chat</Text>
       </Pressable>
+
+      {onTemporaryChat ? (
+        <Pressable
+          onPress={onTemporaryChat}
+          style={styles.newChat}
+          accessibilityRole="button"
+          accessibilityLabel="Temporary chat, not saved"
+          hitSlop={TOUCH_SLOP}
+        >
+          <Icon name="shield" size={16} color={theme.inkSoft} />
+          <Text style={[styles.newChatText, { color: theme.inkSoft }]}>
+            Temporary chat
+          </Text>
+          <Text style={[styles.tempHint, { color: theme.inkFaint }]}>
+            Not saved
+          </Text>
+        </Pressable>
+      ) : null}
 
       <View
         style={[
@@ -397,6 +420,13 @@ export function Drawer({
                     branch
                   </Text>
                 ) : null}
+                {conversation.ephemeral ? (
+                  <Text
+                    style={[styles.branchTag, { color: theme.inkFaint }]}
+                  >
+                    temp
+                  </Text>
+                ) : null}
                 {onExportConversation ? (
                   <Pressable
                     onPress={() => onExportConversation(conversation.id)}
@@ -487,6 +517,7 @@ const styles = StyleSheet.create({
     minHeight: 36,
   },
   newChatText: { fontSize: 15, lineHeight: 20, fontWeight: '400' },
+  tempHint: { fontSize: 12, marginLeft: 6 },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',

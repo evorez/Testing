@@ -114,6 +114,8 @@ export function ChatScreen({
     activeMessages,
     activeConversationId,
     conversations,
+    startTemporaryConversation,
+    discardEphemeral,
     projects,
     activeAgent,
     turnMemories,
@@ -1442,6 +1444,7 @@ export function ChatScreen({
         title: c.title,
         updatedAt: c.updatedAt,
         branch: !!c.branchFrom,
+        ephemeral: !!c.ephemeral,
         projectId: c.projectId,
       }))}
       activeId={activeConversationId ?? undefined}
@@ -1453,6 +1456,11 @@ export function ChatScreen({
       }}
       onClose={() => setDrawerOpen(false)}
       onNewChat={handleNewChat}
+      onTemporaryChat={() => {
+        startTemporaryConversation();
+        resetQuoteState();
+        setDrawerOpen(false);
+      }}
       onDelete={deleteConversation}
       onQuoteFromConversation={handleQuoteFromConversation}
       onExportConversation={id => void handleExportConversation(id)}
@@ -1727,6 +1735,29 @@ export function ChatScreen({
           behavior="padding"
           keyboardVerticalOffset={insets.top}
         >
+          {conversations.find(c => c.id === activeConversationId)
+            ?.ephemeral ? (
+            <View style={styles.tempBanner}>
+              <Text style={[styles.tempBannerText, { color: theme.inkSoft }]}>
+                Temporary chat — nothing here is saved. It disappears
+                when you switch or start another chat.
+              </Text>
+              <Pressable
+                onPress={() => {
+                  discardEphemeral();
+                  resetQuoteState();
+                  setDrawerOpen(false);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="End temporary chat"
+                hitSlop={8}
+              >
+                <Text style={[styles.tempEndText, { color: theme.danger }]}>
+                  End
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
           {(() => {
             const cmds = matchingCommands(input, templates);
             if (!cmds || cmds.length === 0) return null;
@@ -2076,6 +2107,16 @@ const styles = StyleSheet.create({
 
   noticeRow: { paddingHorizontal: spacing.lg, paddingTop: spacing.xs },
   noticeText: { fontSize: 12.5 },
+
+  tempBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.xs,
+  },
+  tempBannerText: { flex: 1, fontSize: 12.5 },
+  tempEndText: { fontSize: 13, fontWeight: '700' },
 
   slashRow: { paddingHorizontal: spacing.lg, paddingBottom: spacing.xs },
   slashScroll: { gap: spacing.sm, paddingRight: spacing.lg },
