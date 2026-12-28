@@ -50,6 +50,18 @@ export type ChatMessage = {
   /** Tokens/sec measured for this turn (assistant messages only). */
   tps?: number;
   /**
+   * Where `tps` came from (V2 section 09). Local turns measure the
+   * engine's reported token count over wall-clock time. Cloud
+   * turns estimate from text length because this build does not
+   * read provider usage — the estimate is labelled, never dressed
+   * as a measurement, and no token count is shown for it.
+   */
+  stats?: {
+    tokens?: number;
+    seconds?: number;
+    source: 'measured' | 'estimated';
+  };
+  /**
    * True when generation was stopped before finishing. The partial
    * text is preserved and labelled, never silently presented as a
    * complete answer (V2 section 16).

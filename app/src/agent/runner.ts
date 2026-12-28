@@ -157,7 +157,10 @@ export async function runCloudTurn(
     );
 
     const elapsed = (Date.now() - startedAt) / 1000;
-    // Rough, but it is what the local path reports too.
+    // Estimated from text length (≈4 chars/token). The local path
+    // measures the engine's own token count; this path must not
+    // borrow that authority — stats.source says 'estimated' and
+    // no token count is recorded.
     const tps = elapsed > 0 ? text.length / 4 / elapsed : 0;
 
     const produced: ChatMessage[] = [
@@ -167,6 +170,7 @@ export async function runCloudTurn(
         content: text,
         createdAt: Date.now(),
         tps,
+        stats: { seconds: elapsed, source: 'estimated' },
       },
     ];
     events?.onDone?.(produced);
@@ -256,6 +260,12 @@ export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
         content: result?.content ?? streamed,
         createdAt: Date.now(),
         tps,
+        stats: {
+          // tokens only when the engine actually reported them.
+          tokens: predicted > 0 ? predicted : undefined,
+          seconds: elapsed,
+          source: 'measured',
+        },
       });
       events?.onDone?.(produced);
       return produced;

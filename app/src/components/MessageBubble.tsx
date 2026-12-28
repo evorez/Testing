@@ -85,6 +85,7 @@ export const MessageBubble = memo(function MessageBubbleView({
 }) {
   const theme = useTheme();
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [statsOpen, setStatsOpen] = useState(false);
   const [selectionExcerpt, setSelectionExcerpt] = useState<string | null>(null);
 
   const isUser = message.role === 'user';
@@ -357,14 +358,74 @@ export const MessageBubble = memo(function MessageBubbleView({
                 />
 
                 {message.tps || message.stopped ? (
-                  <Text style={[styles.meta, { color: theme.inkFaint }]}>
-                    {[
-                      message.tps ? `${message.tps.toFixed(1)} tok/s` : null,
-                      message.stopped ? 'Stopped by you' : null,
-                    ]
-                      .filter(Boolean)
-                      .join(' · ')}
-                  </Text>
+                  <>
+                    <Pressable
+                      onPress={() => setStatsOpen(open => !open)}
+                      disabled={!message.stats && !message.tps}
+                      accessibilityRole="button"
+                      accessibilityLabel="Answer statistics"
+                      accessibilityState={{ expanded: statsOpen }}
+                      hitSlop={6}
+                    >
+                      <Text style={[styles.meta, { color: theme.inkFaint }]}>
+                        {[
+                          message.tps
+                            ? `${message.tps.toFixed(1)} tok/s${
+                                message.stats?.source === 'estimated'
+                                  ? ' (est.)'
+                                  : ''
+                              }`
+                            : null,
+                          message.stopped ? 'Stopped by you' : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </Text>
+                    </Pressable>
+                    {statsOpen && (message.stats || message.tps) ? (
+                      <View style={styles.statsBox}>
+                        {message.tps ? (
+                          <Text
+                            style={[
+                              styles.meta,
+                              { color: theme.inkSoft },
+                            ]}
+                          >
+                            Speed {message.tps.toFixed(1)} tok/s
+                            {message.stats?.source === 'estimated'
+                              ? ' (estimated)'
+                              : ''}
+                          </Text>
+                        ) : null}
+                        <Text
+                          style={[styles.meta, { color: theme.inkSoft }]}
+                        >
+                          {message.stats?.tokens != null
+                            ? `Tokens ${message.stats.tokens}`
+                            : message.stats?.source === 'estimated'
+                              ? 'Tokens not reported by the provider'
+                              : 'Tokens not reported by the engine'}
+                        </Text>
+                        {message.stats?.seconds != null ? (
+                          <Text
+                            style={[
+                              styles.meta,
+                              { color: theme.inkSoft },
+                            ]}
+                          >
+                            {`Generated in ${message.stats.seconds.toFixed(1)}s`}
+                          </Text>
+                        ) : null}
+                        <Text
+                          style={[styles.meta, { color: theme.inkSoft }]}
+                        >
+                          {message.stats?.source === 'estimated'
+                            ? 'Estimated from text length — this build does not read provider usage.'
+                            : 'Measured on this phone from the engine’s token count.'}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </>
                 ) : null}
               </>
             )}
@@ -588,6 +649,7 @@ const styles = StyleSheet.create({
   },
   chipText: { fontSize: 12, fontWeight: '500' },
 
+  statsBox: { marginTop: 4, gap: 2 },
   meta: { fontSize: 12, marginTop: spacing.xs },
 
   actionRow: {
