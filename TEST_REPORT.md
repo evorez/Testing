@@ -135,12 +135,17 @@ Android manual run `52275202696` (from `30d52f8`): **SUCCESS** —
 all steps green incl. JS gates; artifact `evorez-ai-manual-apk`
 (49,277,224 bytes, id 18043247261) uploaded with the 4 verified
 `.so` libraries. This proves the gradle patch set (jcenter,
-proguard-optimize, minSdk, appcompat) compiles natively. Run
-`52279160493` (from `8a8d466`, adds the aapt2 launchable-activity
-smoke step) and run `52279961420` (from `38f816f`, adds vault/
-biometrics/OCR native modules) — outcomes recorded in
-SESSION_HANDOFF.md when they complete; no claim is made here
-before then.
+proguard-optimize, minSdk, appcompat) compiles natively. Runs `52279160493` (8a8d466) and `52279961420` (38f816f) both
+FAILED at `:app:createBundleReleaseJsAndAssets`: Metro could not
+resolve Node's `crypto` required behind a runtime guard in
+asmcrypto.js — Jest (Node) stayed green while the production
+bundle broke, the exact compile-vs-launch gap the cold-launch
+smoke exists to close. Fixed with a Metro `crypto` stub
+(`metro/empty.js`); the release bundle then builds cleanly
+locally (1.5 MB) with the backup/vault code inside. Native
+module compilation (vault/biometrics/OCR) is therefore still
+unverified until the follow-up run from the fix commit goes
+green.
 
 Android manual workflow runs (dispatch-only): `52273457954` FAILED
 (removed setup-android step, fixed `f02285e`); `52273894293` FAILED
