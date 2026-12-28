@@ -113,6 +113,58 @@ export function findQuoteTargetIndex(
   return messages.findIndex(m => m.id === sourceMessageId);
 }
 
+/**
+ * Minimal-disclosure scopes for a cloud send (V2 section 12).
+ *
+ * The default is 'message-quote': the new message and its quote go
+ * out, the conversation history does not. Wider scopes are an
+ * explicit, per-send choice shown in the preflight — never a silent
+ * default, never widened by picking a model.
+ */
+export type DisclosureScope =
+  | 'new-message'
+  | 'message-quote'
+  | 'selected-history'
+  | 'full-thread';
+
+export const DISCLOSURE_SCOPES: {
+  id: DisclosureScope;
+  label: string;
+  detail: string;
+}[] = [
+  { id: 'new-message', label: 'New message only', detail: 'Just this text — no quote, no history.' },
+  { id: 'message-quote', label: 'Message + quote', detail: 'This text and its quote. No history.' },
+  { id: 'selected-history', label: 'Recent history', detail: 'The last 10 messages, plus the quote.' },
+  { id: 'full-thread', label: 'Full thread', detail: 'Every message in this chat, plus the quote.' },
+];
+
+export const SELECTED_HISTORY_COUNT = 10;
+
+/** The history slice a scope sends. Local turns never use this. */
+export function historyForScope(
+  messages: ChatMessage[],
+  scope: DisclosureScope,
+): ChatMessage[] {
+  switch (scope) {
+    case 'new-message':
+    case 'message-quote':
+      return [];
+    case 'selected-history':
+      return messages.slice(-SELECTED_HISTORY_COUNT);
+    case 'full-thread':
+      return messages;
+  }
+}
+
+/** The quote a scope actually sends: 'new-message' drops it. */
+export function quoteForScope(
+  quote: QuoteRef | null | undefined,
+  scope: DisclosureScope,
+): QuoteRef | undefined {
+  if (scope === 'new-message') return undefined;
+  return quote ?? undefined;
+}
+
 export type SendPreviewPart = {
   kind: 'system' | 'history' | 'new-message';
   /** Short human label, e.g. "You", "Evorez Ai", "New message". */

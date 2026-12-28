@@ -19,6 +19,7 @@ import { ChatHeader } from '../components/ChatHeader';
 import { ModelPickerSheet } from '../components/ModelPickerSheet';
 import { ThinkingDots } from '../components/ThinkingIndicator';
 import { ChatIntro } from '../components/ChatIntro';
+import { Icon } from '../components/Icon';
 import { radius, spacing } from '../theme';
 import { runCloudTurn, runTurn } from '../agent/runner';
 import type { ChatMessage } from '../types';
@@ -32,10 +33,13 @@ import {
   useCloudCatalogs,
 } from '../llama/cloud/catalog';
 import {
+  DISCLOSURE_SCOPES,
   buildQuote,
   buildSendPreview,
   findQuoteTargetIndex,
-  type SendPreview,
+  historyForScope,
+  quoteForScope,
+  type DisclosureScope,
 } from '../agent/quotes';
 import { loadDraft, saveDraft } from '../store/drafts';
 import type { QuoteRef } from '../types';
@@ -60,6 +64,7 @@ export function ChatScreen({
     deleteConversation,
     appendMessages,
     settings,
+    updateSettings,
     engineStatus,
     selectedModel,
     selectedModelReady,
@@ -79,10 +84,11 @@ export function ChatScreen({
   const [highlightedId, setHighlightedId] = useState<string | null>(null);
   const [jumpNotice, setJumpNotice] = useState<string | null>(null);
   const [preflight, setPreflight] = useState<{
-    preview: SendPreview;
     text: string;
-    quote: QuoteRef;
+    quote: QuoteRef | null;
   } | null>(null);
+  const [preflightScope, setPreflightScope] =
+    useState<DisclosureScope>('message-quote');
   // Auto-follow stays on at the bottom; reading older messages turns
   // it off and offers a Latest jump instead of yanking the scroll.
   const [followLatest, setFollowLatest] = useState(true);
@@ -120,6 +126,29 @@ export function ChatScreen({
     () => cloudModels.map(m => m.id),
     [cloudModels],
   );
+
+  const preflightPreview = useMemo(() => {
+    if (!preflight || !selectedModel?.cloud) return null;
+    const providerName =
+      CLOUD_PROVIDERS.find(p => p.id === selectedModel.cloud?.providerId)
+        ?.name ?? selectedModel.cloud.providerId;
+    return buildSendPreview({
+      providerId: selectedModel.cloud.providerId,
+      providerName,
+      modelId: selectedModel.cloud.modelId,
+      modelName: selectedModel.name,
+      systemPrompt: settings.systemPrompt,
+      history: historyForScope(activeMessages, preflightScope),
+      userText: preflight.text,
+      quote: quoteForScope(preflight.quote, preflightScope),
+    });
+  }, [
+    preflight,
+    preflightScope,
+    selectedModel,
+    settings.systemPrompt,
+    activeMessages,
+  ]);
 
   const allModels = useMemo(
     () => [...cloudModels, ...customModels, ...CATALOG],
@@ -231,7 +260,11 @@ export function ChatScreen({
    * zero sends — before anything leaves the phone.
    */
   const doSend = useCallback(
-    async (text: string, activeQuote: QuoteRef | null) => {
+    async (
+      text: string,
+      activeQuote: QuoteRef | null,
+      scope: DisclosureScope = 'message-quote',
+    ) => {
     if (!selectedModel || isBusy) return;
 
     setInput('');
@@ -242,11 +275,17 @@ export function ChatScreen({
     // Accepted submission consumes the one-use quote.
     if (activeQuote) setQuote(null);
 
+    // The quote a cloud scope actually sends: 'new-message' drops
+    // it, and the stored message matches what was sent. Local turns
+    // ignore scope entirely.
+    const effectiveQuote =
+      selectedModel.cloud && scope === 'new-message' ? null : activeQuote;
+
     const userMessage: ChatMessage = {
       id: `u_${Date.now()}`,
       role: 'user',
       content: text,
-      ...(activeQuote ? { quote: activeQuote } : {}),
+      ...(effectiveQuote ? { quote: effectiveQuote } : {}),
       createdAt: Date.now(),
     };
 
@@ -257,7 +296,9 @@ export function ChatScreen({
           : m,
       );
 
-    const history = activeMessages;
+    const history = selectedModel.cloud
+      ? historyForScope(activeMessages, scope)
+      : activeMessages;
     appendMessages([userMessage]);
     setIsBusy(true);
 
@@ -308,7 +349,7 @@ export function ChatScreen({
           model: selectedModel.cloud.modelId,
           history,
           userInput: text,
-          quote: activeQuote ?? undefined,
+          quote: effectiveQuote ?? undefined,
           settings,
           signal,
           events: {
@@ -456,41 +497,20 @@ export function ChatScreen({
     const text = input.trim();
     if (!text || !selectedModel || isBusy) return;
 
-    if (selectedModel.cloud && quote) {
+    if (selectedModel.cloud) {
       const provider = cloudProviders?.[selectedModel.cloud.providerId];
       if (provider?.apiKey?.trim() && settings.allowCloudModels) {
-        const providerName =
-          CLOUD_PROVIDERS.find(p => p.id === selectedModel.cloud?.providerId)
-            ?.name ?? selectedModel.cloud.providerId;
-        setPreflight({
-          preview: buildSendPreview({
-            providerId: selectedModel.cloud.providerId,
-            providerName,
-            modelId: selectedModel.cloud.modelId,
-            modelName: selectedModel.name,
-            systemPrompt: settings.systemPrompt,
-            history: activeMessages,
-            userText: text,
-            quote,
-          }),
-          text,
-          quote,
-        });
+        // Every cloud send previews first: destination + exact parts
+        // for the chosen disclosure scope. Cancelling sends nothing
+        // and keeps the draft and quote.
+        setPreflightScope(settings.cloudScope ?? 'message-quote');
+        setPreflight({ text, quote });
         return;
       }
     }
 
     void doSend(text, quote);
-  }, [
-    input,
-    isBusy,
-    selectedModel,
-    quote,
-    cloudProviders,
-    settings,
-    activeMessages,
-    doSend,
-  ]);
+  }, [input, isBusy, selectedModel, quote, cloudProviders, settings, doSend]);
 
   const stop = useCallback(async () => {
     abortRef.current = true;
@@ -767,7 +787,7 @@ export function ChatScreen({
           />
         </KeyboardAvoidingView>
 
-        {preflight ? (
+        {preflight && preflightPreview ? (
           <View style={styles.preflightOverlay}>
             <View
               style={[
@@ -779,12 +799,51 @@ export function ChatScreen({
                 This will leave your phone
               </Text>
               <Text style={[styles.preflightSub, { color: theme.inkSoft }]}>
-                To {preflight.preview.providerName} ·{' '}
-                {preflight.preview.modelName} ({preflight.preview.modelId})
+                To {preflightPreview.providerName} ·{' '}
+                {preflightPreview.modelName} ({preflightPreview.modelId})
               </Text>
 
+              <Text style={[styles.scopeHeading, { color: theme.inkSoft }]}>
+                What is included
+              </Text>
+              {DISCLOSURE_SCOPES.map(scope => {
+                const selected = scope.id === preflightScope;
+                return (
+                  <Pressable
+                    key={scope.id}
+                    onPress={() => setPreflightScope(scope.id)}
+                    accessibilityRole="radio"
+                    accessibilityLabel={scope.label}
+                    accessibilityState={{ selected, checked: selected }}
+                    style={[
+                      styles.scopeRow,
+                      {
+                        borderColor: selected ? theme.ink : theme.border,
+                        backgroundColor: selected
+                          ? theme.surface
+                          : theme.accentWash,
+                      },
+                    ]}
+                  >
+                    <View style={styles.scopeText}>
+                      <Text style={[styles.scopeLabel, { color: theme.ink }]}>
+                        {scope.label}
+                      </Text>
+                      <Text
+                        style={[styles.scopeDetail, { color: theme.inkSoft }]}
+                      >
+                        {scope.detail}
+                      </Text>
+                    </View>
+                    {selected ? (
+                      <Icon name="check" size={16} color={theme.accent} />
+                    ) : null}
+                  </Pressable>
+                );
+              })}
+
               <ScrollView style={styles.preflightParts}>
-                {preflight.preview.parts.map((part, i) => (
+                {preflightPreview.parts.map((part, i) => (
                   <View key={`${part.kind}-${i}`} style={styles.preflightPart}>
                     <Text
                       style={[
@@ -828,18 +887,20 @@ export function ChatScreen({
                 <Pressable
                   onPress={() => {
                     const pending = preflight;
+                    const scope = preflightScope;
                     setPreflight(null);
-                    void doSend(pending.text, pending.quote);
+                    void updateSettings({ cloudScope: scope });
+                    void doSend(pending.text, pending.quote, scope);
                   }}
                   accessibilityRole="button"
-                  accessibilityLabel={`Send to ${preflight.preview.providerName}`}
+                  accessibilityLabel={`Send to ${preflightPreview.providerName}`}
                   style={[
                     styles.preflightConfirm,
                     { backgroundColor: theme.accentFill },
                   ]}
                 >
                   <Text style={styles.preflightConfirmText}>
-                    Send to {preflight.preview.providerName}
+                    Send to {preflightPreview.providerName}
                   </Text>
                 </Pressable>
               </View>
@@ -893,6 +954,27 @@ const styles = StyleSheet.create({
   },
   preflightTitle: { fontSize: 18, fontWeight: '700' },
   preflightSub: { fontSize: 13.5, marginTop: 2 },
+  scopeHeading: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    marginTop: spacing.md,
+    marginBottom: spacing.xs,
+  },
+  scopeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  scopeText: { flex: 1, minWidth: 0 },
+  scopeLabel: { fontSize: 14.5, fontWeight: '600' },
+  scopeDetail: { fontSize: 12.5, marginTop: 1 },
   preflightParts: { marginTop: spacing.md },
   preflightPart: { marginBottom: spacing.md },
   preflightPartLabel: {

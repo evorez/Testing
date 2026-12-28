@@ -25,14 +25,18 @@ import { MessageBubble } from '../src/components/MessageBubble';
 import { Composer } from '../src/components/Composer';
 import { runCloudTurn } from '../src/agent/runner';
 import {
+  SELECTED_HISTORY_COUNT,
   buildQuote,
   buildSendPreview,
   excerptFromSelection,
   findQuoteTargetIndex,
   formatUserContent,
+  historyForScope,
+  quoteForScope,
   wireContentFor,
 } from '../src/agent/quotes';
 import type { ChatMessage } from '../src/types';
+import { loadSettings } from '../src/store/settings';
 
 const mockStreamChat = jest.fn();
 
@@ -357,5 +361,46 @@ describe('the composer quote chip', () => {
     // Removal is the chip's business only; the draft prop is untouched
     // because the composer never calls onChangeText on removal.
     expect(onRemoveQuote).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe('disclosure scopes (V2 section 12)', () => {
+  const history: ChatMessage[] = Array.from({ length: 15 }, (_, i) => ({
+    id: `m${i}`,
+    role: i % 2 === 0 ? 'user' : 'assistant',
+    content: `message ${i}`,
+    createdAt: i,
+  }));
+  const quote = buildQuote(assistantMessage('quoted words'));
+
+  it('new-message sends no history and drops the quote', () => {
+    expect(historyForScope(history, 'new-message')).toEqual([]);
+    expect(quoteForScope(quote, 'new-message')).toBeUndefined();
+  });
+
+  it('message-quote sends no history but keeps the quote', () => {
+    expect(historyForScope(history, 'message-quote')).toEqual([]);
+    expect(quoteForScope(quote, 'message-quote')).toBe(quote);
+  });
+
+  it('selected-history sends only the last 10, plus the quote', () => {
+    const scoped = historyForScope(history, 'selected-history');
+    expect(scoped).toHaveLength(SELECTED_HISTORY_COUNT);
+    expect(scoped[0].id).toBe('m5');
+    expect(scoped[scoped.length - 1].id).toBe('m14');
+    expect(quoteForScope(quote, 'selected-history')).toBe(quote);
+  });
+
+  it('full-thread sends everything, plus the quote', () => {
+    expect(historyForScope(history, 'full-thread')).toHaveLength(15);
+    expect(quoteForScope(quote, 'full-thread')).toBe(quote);
+    expect(quoteForScope(null, 'full-thread')).toBeUndefined();
+    expect(quoteForScope(undefined, 'full-thread')).toBeUndefined();
+  });
+
+  it('the default scope is the minimal message+quote', async () => {
+    const settings = await loadSettings();
+    expect(settings.cloudScope).toBe('message-quote');
   });
 });

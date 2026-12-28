@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DEFAULT_SETTINGS, type ChatSettings } from '../types';
 import type { ModelEntry } from '../types';
+import type { DisclosureScope } from '../agent/quotes';
 
 const SETTINGS_KEY = 'phoneai.settings.v1';
 
@@ -51,6 +52,11 @@ export type PersistedSettings = ChatSettings & {
    * the chat model picker.
    */
   favoriteModelIds: string[];
+  /**
+   * Default minimal-disclosure scope for cloud sends (V2 section 12).
+   * The preflight can widen it per send; the choice is remembered.
+   */
+  cloudScope: DisclosureScope;
 };
 
 export type CloudProviderSettings = {
@@ -72,6 +78,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   cloudProviders: {},
   allowCloudModels: true,
   favoriteModelIds: [],
+  cloudScope: 'message-quote',
 };
 
 export async function loadSettings(): Promise<PersistedSettings> {
@@ -112,6 +119,12 @@ export async function loadSettings(): Promise<PersistedSettings> {
       favoriteModelIds: Array.isArray(parsed.favoriteModelIds)
         ? parsed.favoriteModelIds.filter(id => typeof id === 'string')
         : [],
+      cloudScope:
+        parsed.cloudScope === 'new-message' ||
+        parsed.cloudScope === 'selected-history' ||
+        parsed.cloudScope === 'full-thread'
+          ? parsed.cloudScope
+          : 'message-quote',
     };
   } catch {
     return { ...DEFAULT_PERSISTED };
