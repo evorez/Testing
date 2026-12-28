@@ -1,0 +1,177 @@
+# On-demand Android build (EV-REQ-046/047 follow-up).
+#
+# Prepares and proves the full native build path — JS gates, Android SDK,
+# Gradle wrapper, llama.cpp compilation via llama.rn, APK artifact —
+# without publishing anything and without running on push. It is
+# `workflow_dispatch` ONLY: nobody's push or PR can trigger paid native
+# build minutes by accident. A maintainer runs it deliberately when they
+# want a fresh APK artifact or proof that the pinned llama.cpp tree
+# (docs/LLAMA_CPP_PIN.md) still compiles for the current commit.
+#
+# Releases keep using release.yml (tag-triggered, signed, published);
+# this workflow never attaches to a release and never uploads assets to
+# one. Attachments there remain the only published APKs.
+name: Android (manual)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  android-manual:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        working-directory: app
+        env:
+          # Build llama.cpp from the vendored, pinned source tree instead of
+          # downloading prebuilts (keeps the build reproducible and offline
+          # from the GitHub release CDN). postinstall still runs
+          # patch-package, so app/patches/llama.rn+0.13.1.patch is applied.
+          RNLLAMA_SKIP_POSTINSTALL: '1'
+        run: npm ci
+
+      - name: Record the llama.cpp pin
+        working-directory: app
+        run: |
+          echo "--- llama.rn vendored pin (docs/LLAMA_CPP_PIN.md) ---"
+          grep -E "^(LLAMA_CPP_REF|LLAMA_CPP_COMMIT)=" node_modules/llama.rn/vendor/VERSIONS || true
+          grep -n "LLAMA_BUILD_NUMBER =" node_modules/llama.rn/vendor/llama.cpp/common/build-info.cpp || true
+          node -p "require('./node_modules/llama.rn/package.json').version"
+
+      - name: JS gates (tsc + eslint + jest)
+        working-directory: app
+        run: |
+          npx tsc --noEmit
+          npx eslint src __tests__
+          npx jest
+
+      - name: Install Android SDK packages
+        run: |
+          set -uo pipefail
+          SDKMANAGER=""
+          for candidate in \
+            "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" \
+            "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then SDKMANAGER="$candidate"; break; fi
+          done
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" \
+              -path '*/cmdline-tools/*/bin/sdkmanager' -type f 2>/dev/null | sort -V | tail -1)
+          fi
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          # Versions mirror app/android/build.gradle (compileSdk 37,
+          # build-tools 37.0.0, NDK 27.1.12297006) and the CMake the
+          # llama.rn native build expects.
+          for package in \
+            "platform-tools" \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
+            "ndk;27.1.12297006" \
+            "cmake;3.22.1"; do
+            echo "::group::Installing $package"
+            if ! yes | "$SDKMANAGER" "$package" 2>&1 | tee "/tmp/sdkmanager-$package.log"; then
+              echo "::warning::sdkmanager could not install $package"
+              tail -5 "/tmp/sdkmanager-$package.log" | while read -r line; do
+                echo "::error file=/tmp/sdkmanager-$package.log::${line}"
+              done
+            fi
+            echo "::endgroup::"
+          done
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          MISSING=""
+          for package in \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
+            "ndk;27.1.12297006" \
+            "cmake;3.22.1"; do
+            if ! "$SDKMANAGER" --list_installed 2>/dev/null | grep -qF "$package"; then
+              MISSING="${MISSING} ${package}"
+            fi
+          done
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing Android SDK packages:${MISSING}"
+            exit 1
+          fi
+
+      - name: Free disk space if short
+        run: |
+          df -h /
+          available_gb=$(df --output=avail -BG / | tail -n 1 | tr -dc '0-9')
+          if [ "$available_gb" -lt 40 ]; then
+            sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache
+            df -h /
+          fi
+
+      - name: Write local.properties
+        working-directory: app/android
+        run: echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
+
+      # The checked-in Gradle wrapper (gradle-9.4.1-bin) builds the app;
+      # llama.rn compiles the pinned llama.cpp tree from source. CPU
+      # variants only, matching release.yml: the app runs inference on
+      # CPU and the OpenCL/Hexagon variant needs the Hexagon SDK.
+      - name: Build release APK (includes native llama.cpp)
+        working-directory: app/android
+        env:
+          ORG_GRADLE_PROJECT_rnllamaVariants: rnllama,rnllama_v8_2_dotprod_i8mm,rnllama_x86_64
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../gradle-build.log || {
+            echo "::error title=Gradle build failed::see app/gradle-build.log"
+            {
+              grep -A 10 "What went wrong" ../gradle-build.log || true
+              grep -nE "error: |FAILED: |ninja: build stopped|CMake Error|Execution failed for task" ../gradle-build.log | head -25 || true
+            } | head -40 | while read -r line; do
+              echo "::error file=app/gradle-build.log::${line}"
+            done
+            exit 1
+          }
+
+      - name: Verify APK contents
+        working-directory: app
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          test -n "$APK"
+          echo "APK: $APK ($(stat -c%s "$APK") bytes)"
+          for lib in \
+            lib/arm64-v8a/librnllama.so \
+            lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so \
+            lib/arm64-v8a/librnllama_jni.so \
+            lib/x86_64/librnllama_x86_64.so; do
+            if unzip -l "$APK" | grep -qF "$lib"; then
+              echo "OK  $lib"
+            else
+              echo "::error::APK is missing $lib"
+              exit 1
+            fi
+          done
+
+      # Artifact only — this workflow never publishes a release. Artifacts
+      # expire per GitHub retention; releases stay tag-driven (release.yml).
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: evorez-ai-manual-apk
+          path: app/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 14

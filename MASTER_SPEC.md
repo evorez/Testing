@@ -247,3 +247,295 @@ what leaves the device → send once → jump from the new reply to the
 original) targeted in the first working slice, with real-provider
 verification honestly marked pending while contracts are proven
 against fixtures.
+
+### V2 coverage audit — all 32 sections (2026-12-27)
+
+Sections 01, 02 and 29–32 had no EV-REQ rows in the table above; they
+are added here as EV-REQ-045…050 so the audit closes at zero missing
+sections. Every EV-REQ-019…044 is expanded into individually
+trackable sub-requirements below. Status key (per EXECUTION_PIPELINE):
+✅ VERIFIED, 🟡 IMPLEMENTED (unit/preview evidence, device pending),
+🔧 PARTIAL, ⬜ PLANNED, ❌ BLOCKED. "Implemented" here always means
+source + tests in the repo — never Android-compiled or device-proven
+unless the item says so (KI-002/KI-010).
+
+| ID | Requirement (V2 section) | Milestone | Acceptance evidence |
+|---|---|---|---|
+| EV-REQ-045 | Product identity and opening promise (section 01): target 1.0.0, "Your AI. Your Models. Your Rules."; the opening demonstration (import GGUF → offline chat → swipe assistant card → quote one sentence → change model in header → preview exactly what leaves the device → send once → jump back to the original) works end-to-end; nothing in the first screen asks for sign-in, payment or telemetry | P1 (opening path), P11 (1.0.0 close-out) | opening-path walkthrough; device evidence pending (KI-002) |
+| EV-REQ-046 | Target architecture (section 02): native Kotlin/Compose/Material3, Coroutines/StateFlow, Room + migrations, DataStore, Navigation Compose, Kotlin Serialization, OkHttp/Ktor, WorkManager, encrypted storage, NDK/CMake/JNI/C++, upstream llama.cpp; UDS/repositories/adapters; min SDK 26; arm64-v8a + 16 KB pages; no mandatory server/sign-in/ads/subscription/analytics; no WebView shell, fake inference, inert controls or invented metrics. Reconciled by ADR-010: incremental delivery on the shipped RN stack first, native migration as a later CI-verified milestone reusing the same data contracts, llama.cpp pinned per docs/LLAMA_CPP_PIN.md | P11 (migration), pin now | Gradle wrapper 9.4.1 checked in; `.github/workflows/android.yml` (manual-only) prepares compile + native build + APK artifact without push triggers; release.yml remains the only publisher |
+| EV-REQ-047 | Automated acceptance (section 29): domain/migration/contract/instrumentation/visual tests; fixtures only in test builds; every behaviour in sections 03–28 has a named test or an explicit pending-evidence note; exact device/variant/commit/command/outcome recorded in TEST_REPORT.md | continuous | Jest suites + preview assertions + pipeline validator; counts recorded per commit |
+| EV-REQ-048 | Phone-first constraints (section 30): every flow completable one-handed on a phone; tablet/foldable layouts enhance, never gate; touch targets ≥48dp; no hover-only or keyboard-only paths; TalkBack parity for every gesture action | continuous, P9 close-out | a11y suites; device walkthrough pending |
+| EV-REQ-049 | Ordered delivery (section 31): P0→P11 in order, resuming at the earliest unmet dependency; incremental local commits; no push/publish/paid-CI without explicit authorization; missing local toolchain never blocks source-level work, and compile/device claims stay pending until actually executed | continuous | git history; KI-002/KI-010 |
+| EV-REQ-050 | Honest status reporting (section 32): the ✅/🟡/🔧/⬜/❌ labels; file creation ≠ implementation ≠ compilation ≠ tests ≠ device verification ≠ release readiness; no invented counts, percentages or benchmarks; costs flagged before they are incurred | continuous | IMPLEMENTATION_STATUS.md / TEST_REPORT.md discipline |
+
+Sub-requirement expansion (status at 2026-12-27; 🟡 = source+tests,
+device/Android-compile evidence still pending throughout):
+
+- **§03 / EV-REQ-019** — 019.1 skippable welcome (local/API/both) ⬜;
+  019.2 returning users resume last eligible chat with draft unsent 🟡
+  (conversations + per-chat drafts persist; auto-resume of the exact
+  last chat on cold start 🔧); 019.3 device-fit estimate in words
+  with labelled uncertainty 🔧 (RAM/size checks exist; full
+  weights+KV+buffer model ⬜ P2); 019.4 small compatible starter
+  offer with size/licence/cost/consent ⬜; 019.5 never auto-download
+  large models ✅ (no auto-download path exists); 019.6 no-model
+  primary action "Choose a model" 🟡.
+- **§04 / EV-REQ-020** — 020.1 floating top row (drawer, expanding
+  model pill, new chat) 🟡; 020.2 overflow for rare actions 🟡;
+  020.3 restrained empty state 🟡; 020.4 floating composer with
+  modes/tools tray 🔧 (tray partial, P6); 020.5 attachment/quote/
+  override chips 🔧 (quote ✅, attachment/override ⬜);
+  020.6 draft/quote/cursor preserved across sheets, rotation,
+  restoration 🟡 (draft+quote persisted per conversation; rotation/
+  cursor device-pending); 020.7 last line above IME, no double
+  padding 🟡; 020.8 one-handed/split/landscape/foldable/tablet
+  layouts 🔧 (wide layout exists); 020.9 bottom-only auto-follow +
+  Latest chip ✅ (tests + preview).
+- **§05 / EV-REQ-021** — 021.1 GGUF load via pinned llama.cpp 🟡;
+  021.2 metadata/tokenizer/chat-template handling 🟡;
+  021.3 context accounting, no silent truncation of instructions or
+  quotes 🔧; 021.4 KV-cache lifecycle 🟡; 021.5 incremental UTF-8
+  streaming 🟡; 021.6 stop/unload/switch + serialized native
+  ownership 🟡; 021.7 cooperative cancel 🟡; 021.8 generation-scoped
+  events + cache invalidation on model/template/branch change 🔧;
+  021.9 airplane-mode inference, zero network calls ⬜ (device-
+  pending, KI-002).
+- **§06 / EV-REQ-022** — 022.1 Discover/Recommended/Installed/
+  Downloads/Cloud/Favorites/Imported over one indexed catalogue 🔧
+  (sections exist; Favorites ⬜); 022.2 HF search via official APIs
+  🟡; 022.3 repo/revision/file/quant/card browsing 🔧; 022.4 repo
+  URL, HTTPS URL, SAF import 🟡; 022.5 rescan + reconcile 🟡;
+  022.6 filters incl. Hindi/lightweight/vision/embeddings/
+  provider-labelled uncensored 🔧; 022.7 fit rating in words +
+  colour-aware equivalents ⬜→P2; 022.8 download-availability vs
+  execution-support distinction 🔧.
+- **§07 / EV-REQ-023** — 023.1 persistent queue with pause/resume/
+  retry/cancel/progress/speed/ETA/notifications 🔧 (single live
+  downloads with progress/cancel 🟡; persistent queue, pause,
+  notifications, ETA ⬜); 023.2 Wi-Fi-only + mobile-data confirm ⬜;
+  023.3 free-space preflight 🟡; 023.4 crash recovery 🔧 (stale
+  staging cleanup ✅); 023.5 range-resume only on matching
+  validators ⬜; 023.6 GGUF header/bounds/split validation ⬜→P2;
+  023.7 SHA-256 vs trusted published hashes when available ⬜→P2
+  (HF `lfs.oid` available in the client); 023.8 atomic commit +
+  quarantine + duplicate prevention 🟡 (staged move; dedupe by key);
+  023.9 one library, selectable shared folder, seekable descriptors
+  🔧; 023.10 extra-storage disclosure before private copies ⬜;
+  023.11 originals never deleted without confirmation 🟡.
+- **§08 / EV-REQ-024** — 024.1 Battery Saver/Balanced/Performance/
+  Maximum/Custom profiles 🔧 (individual controls exist);
+  024.2 supported-controls-with-reasons (threads/context/batch/
+  mmap/KV-quant/FlashAttn/GPU/Vulkan/keep-alive) 🔧; 024.3 reliable
+  CPU fallback ✅ (n_gpu_layers 0); 024.4 opt-in bounded multi-run
+  benchmark with thermal/memory tracking, per-device/model/backend
+  profiles, thermal back-off, reset/cancel, battery warning ⬜;
+  benchmarks are never auto-run.
+- **§09 / EV-REQ-025** — 025.1 per-answer tok/s 🟡; 025.2 expandable
+  measurement dashboard (TTFT/prefill/decode/tokens/context/
+  backend/threads/memory/RAM/thermal/battery) ⬜; 025.3 provider
+  usage vs local estimates distinguished 🔧; 025.4 stream chunks
+  never equated with tokens ✅ (labelled by measured tok/s only);
+  025.5 unknown shown as unknown ✅ (no invented values);
+  025.6 repeatable multi-run benchmarks with conditions ⬜;
+  025.7 Model Doctor with actionable recovery 🔧 (load-failure
+  explanations exist; full doctor ⬜ P5).
+- **§10 / EV-REQ-026** — 026.1 mandatory header pill → searchable
+  sheet 🔧 (sheet exists; search ⬜→P2, virtualization ⬜→P2);
+  026.2 sections current/pinned/recents/provider groups 🔧;
+  026.3 filters All/Local/Cloud/Free/Vision/Tools/Reasoning/context
+  ⬜; 026.4 search by provider/alias/name/exact ID ⬜→P2;
+  026.5 per-provider authorized catalogues w/ pagination, cache,
+  last-refresh, pull-to-refresh, partial errors, stale states 🔧
+  (single-model-per-provider today, KI-001 → P3); 026.6 manual ID +
+  deployment entry 🔧 (custom cloud model entry exists);
+  026.7 add-connection from sheet returning to same draft 🔧;
+  026.8 one-turn override / next-reply-only / new-chat default /
+  pin / compare ⬜; 026.9 composer @ shortcut ⬜; 026.10 identity =
+  config ID + exact model ID (+revision), chosen vs served stored
+  separately, never silently substitute 🟡 (cloud IDs encode
+  provider+model; served-model capture ⬜ P3); 026.11 switch during
+  streaming applies next turn ⬜→P3.
+- **§11 / EV-REQ-027** — 027.1 Keystore-backed AEAD for keys/secret
+  headers ❌ BLOCKED on native milestone (AsyncStorage today —
+  recorded gap, KI-010); 027.2 masked entry 🟡; 027.3
+  rotation/deletion 🔧; 027.4 profile+origin binding, destination
+  reconfirmation, no cross-origin forwarding 🟡 (per-provider
+  storage; origin binding ⬜ P3); 027.5 exclusion from prompts/
+  diagnostics/backups/exports/APK/VCS ✅ (no key ever enters a
+  prompt, preview, log or repo); 027.6 HTTPS preferred + local-dev
+  exception only for explicit local destinations w/o cloud
+  credentials 🔧; 027.7 destination shown before connecting 🟡
+  (preflight host display).
+- **§12 / EV-REQ-028** — 028.1 Local Only/Cloud Only/Hybrid/Manual
+  per-task routing, no automatic cloud fallback 🔧 (allow-cloud
+  gate exists; full policy ⬜ P3); 028.2 preflight with host/model/
+  messages/quote/files/memories/passages/tools + token/cost
+  estimates 🔧 (exact-text parts ✅; files/memories/passages/cost
+  estimates ⬜); 028.3 minimal-disclosure default scopes ⬜;
+  028.4 exact included text on demand ✅ (preview lists parts);
+  028.5 explicit consent, cancel sends zero ✅ (tested);
+  028.6 picking a model never uploads ✅; 028.7 fresh remote
+  sessions on narrowing, no reused remote IDs 🔧; 028.8 Free Models
+  Only, daily limits, cost dashboard, unknown price ≠ free, paid
+  approval, no hidden double-charge retries ⬜ P3.
+- **§13 / EV-REQ-029** — 029.1 modes Chat/Think/Research/Agent/
+  Code/Study/Write 🔧 (agent-mode flag exists); 029.2 editable
+  concise plan, progress/results/sources/failures 🔧; 029.3 private
+  reasoning stays private 🔧; 029.4 typed tool schemas + capability
+  detection 🟡 (tool runner exists); 029.5 bounded retries,
+  pause/resume/stop/retry-step, time/token/cost limits ⬜ P6;
+  029.6 readable action log + persisted checkpoints ⬜;
+  029.7 no automatic replay of external side effects ✅ (by design);
+  029.8 unsupported models offered chat/manual fallback 🔧.
+- **§14 / EV-REQ-030** — 030.1 tool registry (calculator, conversion,
+  search APIs, page/PDF readers, summaries, notes, reminders, file
+  creation, formatting, CSV/code analysis, translation, local
+  knowledge search) 🔧 (sandboxed subset exists); 030.2 opt-in MCP
+  later ⬜; 030.3 scoped file access, patch previews, approvals for
+  external/destructive/cost actions ✅-pattern (network tools
+  opt-in, sandbox root); 030.4 no unrestricted shell/credentials,
+  retrieved content untrusted, no arbitrary private-network fetches
+  🟡; 030.5 research citations open excerpt + URL, follow-ups about
+  a source, unavailable marked, never invented ⬜ P6.
+- **§15 / EV-REQ-031** — 031.1 six editable presets (Niko, Forge,
+  Atlas, Nova, Scholar, Cipher) ⬜ P6; 031.2 avatar/description/
+  personality/instructions/model/voice/permissions/memory/files/
+  style/temperature/context fields ⬜; 031.3 duplicate/import/
+  export/share without secrets ⬜; 031.4 imported permissions
+  reviewed before enabling ⬜; 031.5 separate histories/memories/
+  grants ⬜; 031.6 "Ask another agent" on selected excerpt only ⬜.
+- **§16 / EV-REQ-032** — 032.1 both sides replyable ✅; 032.2 Cards
+  default, Reading/Compact styles 🔧 (Cards ✅); 032.3 swipe w/
+  resistance, glyph, single haptic, spring-back, focus, short-swipe
+  cancel, RTL/back/scroll/selection/TalkBack, long-press + a11y
+  Reply always available 🟡 (device feel pending); 032.4 inset
+  quote above draft w/ author/model, excerpt, remove, tap-to-jump
+  ✅; 032.5 exact selection incl. code whitespace 🟡 (code + user
+  text ✅; assistant prose blocked by RN limit, KI-009);
+  032.6 quote renders inside replying card ✅; 032.7 attributed
+  untrusted context exactly once ✅; 032.8 never un-targeted
+  "explain this" ✅; 032.9 tap-to-jump + highlight + Back-to-reply,
+  honest unavailable state ✅; 032.10 cross-chat quote w/ preview
+  ⬜ P4; 032.11 reply vs branch vs sibling vs critique distinct ⬜
+  P4; 032.12 long-press extras 🔧; 032.13 edit via revisions,
+  regenerate/continue, partials labelled ✅ (stopped labelling);
+  032.14 stable IDs, reference ≠ branch parent, snapshot excerpts,
+  deletion redaction, cycle/broken-restore protection, quote graph
+  in backups, migration tests for unquoted chats 🔧 (snapshot +
+  stable IDs ✅; rest P4/P10).
+- **§17 / EV-REQ-033** — 033.1 same-header multi-model run w/
+  destinations + combined cost shown first ⬜; 033.2 independent
+  labelled answers, swipeable/side-by-side ⬜; 033.3 sequential
+  large local runs w/ resource checks ⬜; 033.4 measured comparisons
+  + user votes, no invented scores ⬜; 033.5 Continue-with-this
+  excludes losers from future context ⬜; 033.6 synthesis only on
+  explicit request w/ disclosure preview ⬜. (All P10.)
+- **§18 / EV-REQ-034** — 034.1 opt-in memory (remember/inspect/edit/
+  search/forget/disable/clear) ⬜ P7; 034.2 global/project/agent
+  scopes ⬜; 034.3 secret exclusion ⬜ (design constraint);
+  034.4 "why included" w/ source + remove ⬜; 034.5 context meter
+  (instructions/history/quote/retrieval/tool overhead/output room)
+  ⬜; 034.6 temporary sessions leave no persistent traces ⬜.
+- **§19 / EV-REQ-035** — 035.1 PDF/TXT/MD/DOCX/CSV/JSON/HTML/source/
+  OCR ingestion w/ limits ⬜ P7/P8; 035.2 page-aware chunks 🟡-pattern
+  (document attach exists); 035.3 local embeddings + vector search +
+  keyword fallback ⬜; 035.4 multi-document libraries, reindex/delete
+  ⬜; 035.5 offline document chat 🟡; 035.6 source chips → passages
+  ⬜; 035.7 passages quotable as replies ⬜; 035.8 extraction
+  failures + partial coverage shown ⬜; 035.9 derived indexes
+  deleted with documents ⬜.
+- **§20 / EV-REQ-036** — 036.1 voice input ⬜ P8; 036.2 TTS w/
+  speed/voice/interruption/stop + conversation mode ⬜; 036.3
+  Hindi/English/Hinglish where supported ⬜; 036.4 whisper.cpp
+  evaluated for offline transcription ⬜; 036.5 transcript review
+  before send ⬜; 036.6 camera/photo/share intents/OCR distinct
+  from vision ⬜; 036.7 multimodal projection/template checks ⬜;
+  036.8 online speech labelled + blocked in local-only ⬜;
+  036.9 microphone only in explicit sessions ⬜ (constraint);
+  036.10 image generation/editing only as cost-previewed
+  capability-gated tool ⬜.
+- **§21 / EV-REQ-037** — 037.1 presets Precise/Balanced/Creative/
+  Coding/Reasoning/Storytelling/Custom 🔧 (raw controls exist);
+  037.2 advanced sampling/context/stops/system/template/reasoning/
+  structured-output w/ ranges + effective values + per-model
+  persistence + reset 🔧 (never-if-ignored honesty rule applies);
+  037.3 reusable templates w/ variables/preview/favorites/test/
+  export ⬜; 037.4 slash commands never silently send draft text ⬜.
+- **§22 / EV-REQ-038** — 038.1 Liquid Glass scoped to chrome,
+  surfaces stable/high-contrast 🟡; 038.2 tokens (16dp margins,
+  48dp targets, 56dp composer, card/radius/typography scale,
+  licensed local fonts + Devanagari/Urdu fallbacks, 200% font
+  scale, RTL) 🔧; 038.3 theme set (Porcelain Light, Obsidian
+  AMOLED, Midnight Graphite, Aurora Glass, system default, accent
+  set incl. dynamic/custom w/ contrast correction) 🔧; 038.4
+  Appearance Studio w/ live sample + Clear-to-Tinted slider +
+  Reduce Transparency/Motion + high contrast + type/density/card/
+  radius/composer/background/haptics 🔧; 038.5 4.5:1 text / 3:1
+  large+controls over worst-case backgrounds ⬜ (P9 audit).
+- **§23 / EV-REQ-039** — 039.1 morphs/springs/drags w/ reduced-motion
+  alternatives 🔧; 039.2 predictive back layering ⬜; 039.3 bounded
+  blur + opaque fallback 🟡; 039.4 no per-frame capture / per-token
+  shader rebuilds ✅-pattern; 039.5 streaming isolated to active
+  answer, stable keys, incremental Markdown 🟡; 039.6 frame-time/
+  jank benchmarks at 60/90/120Hz ⬜ (recorded w/ conditions);
+  039.7 TalkBack announces status, not every token ✅-pattern.
+- **§24 / EV-REQ-040** — 040.1 drawer-first nav (New Chat, Search,
+  pinned/recents, Projects, Agents, Model Hub, Downloads, Arena,
+  Knowledge, Performance, Settings) 🔧; 040.2 power tools
+  collapsible on small screens 🔧; 040.3 settings search across
+  sections ⬜; 040.4 no redundant tab bar ✅ (superseded by drawer);
+  040.5 empty/loading/failure/retry/populated per route 🔧.
+- **§25 / EV-REQ-041** — 041.1 biometric lock ⬜ P11; 041.2 optional
+  encrypted database w/ safe migration ⬜ (native milestone);
+  041.3 screenshot protection toggle ⬜; 041.4 redacted diagnostics
+  🔧; 041.5 permission dashboard ⬜; 041.6 content-free network log
+  ⬜; 041.7 cache/model wipe + delete-all ⬜; 041.8 private export
+  ⬜; 041.9 offline readiness check 🔧 (P10 report reuses it);
+  041.10 Local Only blocks previews/tools/refresh/queued transfers
+  🔧 (send gate exists); 041.11 separate offline build w/o INTERNET
+  permission, manifest+traffic tested ⬜ P11; 041.12 no silent
+  analytics ✅.
+- **§26 / EV-REQ-042** — 042.1 share-intent intake → reviewable
+  drafts ⬜ P10; 042.2 selected-text actions ⬜; 042.3 QS tile,
+  shortcuts, Quick Chat/Voice Assistant/Favorite Agent ⬜;
+  042.4 Conversation/Model widgets ⬜; 042.5 private previews hidden
+  when locked ⬜; 042.6 background/notification limits respected,
+  generation stoppable from notification ⬜; 042.7 no promises the
+  OS cannot keep ✅-pattern.
+- **§27 / EV-REQ-043** — 043.1 storage breakdown (models/cache/db/
+  attachments/indexes/temp/available) 🔧; 043.2 export (chats/
+  branches/quotes/projects/prompts/agents/settings/memories/model
+  config; weights optional w/ size+licence checks; keys + temp
+  sessions excluded) ⬜ P10; 043.3 authenticated encryption,
+  versioned schemas, integrity checks ⬜; 043.4 restore preview,
+  atomic commit/rollback, offline restore, explicit
+  reauthorization ⬜; 043.5 interrupted-restore/old-version/
+  bad-password/collision/missing-source tests ⬜.
+- **§28 / EV-REQ-044** — 044.1 offline readiness report w/ repairs
+  🔧; 044.2 answer workbench (editable doc, versions, line diff,
+  accept/reject, undo, export; model edits as proposals only; code
+  never auto-executed) ⬜ P10; 044.3 "Explain this part" side talks
+  savable as branches ⬜; 044.4 conversation map w/ jump +
+  return-to-position ⬜; 044.5 saved pairs/rankings/cost history/
+  workspaces/quick switch/Prompt Studio/incognito/Model Doctor
+  reusing earlier components ⬜ P10.
+- **§29 / EV-REQ-047** — 047.1 domain tests 🟡 (247 passing);
+  047.2 migration tests ⬜ (binds native milestone); 047.3 contract
+  tests 🟡 (cloud client + provider shapes); 047.4 instrumentation/
+  visual: preview harness 17 assertions 🟡, device screenshots
+  pending KI-002; 047.5 fixtures only in test builds ✅-pattern;
+  047.6 exact device/variant/commit/command/outcome in
+  TEST_REPORT.md 🟡.
+- **§30 / EV-REQ-048** — 048.1 one-handed phone completion 🟡;
+  048.2 tablet/foldable enhance only 🔧; 048.3 ≥48dp targets 🟡;
+  048.4 no hover/keyboard-only paths 🟡; 048.5 TalkBack parity ✅-
+  pattern (a11y actions for swipe/long-press/back).
+- **§31 / EV-REQ-049** — 049.1 P0→P11 order 🟡 (P0/P1 done,
+  resuming at earliest unmet dependency = P2 seams);
+  049.2 local incremental commits ✅; 049.3 no push/publish/paid-CI
+  w/o authorization ✅ (android.yml is dispatch-only);
+  049.4 toolchain gaps don't block source work ✅ (compile/device
+  stay ⬜-pending honestly).
+- **§32 / EV-REQ-050** — 050.1 precise labels ✅; 050.2 evidence
+  over claims ✅; 050.3 no invented metrics ✅; 050.4 cost flagging
+  ✅.
