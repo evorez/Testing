@@ -7,7 +7,7 @@
 import { runTool, toolDefinitions, TOOLS } from '../src/agent/tools';
 
 const ctx = {
-  sandboxRoot: '/data/user/0/com.phoneai/files',
+  sandboxRoot: '/data/user/0/In.evorez.ai/files',
   allowNetwork: false,
 };
 
