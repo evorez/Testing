@@ -528,6 +528,11 @@ jobs:
           PACKAGE=$(printf '%s\n' "$BADGING" | sed -n "s/^package: name='\\([^']*\\)'.*/\\1/p" | head -1)
           LABEL=$(printf '%s\n' "$BADGING" | sed -n "s/^application-label:'\\(.*\\)'/\\1/p" | head -1)
 
+          echo "::notice::Launcher-related APK resources:"
+          unzip -Z1 "$APK" | grep -Ei 'launcher|mipmap|logo' | head -80 | while IFS= read -r entry; do
+            echo "::notice::APK resource: $entry"
+          done || true
+
           ICONS_OK=yes
           for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
             for icon in ic_launcher ic_launcher_round; do
