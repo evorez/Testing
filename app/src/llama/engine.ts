@@ -123,6 +123,7 @@ export async function loadModel(
   }
 
   const pending = (async () => {
+    visionReady = false;
     if (context) {
       try {
         await context.release();
@@ -208,7 +209,47 @@ async function withTimeout<T>(promise: Promise<T>, path: string): Promise<T> {
   }
 }
 
+let visionReady = false;
+
+/**
+ * Attach the mmproj projector for the loaded model (036.7).
+ * Returns true only when the native side confirms vision support.
+ * Any failure — missing method on older native builds, init error,
+ * no vision architecture — reads as false so the chat can refuse
+ * image sends with a reason instead of guessing.
+ */
+export async function initVisionForModel(
+  companionPath: string,
+): Promise<boolean> {
+  visionReady = false;
+  if (!context || typeof (context as any).initMultimodal !== 'function') {
+    return false;
+  }
+  try {
+    const ok = await (context as any).initMultimodal({
+      path: companionPath,
+      use_gpu: false,
+    });
+    if (!ok) return false;
+    if (typeof (context as any).getMultimodalSupport === 'function') {
+      const support = await (context as any).getMultimodalSupport();
+      if (!support?.vision) return false;
+    }
+    visionReady = true;
+    return true;
+  } catch {
+    visionReady = false;
+    return false;
+  }
+}
+
+/** Whether the projector is attached for the currently loaded model. */
+export function isVisionReady(): boolean {
+  return visionReady && !!context;
+}
+
 export async function unloadModel(): Promise<void> {
+  visionReady = false;
   if (!context) return;
   try {
     await context.release();

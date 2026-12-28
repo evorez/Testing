@@ -118,6 +118,7 @@ export function ChatScreen({
     engineStatus,
     selectedModel,
     selectedModelReady,
+    visionReady,
     customModels,
     selectModel,
     ensureModelLoaded,
@@ -562,7 +563,7 @@ export function ChatScreen({
     // images refuses here rather than silently dropping the
     // attachment or pretending it was seen.
     if (image) {
-      const refusal = imageRefusalFor(selectedModel);
+      const refusal = imageRefusalFor(selectedModel, { visionReady });
       if (refusal) {
         setJumpNotice(refusal);
         return;
@@ -784,6 +785,7 @@ export function ChatScreen({
         history,
         userInput: text,
         quote: activeQuote ?? undefined,
+        imagePath: image?.path,
         settings: effectiveSettings,
         toolCtx: {
           sandboxRoot: fs.DocumentDirectoryPath,
@@ -847,6 +849,7 @@ export function ChatScreen({
     isBusy,
     selectedModel,
     selectedModelReady,
+    visionReady,
     activeMessages,
     appendMessages,
     ensureModelLoaded,
@@ -938,7 +941,7 @@ export function ChatScreen({
       return;
     }
     if (attachedImage) {
-      const refusal = imageRefusalFor(selectedModel);
+      const refusal = imageRefusalFor(selectedModel, { visionReady });
       if (refusal) {
         setJumpNotice(refusal);
         return;
@@ -964,6 +967,7 @@ export function ChatScreen({
     input,
     isBusy,
     selectedModel,
+    visionReady,
     quote,
     cloudProviders,
     settings,
@@ -1080,7 +1084,7 @@ export function ChatScreen({
       }
       // Refuse before opening the picker: no point capturing a photo
       // the chosen model cannot read.
-      const refusal = imageRefusalFor(selectedModel);
+      const refusal = imageRefusalFor(selectedModel, { visionReady });
       if (refusal) {
         setJumpNotice(refusal);
         return;
@@ -1111,6 +1115,7 @@ export function ChatScreen({
           fileName: asset.fileName,
           base64: asset.base64,
           sizeBytes: asset.fileSize,
+          uri: asset.uri,
         });
         if ('error' in built) {
           setJumpNotice(built.error);
@@ -1122,7 +1127,7 @@ export function ChatScreen({
         setJumpNotice((err as Error).message);
       }
     },
-    [selectedModel],
+    [selectedModel, visionReady],
   );
 
   const handlePressAttachImage = useCallback(() => {
@@ -1130,7 +1135,7 @@ export function ChatScreen({
       setJumpNotice('Choose a model first — then attach an image.');
       return;
     }
-    const refusal = imageRefusalFor(selectedModel);
+    const refusal = imageRefusalFor(selectedModel, { visionReady });
     if (refusal) {
       setJumpNotice(refusal);
       return;
@@ -1146,7 +1151,7 @@ export function ChatScreen({
       },
       { text: 'Cancel', style: 'cancel' },
     ]);
-  }, [handleAttachFrom, selectedModel]);
+  }, [handleAttachFrom, selectedModel, visionReady]);
 
   const resetQuoteState = useCallback(() => {
     setEditingId(null);

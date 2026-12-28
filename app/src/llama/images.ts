@@ -20,8 +20,10 @@ export const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 export type AttachedImage = {
   name: string;
-  /** `data:<mime>;base64,…` ready for the wire. */
+  /** `data:<mime>;base64,…` ready for the wire (cloud). */
   dataUrl: string;
+  /** On-device file path for local vision (`media_paths`). */
+  path?: string;
   sizeBytes: number;
 };
 
@@ -47,7 +49,10 @@ export function cloudModelLooksVision(modelId: string): boolean {
  * Why this model cannot take an image, or null when it can.
  * Refusals are written for the chat surface, plainly.
  */
-export function imageRefusalFor(model: ModelEntry): string | null {
+export function imageRefusalFor(
+  model: ModelEntry,
+  opts?: { visionReady?: boolean },
+): string | null {
   if (model.cloud) {
     if (!cloudModelLooksVision(model.cloud.modelId)) {
       return (
@@ -58,10 +63,13 @@ export function imageRefusalFor(model: ModelEntry): string | null {
     return null;
   }
   if (model.vision) {
+    if (opts?.visionReady) return null;
     return (
-      `"${model.name}" is a vision model, but this build does not load ` +
-      'its image projector yet, so it cannot see attached images. ' +
-      'Use a vision-capable cloud model instead.'
+      `"${model.name}" is a vision model, but its image projector ` +
+      '(mmproj) is not loaded — it may be missing from this device, ' +
+      'or this model/architecture combo is not supported here. ' +
+      'Re-download the model to fetch the projector with it, or use ' +
+      'a vision-capable cloud model instead.'
     );
   }
   return (
@@ -75,6 +83,8 @@ export function toAttachedImage(args: {
   fileName?: string;
   base64?: string;
   sizeBytes?: number;
+  /** Source uri (image-picker asset.uri); stored as a plain path. */
+  uri?: string;
 }): AttachedImage | { error: string } {
   const name = args.fileName?.trim() || 'image';
   const ext = name.split('.').pop()?.toLowerCase() ?? '';
@@ -97,9 +107,13 @@ export function toAttachedImage(args: {
         `large to attach (limit ${(MAX_IMAGE_BYTES / 1024 / 1024).toFixed(0)} MB).`,
     };
   }
+  const path = args.uri
+    ? decodeURIComponent(args.uri.replace(/^file:\/\//, ''))
+    : undefined;
   return {
     name,
     dataUrl: `data:${mime};base64,${args.base64}`,
+    ...(path ? { path } : {}),
     sizeBytes: approxBytes,
   };
 }

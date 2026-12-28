@@ -25,7 +25,14 @@ import {
   imageRefusalFor,
   toAttachedImage,
 } from '../src/llama/images';
-import { runCloudTurn } from '../src/agent/runner';
+import { runCloudTurn, runTurn } from '../src/agent/runner';
+import {
+  initVisionForModel,
+  isVisionReady,
+  loadModel,
+  unloadModel,
+} from '../src/llama/engine';
+import { DEFAULT_SETTINGS } from '../src/types';
 import { buildSendPreview } from '../src/agent/quotes';
 import { MessageBubble } from '../src/components/MessageBubble';
 import { ChatScreen } from '../src/screens/ChatScreen';
@@ -106,10 +113,15 @@ describe('the capability guard', () => {
     expect(imageRefusalFor(localText)).toContain('cannot read images');
   });
 
-  it('refuses local vision models because the projector is not loaded', () => {
+  it('refuses local vision models while the projector is not loaded', () => {
     const refusal = imageRefusalFor(localVision);
     expect(refusal).toContain('vision model');
-    expect(refusal).toContain('does not load');
+    expect(refusal).toContain('projector');
+    expect(refusal).toContain('not loaded');
+  });
+
+  it('allows local vision models once the projector is ready (036.7)', () => {
+    expect(imageRefusalFor(localVision, { visionReady: true })).toBeNull();
   });
 
   it('refuses cloud models that do not look vision-capable', () => {
@@ -220,6 +232,46 @@ describe('the wire shape', () => {
       role: 'user',
       content: 'hi',
     });
+  });
+});
+
+describe('local vision wire (036.7)', () => {
+  it('passes media_paths on the first completion only', async () => {
+    const seen: any[] = [];
+    const ctx = {
+      completion: async (params: any) => {
+        seen.push(params);
+        return { content: 'I see a garden.', tokens_predicted: 4 };
+      },
+    };
+    await runTurn({
+      ctx,
+      history: [],
+      userInput: 'what is this?',
+      settings,
+      toolCtx: { sandboxRoot: '/tmp', allowNetwork: false },
+      imagePath: '/tmp/photo.png',
+    });
+    expect(seen[0].media_paths).toEqual(['/tmp/photo.png']);
+
+    seen.length = 0;
+    await runTurn({
+      ctx,
+      history: [],
+      userInput: 'hi',
+      settings,
+      toolCtx: { sandboxRoot: '/tmp', allowNetwork: false },
+    });
+    expect(seen[0].media_paths).toBeUndefined();
+  });
+
+  it('engine attaches the projector and reports readiness', async () => {
+    await loadModel('/tmp/model.gguf', DEFAULT_SETTINGS);
+    expect(isVisionReady()).toBe(false);
+    await expect(initVisionForModel('/tmp/mmproj.gguf')).resolves.toBe(true);
+    expect(isVisionReady()).toBe(true);
+    await unloadModel();
+    expect(isVisionReady()).toBe(false);
   });
 });
 

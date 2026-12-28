@@ -12,11 +12,16 @@ import { formatBytes } from '../theme';
 import { findModel } from '../llama/catalog';
 import {
   getDeviceProfile,
+  initVisionForModel,
   loadModel,
   stopGeneration,
   unloadModel,
 } from '../llama/engine';
-import { cleanupStagingFiles, modelLocalPath } from '../llama/downloader';
+import {
+  cleanupStagingFiles,
+  localPathFor,
+  modelLocalPath,
+} from '../llama/downloader';
 import * as fs from '../llama/fs';
 import {
   branchMessages,
@@ -159,6 +164,8 @@ type AppContextValue = {
   registerCustomModel: (model: ModelEntry) => Promise<void>;
   removeCustomModel: (id: string) => Promise<void>;
   ensureModelLoaded: (model: ModelEntry) => Promise<boolean>;
+  /** True when the loaded vision model's projector is attached (036.7). */
+  visionReady: boolean;
   /** The cloud providers that have been set up. */
   cloudProviders: Record<string, CloudProviderSettings>;
   /** Save, change or clear a provider's key, URL and model. */
@@ -255,6 +262,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [engineStatus, setEngineStatus] = useState<EngineStatus>({ state: 'idle' });
   const [selectedModel, setSelectedModel] = useState<ModelEntry | null>(null);
   const [selectedModelReady, setSelectedModelReady] = useState(false);
+  const [visionReady, setVisionReady] = useState(false);
   const [customModels, setCustomModels] = useState<ModelEntry[]>([]);
   const [isBusy, setIsBusy] = useState(false);
 
@@ -837,6 +845,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const ctx = await loadModel(path, settingsRef.current);
         setSelectedModelReady(true);
 
+        // Vision projector (036.7): attach the mmproj companion when
+        // this model has one on disk. Failure just leaves vision
+        // unready — attaching images then refuses with the reason.
+        setVisionReady(false);
+        if (model.vision && model.companionFile) {
+          const companionPath = localPathFor(model.repo, model.companionFile);
+          if (await fs.exists(companionPath)) {
+            const ready = await initVisionForModel(companionPath);
+            setVisionReady(ready);
+          }
+        }
+
         const sizeGb = (ctx?.model?.size ?? 0) / 1024 ** 3;
         const detail =
           ctx?.model?.desc?.split(',')[0]?.trim() ||
@@ -858,6 +878,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const releaseModel = useCallback(async () => {
     await unloadModel();
+    setVisionReady(false);
     setSelectedModelReady(false);
     setEngineStatus({ state: 'idle' });
   }, []);
@@ -905,6 +926,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       engineStatus,
       selectedModel,
       selectedModelReady,
+      visionReady,
       customModels,
       updateSettings,
       selectModel,
@@ -956,6 +978,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       engineStatus,
       selectedModel,
       selectedModelReady,
+      visionReady,
       customModels,
       updateSettings,
       selectModel,

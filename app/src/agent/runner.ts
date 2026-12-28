@@ -71,6 +71,12 @@ export type RunOptions = {
   events?: RunEvents;
   /** Override the agent bounds for this turn (tests, power users). */
   limits?: Partial<AgentLimits>;
+  /**
+   * Attached image file path for a vision turn (036.7). Sent as
+   * `media_paths` on the first completion only; the caller has
+   * already confirmed the projector is loaded (imageRefusalFor).
+   */
+  imagePath?: string;
 };
 
 /**
@@ -100,8 +106,7 @@ export type CloudRunOptions = {
   events?: RunEvents;
   /**
    * Attached image (V2 section 20), sent as a data URL part of the
-   * user message. Cloud turns only — local turns refuse images
-   * honestly (the vision projector is not loaded in this build).
+   * user message.
    */
   image?: { name: string; dataUrl: string };
 };
@@ -278,6 +283,9 @@ export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
       result = await ctx.completion(
         {
           messages: wire,
+          ...(turn === 0 && options.imagePath
+            ? { media_paths: [options.imagePath] }
+            : {}),
           ...(tools ? { tools } : {}),
           n_predict: settings.maxTokens,
           temperature: settings.temperature,
