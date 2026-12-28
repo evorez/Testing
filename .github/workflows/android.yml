@@ -36,8 +36,12 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # No setup-android action: the runner image ships the Android
+      # SDK + sdkmanager, and the install step below locates it,
+      # accepts licenses and installs exactly the packages
+      # app/android/build.gradle pins (compileSdk 37, NDK
+      # 27.1.12297006, cmake 3.22.1). The third-party action failed
+      # within seconds on run 52273457954 before any of that ran.
 
       - name: Install dependencies
         working-directory: app
