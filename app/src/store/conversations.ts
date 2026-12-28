@@ -82,6 +82,31 @@ export async function saveConversations(
   }
 }
 
+/** Build the side chat for "Ask another agent" (EV-REQ-044). */
+export function askAgentAboutMessages(
+  excerpt: { role: string; content: string; author?: string },
+  newId: string,
+  now: number,
+): Conversation {
+  const who = excerpt.role === 'user' ? 'You' : excerpt.author ?? 'Assistant';
+  return {
+    id: newId,
+    title: `Ask about: ${excerpt.content.slice(0, 40)}`,
+    createdAt: now,
+    updatedAt: now,
+    messages: [
+      {
+        id: `m_${now}_ask_src`,
+        role: 'user',
+        content:
+          `I'd like another take on this ${excerpt.role} message ` +
+          `from ${who}:\n\n${excerpt.content}`,
+        createdAt: now,
+      },
+    ],
+  };
+}
+
 /**
  * Render a conversation as a Markdown transcript for export.
  *

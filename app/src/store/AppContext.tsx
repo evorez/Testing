@@ -26,6 +26,7 @@ import {
 } from '../llama/downloader';
 import * as fs from '../llama/fs';
 import {
+  askAgentAboutMessages,
   branchMessages,
   loadConversations,
   saveConversations,
@@ -113,6 +114,13 @@ type AppContextValue = {
   selectConversation: (id: string) => void;
   deleteConversation: (id: string) => void;
   appendMessages: (messages: ChatMessage[]) => void;
+  /**
+   * Start a side chat holding only one excerpt, for asking another
+   * agent (V2 section 28 / EV-REQ-044). Returns the new chat id.
+   */
+  askAgentAbout: (
+    excerpt: { role: string; content: string; author?: string },
+  ) => string;
   /**
    * Branch a conversation at a message: clones everything up to and
    * including it into a new conversation and makes it active.
@@ -840,6 +848,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setActiveConversationId(current => (current === id ? null : current));
   }, []);
 
+  const askAgentAbout = useCallback(
+    (excerpt: { role: string; content: string; author?: string }) => {
+      const id = `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const conversation = askAgentAboutMessages(excerpt, id, Date.now());
+      setConversations(prev => [
+        conversation,
+        ...prev.filter(c => !c.ephemeral),
+      ]);
+      setActiveConversationId(id);
+      return id;
+    },
+    [],
+  );
+
   const appendMessages = useCallback(
     (messages: ChatMessage[]) => {
       if (!messages.length) return;
@@ -1081,6 +1103,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectConversation,
       deleteConversation,
       appendMessages,
+      askAgentAbout,
       branchConversation,
       projects,
       createProjectAction,
@@ -1145,6 +1168,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectConversation,
       deleteConversation,
       appendMessages,
+      askAgentAbout,
       branchConversation,
       projects,
       createProjectAction,

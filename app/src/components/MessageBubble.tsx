@@ -44,6 +44,7 @@ export const MessageBubble = memo(function MessageBubbleView({
   onJumpToQuote,
   onBackToReply,
   onBranch,
+  onAskAgent,
   onEdit,
   onRegenerate,
   onToggleSpeak,
@@ -73,6 +74,11 @@ export const MessageBubble = memo(function MessageBubbleView({
    * everything up to and including it is cloned into a new chat.
    */
   onBranch?: (message: ChatMessage) => void;
+  /**
+   * Hand this message alone to another agent (V2 section 28 /
+   * EV-REQ-044): creates a side chat holding only this excerpt.
+   */
+  onAskAgent?: (message: ChatMessage) => void;
   /**
    * Edit this user message (V2 section 16): loads its text (and
    * quote) into the composer; sending replaces it and keeps the
@@ -182,6 +188,8 @@ export const MessageBubble = memo(function MessageBubbleView({
       onBackToReply?.(message);
     } else if (action === 'customBranch') {
       onBranch?.(message);
+    } else if (action === 'customAskAgent') {
+      onAskAgent?.(message);
     } else if (action === 'customEdit' && isUser) {
       onEdit?.(message);
     } else if (action === 'customSpeak' && !isUser) {
@@ -247,6 +255,14 @@ export const MessageBubble = memo(function MessageBubbleView({
                         {
                           name: 'customBranch',
                           label: 'Branch from here',
+                        },
+                      ]
+                    : []),
+                  ...(onAskAgent
+                    ? [
+                        {
+                          name: 'customAskAgent',
+                          label: 'Ask another agent',
                         },
                       ]
                     : []),
@@ -507,6 +523,25 @@ export const MessageBubble = memo(function MessageBubbleView({
                 <Icon name="refresh" size={14} color={theme.accent} />
                 <Text style={[styles.actionText, { color: theme.accent }]}>
                   Regenerate
+                </Text>
+              </Pressable>
+            ) : null}
+            {onAskAgent ? (
+              <Pressable
+                onPress={() => {
+                  setActionsOpen(false);
+                  onAskAgent(message);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="Ask another agent about this message"
+                style={[
+                  styles.actionChip,
+                  { backgroundColor: theme.accentWash },
+                ]}
+              >
+                <Icon name="person" size={14} color={theme.accent} />
+                <Text style={[styles.actionText, { color: theme.accent }]}>
+                  Ask agent
                 </Text>
               </Pressable>
             ) : null}

@@ -136,6 +136,7 @@ export function ChatScreen({
     deleteConversation,
     appendMessages,
     branchConversation,
+    askAgentAbout,
     editMessage,
     spliceReplaceMessage,
     settings,
@@ -1266,6 +1267,26 @@ export function ChatScreen({
     setFindIndex(0);
   }, []);
 
+  /**
+   * Ask another agent about one message (V2 section 28 /
+   * EV-REQ-044): a side chat holding only that excerpt — the rest
+   * of this thread never leaves with it.
+   */
+  const handleAskAgent = useCallback(
+    (message: ChatMessage) => {
+      askAgentAbout({
+        role: message.role,
+        content: message.content,
+        author: 'Assistant',
+      });
+      resetQuoteState();
+      setJumpNotice(
+        'New side chat with just this message — ask away; the original is unchanged.',
+      );
+    },
+    [askAgentAbout, resetQuoteState],
+  );
+
   const handleNewChat = useCallback(() => {
     startConversation();
     resetQuoteState();
@@ -1638,6 +1659,11 @@ export function ChatScreen({
                 item.role === 'tool' || item.id === '__streaming__'
                   ? undefined
                   : handleBranch
+              }
+              onAskAgent={
+                item.role === 'tool' || item.id === '__streaming__'
+                  ? undefined
+                  : handleAskAgent
               }
               onEdit={item.role === 'user' ? handleEdit : undefined}
               onRegenerate={
