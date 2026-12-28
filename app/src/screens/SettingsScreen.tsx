@@ -34,6 +34,15 @@ import {
   type ReadinessReport,
 } from '../llama/offlineReadiness';
 import {
+  applyBackupData,
+  buildBackup,
+  decryptBackupData,
+  summarizeBackupData,
+  type BackupData,
+  type BackupSummary,
+} from '../llama/backup';
+import { EXPORTS_DIR } from '../store/exportChat';
+import {
   exportTemplates,
   sortTemplates,
   templateVariables,
@@ -301,6 +310,17 @@ export function SettingsScreen({
   const [tplImport, setTplImport] = useState('');
   const [tplNotice, setTplNotice] = useState<string | null>(null);
   const [settingsQuery, setSettingsQuery] = useState('');
+  const [backupPw, setBackupPw] = useState('');
+  const [backupText, setBackupText] = useState('');
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupNotice, setBackupNotice] = useState<{
+    text: string;
+    error: boolean;
+  } | null>(null);
+  const [backupPreview, setBackupPreview] = useState<{
+    data: BackupData;
+    summary: BackupSummary;
+  } | null>(null);
   const [voiceTesting, setVoiceTesting] = useState(false);
 
 
@@ -319,6 +339,81 @@ export function SettingsScreen({
   useEffect(() => {
     void refreshStorage();
   }, [refreshStorage]);
+
+  const handleExportBackup = useCallback(async () => {
+    setBackupBusy(true);
+    setBackupNotice(null);
+    try {
+      const text = await buildBackup(backupPw);
+      try {
+        await fs.mkdir(EXPORTS_DIR);
+      } catch {
+        // Exists already, on most platforms.
+      }
+      const d = new Date();
+      const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}-${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+      const path = `${EXPORTS_DIR}/evorez-backup-${stamp}.evorezbackup`;
+      await fs.writeFile(path, text);
+      setBackupNotice({
+        text: `Backup saved on this device: ${path}. It is encrypted — restoring needs this password.`,
+        error: false,
+      });
+    } catch (err) {
+      setBackupNotice({
+        text: `Backup failed: ${(err as Error).message}`,
+        error: true,
+      });
+    } finally {
+      setBackupBusy(false);
+    }
+  }, [backupPw]);
+
+  const handlePreviewBackup = useCallback(() => {
+    setBackupNotice(null);
+    setBackupPreview(null);
+    try {
+      const data = decryptBackupData(backupText, backupPw);
+      const summary = summarizeBackupData(data);
+      setBackupPreview({ data, summary });
+      setBackupNotice({
+        text:
+          `Backup from ${new Date(summary.exportedAt).toLocaleString()}: ` +
+          `${summary.conversations} chats, ${summary.documents} documents, ` +
+          `${summary.memories} memories, ${summary.templates} templates, ` +
+          `${summary.agents} agents` +
+          (summary.hasSettings ? ', plus settings (cloud keys excluded)' : '') +
+          '. Nothing has been restored yet.',
+        error: false,
+      });
+    } catch (err) {
+      setBackupNotice({
+        text: `Could not read that backup: ${(err as Error).message}`,
+        error: true,
+      });
+    }
+  }, [backupText, backupPw]);
+
+  const handleRestoreBackup = useCallback(async () => {
+    if (!backupPreview) return;
+    setBackupBusy(true);
+    try {
+      const summary = await applyBackupData(backupPreview.data);
+      setBackupPreview(null);
+      setBackupNotice({
+        text:
+          `Restored ${summary.conversations} chats and ${summary.documents} documents. ` +
+          'Restart the app to load everything. Cloud API keys already on this phone were kept.',
+        error: false,
+      });
+    } catch (err) {
+      setBackupNotice({
+        text: `Restore failed: ${(err as Error).message}`,
+        error: true,
+      });
+    } finally {
+      setBackupBusy(false);
+    }
+  }, [backupPreview]);
 
   useEffect(() => {
     let alive = true;
@@ -1881,6 +1976,97 @@ export function SettingsScreen({
           </Pressable>
         </ListSection>
 
+        <ListSection header="Backup" hidden={!sectionVisibleForQuery(settingsQuery, "Backup")}>
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            An encrypted copy of your chats, documents, memories,
+            templates, agents and settings — protected by a password
+            only you know. Cloud API keys and temporary chats are
+            never included. Restoring replaces what is on this
+            phone (your previous data is kept until the restore
+            succeeds, and cloud keys on this phone are preserved).
+          </Text>
+          <TextInput
+            value={backupPw}
+            onChangeText={setBackupPw}
+            placeholder="Backup password (8+ characters)"
+            placeholderTextColor={theme.inkFaint}
+            accessibilityLabel="Backup password"
+            secureTextEntry
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="done"
+            style={[
+              styles.stopInput,
+              { borderColor: theme.border, color: theme.ink, backgroundColor: theme.surface },
+            ]}
+          />
+          <Pressable
+            onPress={() => void handleExportBackup()}
+            disabled={backupBusy || backupPw.length < 8}
+            accessibilityRole="button"
+            accessibilityLabel="Export encrypted backup"
+            accessibilityState={{ disabled: backupBusy || backupPw.length < 8 }}
+            style={[styles.profileChip, { borderColor: theme.border, backgroundColor: theme.surface }]}
+          >
+            <Text style={[styles.profileChipText, { color: theme.ink }]}>
+              {backupBusy ? 'Working…' : 'Export encrypted backup'}
+            </Text>
+          </Pressable>
+          <TextInput
+            value={backupText}
+            onChangeText={setBackupText}
+            placeholder="Paste a backup here to restore it"
+            placeholderTextColor={theme.inkFaint}
+            accessibilityLabel="Backup text"
+            multiline
+            autoCorrect={false}
+            autoCapitalize="none"
+            style={[
+              styles.stopInput,
+              styles.backupImportInput,
+              { borderColor: theme.border, color: theme.ink, backgroundColor: theme.surface },
+            ]}
+          />
+          <View style={styles.profileRow}>
+            <Pressable
+              onPress={handlePreviewBackup}
+              disabled={backupBusy || !backupText.trim()}
+              accessibilityRole="button"
+              accessibilityLabel="Preview backup"
+              accessibilityState={{ disabled: backupBusy || !backupText.trim() }}
+              style={[styles.profileChip, { borderColor: theme.border, backgroundColor: theme.surface }]}
+            >
+              <Text style={[styles.profileChipText, { color: theme.ink }]}>
+                Preview backup
+              </Text>
+            </Pressable>
+            {backupPreview ? (
+              <Pressable
+                onPress={() => void handleRestoreBackup()}
+                disabled={backupBusy}
+                accessibilityRole="button"
+                accessibilityLabel="Restore backup"
+                accessibilityState={{ disabled: backupBusy }}
+                style={[styles.profileChip, { borderColor: theme.border, backgroundColor: theme.accentWash }]}
+              >
+                <Text style={[styles.profileChipText, { color: theme.ink }]}>
+                  Restore this backup
+                </Text>
+              </Pressable>
+            ) : null}
+          </View>
+          {backupNotice ? (
+            <Text
+              style={[
+                styles.profileBlurb,
+                { color: backupNotice.error ? theme.danger : theme.inkSoft },
+              ]}
+            >
+              {backupNotice.text}
+            </Text>
+          ) : null}
+        </ListSection>
+
         <ListSection header="Offline readiness" hidden={!sectionVisibleForQuery(settingsQuery, "Offline readiness")}>
           <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
             Checks what still works with no network, measured now.
@@ -2487,6 +2673,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
   },
+  backupImportInput: { minHeight: 84, textAlignVertical: 'top' },
+
   settingsSearchBox: {
     flexDirection: 'row',
     alignItems: 'center',

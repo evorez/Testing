@@ -31,6 +31,7 @@ export const SETTINGS_SECTION_INDEX: SettingsSectionIndexEntry[] = [
   { header: 'Voice', terms: 'voice speech tts dictation microphone read aloud speak conversation hands-free recogniser locale hindi english' },
   { header: 'Storage', terms: 'storage disk space models cache breakdown free downloads partials' },
   { header: 'Offline readiness', terms: 'offline readiness airplane local only check ready repair network gate' },
+  { header: 'Backup', terms: 'backup export restore encrypted password archive migrate' },
   { header: 'Knowledge', terms: 'knowledge documents pdf text retrieval embeddings ask document library chunks import' },
   { header: 'Personal memory', terms: 'memory remember preferences facts goals forget opt-in clear scopes' },
   { header: 'Context', terms: 'context meter window tokens usage instructions history quote retrieval room' },
