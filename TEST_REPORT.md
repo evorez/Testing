@@ -142,10 +142,15 @@ asmcrypto.js — Jest (Node) stayed green while the production
 bundle broke, the exact compile-vs-launch gap the cold-launch
 smoke exists to close. Fixed with a Metro `crypto` stub
 (`metro/empty.js`); the release bundle then builds cleanly
-locally (1.5 MB) with the backup/vault code inside. Native
-module compilation (vault/biometrics/OCR) is therefore still
-unverified until the follow-up run from the fix commit goes
-green.
+locally (1.5 MB) with the backup/vault code inside. Follow-up
+run `52283101898` (from `28af6ff`): **SUCCESS** — every step
+green including JS gates (Jest 494), the native compile with
+the new vault/biometrics/OCR Kotlin modules + ML Kit/biometric
+dependencies, APK `.so` verification, the aapt2
+launchable-activity cold-launch smoke, and artifact upload
+(`evorez-ai-manual-apk`, 60,557,827 bytes, id 18046851553).
+This is the fresh APK from the latest app code; only docs
+changed afterwards.
 
 Android manual workflow runs (dispatch-only): `52273457954` FAILED
 (removed setup-android step, fixed `f02285e`); `52273894293` FAILED

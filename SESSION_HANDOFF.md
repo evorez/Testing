@@ -65,13 +65,18 @@ complete and green in CI.
    35ccd0a (per-model overrides+stops), 6c21241 (Ask agent).
    Gates at HEAD: tsc PASS, eslint 0 errors, Jest 453 PASS,
    preview 17 PASS, validator PASS, pipeline tests 14/14.
-   Android manual run 52275202696: SUCCESS (artifact
-   evorez-ai-manual-apk 49,277,224 B id 18043247261; 4 .so
-   verified). Run 52279160493 (8a8d466, +launchable-activity
-   smoke) and 52279961420 (38f816f, +vault/biometrics/OCR modules)
-   were in flight at docs time — check `gh run view <id>` and
-   only claim the new modules compile once 52279961420 is green
-   with its artifact verified. Gates at HEAD: Jest 494 PASS.
+   Android runs: 52275202696 SUCCESS (gradle patches).
+   52279160493 + 52279961420 FAILED at Metro bundling
+   (asmcrypto require('crypto') static resolve) — the lesson:
+   Jest-green ≠ bundle-green; fixed via metro.config.js crypto
+   stub (metro/empty.js), bundle verified locally.
+   **52283101898 SUCCESS from 28af6ff** — all steps green incl.
+   new Kotlin modules and the aapt2 launchable-activity smoke;
+   artifact evorez-ai-manual-apk 60,557,827 B id 18046851553.
+   That APK is the fresh build from the latest app code (only
+   docs changed after). Artifact bytes cannot be downloaded
+   inside the sandbox (blob host outside allowlist) — CI
+   verified contents server-side. Gates at HEAD: Jest 494 PASS.
    Remaining: P8 remainders (whisper.cpp, share intents/OCR,
    image gen), P9 remainders (settings search 040.3, panel
    collapsibles), P10/P11 slices, device verification. Vault

@@ -372,8 +372,8 @@ device/Android-compile evidence still pending throughout):
   EvorezVault module, AES-256-GCM AndroidKeystore; settings
   persist apiKey:'' + encrypted vault map; legacy plaintext
   migrates on load; no-vault fallback documented, never
-  silent-claimed; §11 compile/device verification pending the
-  manual Android run that carries it); 027.2 masked entry 🟡; 027.3
+  silent-claimed; compile-verified in Android run 52283101898,
+  device proof pending); 027.2 masked entry 🟡; 027.3
   rotation/deletion 🔧; 027.4 profile+origin binding, destination
   reconfirmation, no cross-origin forwarding 🟡 (per-provider
   storage; origin binding ⬜ P3); 027.5 exclusion from prompts/
