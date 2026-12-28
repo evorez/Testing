@@ -489,19 +489,53 @@ jobs:
           run-id: ${{ inputs.debug_run_id }}
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Emit complete Gradle log
+      - name: Emit Kotlin region 1
+        env:
+          START_LINE: '560'
+          END_LINE: '639'
         run: |
           LOG=$(find /tmp/evorez-gradle-log -type f -name '*.log' | head -1)
           CLEAN="$RUNNER_TEMP/gradle-build-clean.log"
           tr '\r' '\n' < "$LOG" | sed -r 's/\x1B\[[0-9;]*[mK]//g' > "$CLEAN"
-          rm -f "$RUNNER_TEMP"/gradle-chunk-*
-          split -l 120 "$CLEAN" "$RUNNER_TEMP/gradle-chunk-"
-          python3 - <<'PY'
-          import glob
+          python3 - "$START_LINE" "$END_LINE" <<'PY'
           import os
-          for path in sorted(glob.glob(os.path.join(os.environ["RUNNER_TEMP"], "gradle-chunk-*"))):
-              with open(path, "r", encoding="utf-8", errors="replace") as source:
-                  data = source.read()
-              data = data.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-              print("::notice::CHUNK=" + os.path.basename(path) + ":" + data)
+          import sys
+          start, end = map(int, sys.argv[1:])
+          with open(os.environ["RUNNER_TEMP"] + "/gradle-build-clean.log", encoding="utf-8", errors="replace") as source:
+              lines = source.read().splitlines()
+          chunk = []
+          def emit(items):
+              data = "\n".join(items).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::notice::REGION=" + data)
+          for number in range(start, min(end, len(lines)) + 1):
+              chunk.append(str(number) + ":" + lines[number - 1])
+              if len(chunk) == 10:
+                  emit(chunk)
+                  chunk = []
+          if chunk:
+              emit(chunk)
+          PY
+
+      - name: Emit Kotlin region 2
+        env:
+          START_LINE: '640'
+          END_LINE: '719'
+        run: |
+          python3 - "$START_LINE" "$END_LINE" <<'PY'
+          import os
+          import sys
+          start, end = map(int, sys.argv[1:])
+          with open(os.environ["RUNNER_TEMP"] + "/gradle-build-clean.log", encoding="utf-8", errors="replace") as source:
+              lines = source.read().splitlines()
+          chunk = []
+          def emit(items):
+              data = "\n".join(items).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+              print("::notice::REGION=" + data)
+          for number in range(start, min(end, len(lines)) + 1):
+              chunk.append(str(number) + ":" + lines[number - 1])
+              if len(chunk) == 10:
+                  emit(chunk)
+                  chunk = []
+          if chunk:
+              emit(chunk)
           PY
