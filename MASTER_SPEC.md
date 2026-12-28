@@ -386,7 +386,10 @@ device/Android-compile evidence still pending throughout):
   028.6 picking a model never uploads ✅; 028.7 fresh remote
   sessions on narrowing, no reused remote IDs 🔧; 028.8 Free Models
   Only, daily limits, cost dashboard, unknown price ≠ free, paid
-  approval, no hidden double-charge retries ⬜ P3.
+  approval, no hidden double-charge retries 🟡 (free-only + daily
+  limit gates + estimated spend ledger + preflight approval landed
+  P3 slice 3; cost *dashboard* UI and hard provider-side caps
+  remain; ledger is labelled estimates, never a bill).
 - **§13 / EV-REQ-029** — 029.1 modes Chat/Think/Research/Agent/
   Code/Study/Write 🔧 (agent-mode flag exists); 029.2 editable
   concise plan, progress/results/sources/failures 🔧; 029.3 private
@@ -425,9 +428,14 @@ device/Android-compile evidence still pending throughout):
   untrusted context exactly once ✅; 032.8 never un-targeted
   "explain this" ✅; 032.9 tap-to-jump + highlight + Back-to-reply,
   honest unavailable state ✅; 032.10 cross-chat quote w/ preview
-  ⬜ P4; 032.11 reply vs branch vs sibling vs critique distinct ⬜
-  P4; 032.12 long-press extras 🔧; 032.13 edit via revisions,
-  regenerate/continue, partials labelled ✅ (stopped labelling);
+  🟡 (drawer quote-from picker + provenance + honest jump notice;
+  preview = composer chip + cloud preflight parts);
+  032.11 reply vs branch vs sibling vs critique distinct 🔧
+  (reply ✅, branch ✅; sibling/critique variants ⬜);
+  032.12 long-press extras 🟡 (tray: reply/selection/back/branch/
+  edit/regenerate); 032.13 edit via revisions,
+  regenerate (last answer), partials labelled ✅ (edit revisions +
+  stopped labelling + regenerate landed P4); continue ⬜;
   032.14 stable IDs, reference ≠ branch parent, snapshot excerpts,
   deletion redaction, cycle/broken-restore protection, quote graph
   in backups, migration tests for unquoted chats 🔧 (snapshot +
