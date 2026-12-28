@@ -190,7 +190,47 @@ export type ChatSettings = {
   chatMode?: import('./agent/modes').ChatMode;
   /** Enable the "thinking"/reasoning parser for models that support it. */
   enableThinking: boolean;
+  /**
+   * Extra stop sequences (V2 section 21 / EV-REQ-037.2), appended
+   * to the built-in model tokens. Undefined on legacy settings.
+   */
+  stopSequences?: string[];
 };
+
+/**
+ * Per-model sampling overrides (EV-REQ-037.2): what applies to one
+ * catalog model, kept apart from the shared generation settings so
+ * switching models does not silently change them back.
+ */
+export type ModelSamplingOverride = {
+  temperature?: number;
+  topP?: number;
+  maxTokens?: number;
+  stopSequences?: string[];
+};
+
+/** Merge a per-model override over the shared settings. */
+export function applyModelOverride<S extends ChatSettings>(
+  settings: S,
+  override: ModelSamplingOverride | undefined,
+): S {
+  if (!override) return settings;
+  return {
+    ...settings,
+    temperature: override.temperature ?? settings.temperature,
+    topP: override.topP ?? settings.topP,
+    maxTokens: override.maxTokens ?? settings.maxTokens,
+    stopSequences:
+      override.stopSequences ?? settings.stopSequences,
+  };
+}
+
+/** Built-in end tokens every local turn already stops on. */
+export const BUILTIN_STOP_SEQUENCES: readonly string[] = [
+  '</s>',
+  '<|im_end|>',
+  '<|eot_id|>',
+];
 
 export const DEFAULT_SETTINGS: ChatSettings = {
   systemPrompt:

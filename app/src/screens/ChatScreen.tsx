@@ -97,6 +97,7 @@ import {
 } from '../agent/quotes';
 import { loadDraft, saveDraft } from '../store/drafts';
 import { exportConversation } from '../store/exportChat';
+import { applyModelOverride } from '../types';
 import type { QuoteRef } from '../types';
 
 export function ChatScreen({
@@ -114,6 +115,7 @@ export function ChatScreen({
     activeMessages,
     activeConversationId,
     conversations,
+    modelOverrides,
     startTemporaryConversation,
     discardEphemeral,
     projects,
@@ -273,14 +275,20 @@ export function ChatScreen({
    */
   const turnSettings = useMemo(() => {
     const withAgent = applyAgent(settings, activeAgent);
-    if (!settings.memoryEnabled) return withAgent;
+    const withModel = applyModelOverride(
+      withAgent,
+      selectedModel
+        ? modelOverrides[selectedModel.id]
+        : undefined,
+    );
+    if (!settings.memoryEnabled) return withModel;
     const block = memoryBlock(turnMemories);
-    if (!block) return withAgent;
+    if (!block) return withModel;
     return {
-      ...withAgent,
-      systemPrompt: `${withAgent.systemPrompt}\n\n${block}`,
+      ...withModel,
+      systemPrompt: `${withModel.systemPrompt}\n\n${block}`,
     };
-  }, [settings, activeAgent, turnMemories]);
+  }, [settings, activeAgent, turnMemories, selectedModel, modelOverrides]);
 
   // Index the active document with the loaded local model once per
   // (document, model) pair. Failures are silent here — retrieval

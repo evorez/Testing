@@ -95,6 +95,76 @@ function ReadinessRow({
   );
 }
 
+function StopSequencesEditor({
+  value,
+  onChange,
+}: {
+  value: string[];
+  onChange: (next: string[]) => void;
+}) {
+  const theme = useTheme();
+  const [draft, setDraft] = React.useState('');
+  const add = () => {
+    const text = draft.trim();
+    if (!text) return;
+    if (value.includes(text)) return;
+    onChange([...value, text]);
+    setDraft('');
+  };
+  return (
+    <View style={styles.stopEditor}>
+      <Text style={[styles.rowDetail, { color: theme.inkSoft }]}>
+        Stop sequences — generation ends when the model produces one of
+        these too (after its built-in end tokens). Leave empty for the
+        defaults.
+      </Text>
+      {value.map(seq => (
+        <View key={seq} style={styles.stopRow}>
+          <Text style={[styles.stopText, { color: theme.ink }]} numberOfLines={1}>
+            {seq}
+          </Text>
+          <Pressable
+            onPress={() => onChange(value.filter(x => x !== seq))}
+            accessibilityRole="button"
+            accessibilityLabel={`Remove stop sequence ${seq}`}
+            hitSlop={8}
+          >
+            <Text style={[styles.stopRemove, { color: theme.danger }]}>
+              Remove
+            </Text>
+          </Pressable>
+        </View>
+      ))}
+      <View style={styles.stopRow}>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          placeholder="e.g. ### ANSWER"
+          placeholderTextColor={theme.inkFaint}
+          accessibilityLabel="New stop sequence"
+          autoCorrect={false}
+          autoCapitalize="none"
+          returnKeyType="done"
+          onSubmitEditing={add}
+          style={[
+            styles.stopInput,
+            { borderColor: theme.border, color: theme.ink, backgroundColor: theme.surface },
+          ]}
+        />
+        <Pressable
+          onPress={add}
+          accessibilityRole="button"
+          accessibilityLabel="Add stop sequence"
+          hitSlop={8}
+          style={[styles.stopAdd, { borderColor: theme.border }]}
+        >
+          <Text style={{ color: theme.accent, fontWeight: '700' }}>Add</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 function SwitchRow({
   title,
   detail,
@@ -159,6 +229,8 @@ export function SettingsScreen({
   const {
     settings,
     updateSettings,
+    modelOverrides,
+    setModelOverride,
     device,
     releaseModel,
     engineStatus,
@@ -765,6 +837,37 @@ export function SettingsScreen({
             onChange={v => updateSettings({ temperature: v })}
             hint="Lower is steadier. Higher is more inventive, and more likely to wander off."
           />
+          <Text style={[styles.rowDetail, { color: theme.inkSoft }]}>
+            {selectedModel
+              ? `Applies to all models. For a per-model value, use the model override below.`
+              : 'Select a model to set a per-model override.'}
+          </Text>
+          {selectedModel ? (
+            <SwitchRow
+              title={`Use model-specific generation for ${selectedModel.name}`}
+              value={modelOverrides[selectedModel.id] !== undefined}
+              onValueChange={enabled => {
+                if (enabled) {
+                  setModelOverride(selectedModel.id, {
+                    temperature: settings.temperature,
+                    topP: settings.topP,
+                    maxTokens: settings.maxTokens,
+                    stopSequences: settings.stopSequences ?? [],
+                  });
+                } else {
+                  const next = { ...modelOverrides };
+                  delete next[selectedModel.id];
+                  setModelOverride(selectedModel.id, undefined as never);
+                  Object.keys(next).forEach(k => {
+                    if (k !== selectedModel.id) {
+                      setModelOverride(k, next[k]!);
+                    }
+                  });
+                }
+              }}
+              detail="Copies the current shared values for this model only. Shared sliders keep applying to every other model."
+            />
+          ) : null}
           <IOSSlider
             label="Top-p"
             value={settings.topP}
@@ -786,6 +889,10 @@ export function SettingsScreen({
               updateSettings({ maxTokens: v, perfProfile: 'custom' })
             }
             hint="How long an answer may get before it is cut off."
+          />
+          <StopSequencesEditor
+            value={settings.stopSequences ?? []}
+            onChange={seqs => updateSettings({ stopSequences: seqs })}
           />
         </ListSection>
 
@@ -2331,5 +2438,23 @@ const styles = StyleSheet.create({
   },
   personaLabel: { fontSize: 17 },
   rowTitle: { fontSize: 17, lineHeight: 22 },
+  stopEditor: { paddingVertical: 10, gap: 8 },
+  stopRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  stopText: { flex: 1, fontSize: 14 },
+  stopRemove: { fontSize: 13, fontWeight: '700' },
+  stopInput: {
+    flex: 1,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    fontSize: 14,
+  },
+  stopAdd: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
   rowDetail: { fontSize: 13, lineHeight: 17, marginTop: 2 },
 });

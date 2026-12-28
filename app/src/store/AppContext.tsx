@@ -74,6 +74,8 @@ import {
   type AgentPreset,
 } from './agents';
 import {
+  loadModelOverrides,
+  saveModelOverrides,
   loadSettings,
   saveSettings,
   DEFAULT_PERSISTED,
@@ -91,6 +93,12 @@ export type EngineStatus =
 type AppContextValue = {
   ready: boolean;
   settings: PersistedSettings;
+  /** Per-model sampling overrides (037.2). */
+  modelOverrides: Record<string, import('../types').ModelSamplingOverride>;
+  setModelOverride: (
+    modelId: string,
+    override: import('../types').ModelSamplingOverride,
+  ) => void;
   device: DeviceProfile | null;
 
   /** All conversations, newest first. */
@@ -283,6 +291,9 @@ export function useApp(): AppContextValue {
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
   const [settings, setSettings] = useState<PersistedSettings>(DEFAULT_PERSISTED);
+  const [modelOverrides, setModelOverrides] = useState<
+    Record<string, import('../types').ModelSamplingOverride>
+  >({});
   const [device, setDevice] = useState<DeviceProfile | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -324,6 +335,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ]);
 
       setSettings(loaded);
+      loadModelOverrides().then(setModelOverrides);
       setDevice(profile);
 
       const restoredCustom = loaded.customModels ?? [];
@@ -357,6 +369,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (!ready) return;
     saveConversations(conversations);
   }, [conversations, ready]);
+
+  const setModelOverride = useCallback(
+    (
+      modelId: string,
+      override: import('../types').ModelSamplingOverride,
+    ) => {
+      setModelOverrides(prev => {
+        const next = { ...prev, [modelId]: override };
+        void saveModelOverrides(next);
+        return next;
+      });
+    },
+    [],
+  );
 
   const updateSettings = useCallback(
     async (patch: Partial<PersistedSettings>) => {
@@ -1043,6 +1069,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => ({
       ready,
       settings,
+      modelOverrides,
+      setModelOverride,
       device,
       conversations,
       activeConversationId,
@@ -1105,6 +1133,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [
       ready,
       settings,
+      modelOverrides,
+      setModelOverride,
       device,
       conversations,
       activeConversationId,

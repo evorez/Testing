@@ -252,6 +252,7 @@ export type ChatRequest = {
   temperature?: number;
   topP?: number;
   maxTokens?: number;
+  stopSequences?: string[];
   signal?: { aborted: boolean };
 };
 
@@ -281,6 +282,9 @@ export async function streamChat(
     ...(request.topP !== undefined ? { top_p: request.topP } : {}),
     ...(request.maxTokens !== undefined
       ? { max_tokens: request.maxTokens }
+      : {}),
+    ...(request.stopSequences && request.stopSequences.length
+      ? { stop: request.stopSequences }
       : {}),
   });
 

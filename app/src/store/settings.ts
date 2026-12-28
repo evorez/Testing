@@ -10,6 +10,7 @@ import {
 } from '../llama/perfProfiles';
 
 const SETTINGS_KEY = 'phoneai.settings.v1';
+const MODEL_OVERRIDES_KEY = 'phoneai.modelOverrides.v1';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -127,6 +128,54 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   conversationMode: false,
   chatMode: 'chat',
 };
+
+export async function loadModelOverrides(): Promise<
+  Record<string, import('../types').ModelSamplingOverride>
+> {
+  try {
+    const raw = await AsyncStorage.getItem(MODEL_OVERRIDES_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return {};
+    }
+    const out: Record<string, import('../types').ModelSamplingOverride> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (!v || typeof v !== 'object') continue;
+      const candidate = v as Record<string, unknown>;
+      const override: import('../types').ModelSamplingOverride = {};
+      if (typeof candidate.temperature === 'number') {
+        override.temperature = candidate.temperature;
+      }
+      if (typeof candidate.topP === 'number') override.topP = candidate.topP;
+      if (typeof candidate.maxTokens === 'number') {
+        override.maxTokens = candidate.maxTokens;
+      }
+      if (Array.isArray(candidate.stopSequences)) {
+        override.stopSequences = candidate.stopSequences.filter(
+          (x): x is string => typeof x === 'string',
+        );
+      }
+      out[k] = override;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export async function saveModelOverrides(
+  overrides: Record<string, import('../types').ModelSamplingOverride>,
+): Promise<void> {
+  try {
+    await AsyncStorage.setItem(
+      MODEL_OVERRIDES_KEY,
+      JSON.stringify(overrides),
+    );
+  } catch {
+    // ignore
+  }
+}
 
 export async function loadSettings(): Promise<PersistedSettings> {
   try {

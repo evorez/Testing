@@ -1,3 +1,4 @@
+import { BUILTIN_STOP_SEQUENCES } from '../types';
 import type { ChatMessage, ChatSettings, QuoteRef, ToolCall } from '../types';
 import { formatUserContent, wireContentFor } from './quotes';
 import { toolDefinitions, runTool, type ToolContext } from './tools';
@@ -199,6 +200,7 @@ export async function runCloudTurn(
         temperature: settings.temperature,
         topP: settings.topP,
         maxTokens: settings.maxTokens,
+        stopSequences: settings.stopSequences,
         signal,
       },
       piece => events?.onDelta?.(piece),
@@ -290,7 +292,10 @@ export async function runTurn(options: RunOptions): Promise<ChatMessage[]> {
           n_predict: settings.maxTokens,
           temperature: settings.temperature,
           top_p: settings.topP,
-          stop: ['</s>', '<|im_end|>', '<|eot_id|>'],
+          stop: [
+            ...BUILTIN_STOP_SEQUENCES,
+            ...(settings.stopSequences ?? []),
+          ],
           ...(effect.thinking
             ? { enable_thinking: true, reasoning_format: 'auto' as const }
             : {}),
