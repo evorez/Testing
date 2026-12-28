@@ -236,7 +236,7 @@ jobs:
             # diagnosable without downloading the full log.
             {
               grep -A 10 "What went wrong" ../gradle-build.log || true
-              grep -nE "error: |FAILED: |ninja: build stopped|CMake Error|Execution failed for task" ../gradle-build.log | head -25 || true
+              grep -nE "error: |e: |FAILED: |ninja: build stopped|CMake Error|Execution failed for task" ../gradle-build.log | head -25 || true
             } | head -40 | while read -r line; do
               echo "::error file=app/gradle-build.log::${line}"
             done
@@ -273,7 +273,7 @@ jobs:
             echo "#### Compiler errors"
             echo
             echo '```'
-            grep -B2 -A8 -m 12 "error: " "$LOG" || echo "(no compiler errors found)"
+            grep -B2 -A8 -m 12 -E "error: |e: " "$LOG" || echo "(no compiler errors found)"
             echo '```'
             echo
             echo "#### Gradle failure summary"

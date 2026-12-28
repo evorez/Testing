@@ -36,7 +36,7 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
     val id = nextId.incrementAndGet()
     val requestHeaders = mutableMapOf<String, String>()
     val iterator = headers?.keySetIterator()
-    while (iterator?.hasNextKey() == true) {
+    while (iterator != null && iterator.hasNextKey()) {
       val key = iterator.nextKey()
       requestHeaders[key] = headers?.getString(key) ?: ""
     }
