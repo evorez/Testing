@@ -1046,6 +1046,18 @@ export function ChatScreen({
       setListening(false);
       return;
     }
+    // 036.8: the device recogniser may send audio over the network,
+    // so dictation waits behind the same network consent as the
+    // agent tools. Local-only means local-only.
+    if (!settings.allowNetworkTools) {
+      setJumpNotice(
+        'Dictation uses your device\'s speech recogniser, which may ' +
+          'send audio over the network, so it stays off while network ' +
+          'tools are off. Turn on "Allow network tools" in Settings ' +
+          '→ Agent to use it, or type instead.',
+      );
+      return;
+    }
     try {
       setListening(true);
       await startDictation(settings.voiceLocale ?? 'en-IN', {
@@ -1058,7 +1070,7 @@ export function ChatScreen({
       setListening(false);
       setJumpNotice((err as Error).message);
     }
-  }, [listening, settings.voiceLocale]);
+  }, [listening, settings.voiceLocale, settings.allowNetworkTools]);
 
   const handleAttachFrom = useCallback(
     async (source: 'camera' | 'library') => {

@@ -179,3 +179,64 @@ describe('the card Read aloud action', () => {
     ).toBe(true);
   });
 });
+
+describe('dictation behind the network consent (036.8)', () => {
+  it('refuses while network tools are off, then listens when on', async () => {
+    const AsyncStorage = require('@react-native-async-storage/async-storage');
+    const store = new Map<string, string>();
+    const amock = AsyncStorage as unknown as Record<string, jest.Mock>;
+    amock.getItem.mockImplementation(async (k: string) => store.get(k) ?? null);
+    amock.setItem.mockImplementation(async (k: string, v: string) => {
+      store.set(k, v);
+    });
+    amock.removeItem.mockImplementation(async (k: string) => {
+      store.delete(k);
+    });
+
+    const { ChatScreen } = require('../src/screens/ChatScreen');
+    const { AppProvider, useApp } = require('../src/store/AppContext');
+    const {
+      collectText,
+      findByLabel,
+      flush,
+      press,
+      waitFor,
+    } = require('../test-utils/render');
+
+    const api: { current?: ReturnType<typeof useApp> } = {};
+    function Probe() {
+      api.current = useApp();
+      return null;
+    }
+    const { tree } = await render(
+      <AppProvider>
+        <Probe />
+        <ThemeProvider>
+          <ChatScreen />
+        </ThemeProvider>
+      </AppProvider>,
+    );
+    await waitFor(() => api.current?.ready === true);
+
+    const voiceMock = Voice as unknown as Record<string, any>;
+    voiceMock.start.mockClear();
+
+    // Default: network tools off → dictation refused, recogniser
+    // never started, reason said plainly.
+    await press(findByLabel(tree.toJSON(), 'Dictate message'));
+    await flush();
+    expect(voiceMock.start).not.toHaveBeenCalled();
+    expect(collectText(tree.toJSON()).join(' ')).toContain(
+      'may send audio over the network',
+    );
+
+    // Consent on → dictation starts.
+    await ReactTestRenderer.act(async () => {
+      await api.current!.updateSettings({ allowNetworkTools: true });
+    });
+    await flush();
+    await press(findByLabel(tree.toJSON(), 'Dictate message'));
+    await flush();
+    expect(voiceMock.start).toHaveBeenCalledTimes(1);
+  });
+});
