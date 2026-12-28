@@ -75,3 +75,70 @@ describe('model picker', () => {
     expect(texts).toContain('Get more models');
   });
 });
+
+describe('model picker search (V2 section 10)', () => {
+  async function renderTree() {
+    let tree: ReactTestRenderer.ReactTestRenderer | undefined;
+    await ReactTestRenderer.act(async () => {
+      tree = ReactTestRenderer.create(
+        <ThemeProvider>
+          <ModelPickerSheet
+            visible={true}
+            models={MODELS}
+            downloadedIds={['a', 'b', 'c']}
+            onSelect={() => {}}
+            onClose={() => {}}
+          />
+        </ThemeProvider>,
+      );
+    });
+    return tree!;
+  }
+
+  function findSearch(tree: ReactTestRenderer.ReactTestRenderer): any {
+    let found: any = null;
+    (function walk(node: any) {
+      if (found || !node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        node.forEach(walk);
+        return;
+      }
+      if (
+        node.props?.accessibilityLabel === 'Search models' &&
+        typeof node.props?.onChangeText === 'function'
+      ) {
+        found = node;
+        return;
+      }
+      walk(node.children);
+    })(tree.toJSON());
+    return found;
+  }
+
+  it('filters by name, and says so when nothing matches', async () => {
+    const tree = await renderTree();
+    const search = findSearch(tree);
+    expect(search).toBeTruthy();
+
+    await ReactTestRenderer.act(async () => {
+      search.props.onChangeText('gamma');
+    });
+    let texts = collectText(tree.toJSON());
+    expect(texts).toContain('Gamma On Device');
+    expect(texts).not.toContain('Alpha On Device');
+
+    await ReactTestRenderer.act(async () => {
+      findSearch(tree).props.onChangeText('zzzz-no-such-model');
+    });
+    texts = collectText(tree.toJSON());
+    // The sentence is split across JSX text children, so join first.
+    expect(texts.join(' ')).toContain('No models match “ zzzz-no-such-model ”');
+    expect(texts).not.toContain('Alpha On Device');
+  });
+
+  it('groups local models under their section header', async () => {
+    const tree = await renderTree();
+    const texts = collectText(tree.toJSON());
+    expect(texts).toContain('On this device');
+  });
+});

@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
-  ScrollView,
+  SectionList,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -61,6 +62,37 @@ export function ModelPickerSheet({
   const localCount = available.filter(m => !remote.includes(m.id)).length;
   const cloudCount = available.length - localCount;
 
+  // Search (V2 section 10): by name, provider, exact model ID, repo.
+  // The sheet is a long list on a real catalogue, so it is a
+  // virtualized SectionList now — and the query resets every time
+  // the sheet opens, so a stale filter never greets the next pick.
+  const [query, setQuery] = useState('');
+  useEffect(() => {
+    if (visible) setQuery('');
+  }, [visible]);
+
+  const sections = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const matches = (m: ModelEntry) =>
+      !q ||
+      m.name.toLowerCase().includes(q) ||
+      m.repo.toLowerCase().includes(q) ||
+      (m.cloud?.modelId.toLowerCase().includes(q) ?? false) ||
+      (m.cloud?.providerId.toLowerCase().includes(q) ?? false) ||
+      (m.params ?? '').toLowerCase().includes(q) ||
+      (m.quant ?? '').toLowerCase().includes(q);
+    const filtered = available.filter(matches);
+    const out: { title: string; data: ModelEntry[] }[] = [];
+    const local = filtered.filter(m => !remote.includes(m.id));
+    const cloud = filtered.filter(m => remote.includes(m.id));
+    if (local.length) out.push({ title: 'On this device', data: local });
+    if (cloud.length) out.push({ title: 'In the cloud', data: cloud });
+    return out;
+    // `available`/`remote` are rebuilt per render from props; the
+    // memo keys on the inputs that actually change the result.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [models, downloadedIds, cloudIds, query]);
+
   return (
     <Modal
       visible={visible}
@@ -99,33 +131,88 @@ export function ModelPickerSheet({
                     }.`
                   : 'These are the models already on this device.'}
             </Text>
+            {available.length > 0 ? (
+              <View
+                style={[
+                  styles.searchBox,
+                  { borderColor: theme.border, backgroundColor: theme.surface },
+                ]}
+              >
+                <Icon name="search" size={16} color={theme.inkSoft} />
+                <TextInput
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search by name, provider or model ID"
+                  placeholderTextColor={theme.inkFaint}
+                  accessibilityLabel="Search models"
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                  style={[styles.searchInput, { color: theme.ink }]}
+                />
+                {query ? (
+                  <Pressable
+                    onPress={() => setQuery('')}
+                    accessibilityRole="button"
+                    accessibilityLabel="Clear model search"
+                    hitSlop={8}
+                  >
+                    <Icon name="close" size={15} color={theme.inkSoft} />
+                  </Pressable>
+                ) : null}
+              </View>
+            ) : null}
           </View>
 
-          <ScrollView
+          <SectionList
+            sections={sections}
+            keyExtractor={model => model.id}
             style={styles.scroll}
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
-          >
-            {available.length === 0 ? (
-              <View style={styles.emptyWrap}>
-                <Text style={[styles.emptyTitle, { color: theme.ink }, typography.body]}>
-                  No models on this device yet
-                </Text>
-                <Text style={[styles.emptyBody, { color: theme.inkSoft }]}>
-                  Everything runs offline — nothing is sent anywhere.
-                </Text>
-              </View>
-            ) : (
-              available.map(model => (
-                <ModelCard
-                  key={model.id}
-                  model={model}
-                  active={model.id === activeId}
-                  remote={remote.includes(model.id)}
-                  onPress={() => onSelect(model)}
-                />
-              ))
+            stickySectionHeadersEnabled={false}
+            renderSectionHeader={({ section }) => (
+              <Text
+                style={[
+                  styles.sectionHeader,
+                  { color: theme.inkSoft },
+                  typography.caption,
+                ]}
+              >
+                {section.title}
+              </Text>
             )}
+            renderItem={({ item: model }) => (
+              <ModelCard
+                model={model}
+                active={model.id === activeId}
+                remote={remote.includes(model.id)}
+                onPress={() => onSelect(model)}
+              />
+            )}
+            ListEmptyComponent={
+              available.length === 0 ? (
+                <View style={styles.emptyWrap}>
+                  <Text style={[styles.emptyTitle, { color: theme.ink }, typography.body]}>
+                    No models on this device yet
+                  </Text>
+                  <Text style={[styles.emptyBody, { color: theme.inkSoft }]}>
+                    Everything runs offline — nothing is sent anywhere.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.emptyWrap}>
+                  <Text style={[styles.emptyTitle, { color: theme.ink }, typography.body]}>
+                    No models match “{query.trim()}”
+                  </Text>
+                  <Text style={[styles.emptyBody, { color: theme.inkSoft }]}>
+                    Try a name, a provider, or the exact model ID.
+                  </Text>
+                </View>
+              )
+            }
+            ListFooterComponent={
+              <>
+            
 
             {onBrowse ? (
               <Pressable
@@ -158,7 +245,9 @@ export function ModelPickerSheet({
                 </Text>
               </Pressable>
             ) : null}
-          </ScrollView>
+              </>
+            }
+          />
         </View>
       </View>
     </Modal>
@@ -264,6 +353,23 @@ const styles = StyleSheet.create({
   grabberBar: { width: 36, height: 4, borderRadius: 2 },
 
   header: { marginBottom: spacing.lg },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderRadius: radius.md,
+    paddingHorizontal: spacing.md,
+    marginTop: spacing.md,
+    minHeight: 44,
+  },
+  searchInput: { flex: 1, fontSize: 15, paddingVertical: spacing.sm },
+  sectionHeader: {
+    paddingTop: spacing.md,
+    paddingBottom: spacing.xs,
+    letterSpacing: 0.6,
+    textTransform: 'uppercase',
+  },
   title: { letterSpacing: -0.9 },
   subtitle: { marginTop: spacing.xs },
 
