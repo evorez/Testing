@@ -1,0 +1,467 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    name: Typecheck, lint and test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        working-directory: app
+        env:
+          # No native code is compiled in this job, so the downloadable native
+          # artifacts (a 64 MB Android tarball and a 425 MB iOS XCFramework)
+          # are not needed. Skipping them keeps the job independent of the
+          # GitHub release CDN.
+          RNLLAMA_SKIP_POSTINSTALL: '1'
+        run: npm ci
+
+      - name: Typecheck
+        working-directory: app
+        run: npm run typecheck
+
+      - name: Lint
+        working-directory: app
+        run: npm run lint -- --quiet
+
+      - name: Test
+        working-directory: app
+        run: |
+          set -o pipefail
+          npm test -- --ci 2>&1 | tee test-output.txt
+
+      # The run log is only reachable through a CDN that is not always
+      # available. The output is kept as an artifact so a failure can be
+      # read after the fact.
+      - name: Keep the test output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-output
+          path: app/test-output.txt
+          if-no-files-found: ignore
+
+      # The artifact is not readable from everywhere either, so the
+      # failure is also reported as check annotations. Those come back
+      # through the plain API, which is the one channel that is always
+      # reachable.
+      - name: Report the test failure
+        if: failure()
+        working-directory: app
+        run: |
+          set -uo pipefail
+          if [ ! -f test-output.txt ]; then
+            echo "::error title=Test failure::The test output was not written"
+            exit 0
+          fi
+          grep -E "^(FAIL|Tests:|Test Suites:)" test-output.txt | head -20 \
+            | while IFS= read -r line; do
+                echo "::error title=Test failure::${line}"
+              done
+          # The failing test blocks, with their stack. "● Console" is a
+          # captured console section, not a failure, so it is skipped.
+          awk '
+            /^  ● / && $0 !~ /Console/ { show = 1; count = 0 }
+            show { print; count++; if (count > 60) { show = 0 } }
+          ' test-output.txt | head -120 | while IFS= read -r line; do
+            echo "::error title=Test failure::${line}"
+          done
+
+  build-apk:
+    name: Build release APK
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # Pin the JDK: with the runner's newer default, a JVM restricted-method
+      # warning fails the Android Gradle Plugin's CMake configure.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # The GitHub-hosted runners already ship an Android SDK (ANDROID_HOME is
+      # set). We add only the pieces this project needs rather than pulling
+      # in a setup action — the action is the flakiest step in the whole
+      # workflow and the runner image already has what we want.
+      #
+      # `sdkmanager` is NOT on PATH on the runner image; it lives under
+      # $ANDROID_HOME/cmdline-tools/*/bin, so we resolve it ourselves.
+      #
+      # These versions come from app/android/build.gradle: compileSdk 37,
+      # build-tools 37.0.0, NDK 27.1.12297006 and CMake 3.22.1. The NDK and
+      # CMake are NOT part of the runner image, so they have to be installed.
+      - name: Install Android SDK packages
+        run: |
+          set -uo pipefail
+
+          SDKMANAGER=""
+          for candidate in \
+            "${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager" \
+            "${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"; do
+            if [ -x "$candidate" ]; then SDKMANAGER="$candidate"; break; fi
+          done
+          if [ -z "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" \
+              -path '*/cmdline-tools/*/bin/sdkmanager' -type f 2>/dev/null | sort -V | tail -1)
+          fi
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::Could not locate sdkmanager on the runner"
+            exit 1
+          fi
+          echo "Using sdkmanager at $SDKMANAGER"
+
+          # Record what the runner offers, so a missing package can be told
+          # apart from a package that could never be installed.
+          for kind in "platforms;android-3" "build-tools;3" "ndk;2" "cmake;"; do
+            echo "::warning::available $kind: $("$SDKMANAGER" --list 2>/dev/null \
+              | grep -F "$kind" | awk '{print $1}' | sort -u | tr '\n' ' ')"
+          done
+
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+
+          # Install one package at a time. sdkmanager reports a non-zero exit
+          # code when a single package cannot be installed, and that used to
+          # abort the whole build with nothing but an exit code to go on.
+          for package in \
+            "platform-tools" \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
+            "ndk;27.1.12297006" \
+            "cmake;3.22.1"; do
+            echo "::group::Installing $package"
+            if ! yes | "$SDKMANAGER" "$package" 2>&1 | tee "/tmp/sdkmanager-$package.log"; then
+              echo "::warning::sdkmanager could not install $package"
+              tail -5 "/tmp/sdkmanager-$package.log" | while read -r line; do
+                echo "::error file=/tmp/sdkmanager-$package.log::${line}"
+              done
+            fi
+            echo "::endgroup::"
+          done
+
+          # Accept licenses for anything the install pulled in.
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+
+          # The build fails much later with a confusing message when one of
+          # these is missing, so check them here and say which one it is.
+          MISSING=""
+          for package in \
+            "platforms;android-37" \
+            "build-tools;37.0.0" \
+            "ndk;27.1.12297006" \
+            "cmake;3.22.1"; do
+            if ! "$SDKMANAGER" --list_installed 2>/dev/null | grep -qF "$package"; then
+              MISSING="${MISSING} ${package}"
+            fi
+          done
+
+          if [ -n "$MISSING" ]; then
+            echo "::error::Missing Android SDK packages:${MISSING}"
+            "$SDKMANAGER" --list_installed 2>/dev/null \
+              | grep -E "platforms;|build-tools;|ndk;|cmake;" \
+              | while read -r line; do
+                echo "::error::installed: ${line}"
+              done
+            exit 1
+          fi
+
+          echo "All required Android SDK packages are installed."
+          "$SDKMANAGER" --list_installed | grep -E "platforms;|build-tools;|ndk;|cmake;" || true
+
+      # The llama.rn native build compiles llama.cpp from source, which needs
+      # tens of gigabytes of scratch space. The runner image ships several
+      # large toolchains this build never touches.
+      - name: Free disk space if short
+        run: |
+          df -h /
+          available_gb=$(df --output=avail -BG / | tail -n 1 | tr -dc '0-9')
+          if [ "$available_gb" -lt 40 ]; then
+            sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache
+            df -h /
+          fi
+
+      - name: Install dependencies
+        working-directory: app
+        env:
+          # The APK is built from source, so the downloadable prebuilts are
+          # not needed. Skipping them saves ~500 MB of downloads and keeps the
+          # build from depending on the GitHub release CDN.
+          RNLLAMA_SKIP_POSTINSTALL: '1'
+        run: npm ci
+
+      - name: Write local.properties
+        working-directory: app/android
+        run: echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
+
+      - name: Build release APK
+        working-directory: app/android
+        env:
+          # Only the CPU variants are built. The app runs inference on the CPU
+          # on Android (src/llama/engine.ts sets n_gpu_layers: 0), and the
+          # OpenCL/Hexagon variant needs the Hexagon SDK plus ~320 embedded
+          # OpenCL kernels. llama.rn's JSI wrapper — the only part our patch
+          # touches on the C++ side — is always compiled from source, so the
+          # patch is in the APK either way.
+          ORG_GRADLE_PROJECT_rnllamaVariants: rnllama,rnllama_v8_2_dotprod_i8mm,rnllama_x86_64
+        run: |
+          set -o pipefail
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../gradle-build.log || {
+            echo "::error title=Gradle build failed::see app/gradle-build.log"
+            # Surface the actual reason in the check annotations so a failure is
+            # diagnosable without downloading the full log.
+            {
+              grep -A 10 "What went wrong" ../gradle-build.log || true
+              grep -nE "error: |FAILED: |ninja: build stopped|CMake Error|Execution failed for task" ../gradle-build.log | head -25 || true
+            } | head -40 | while read -r line; do
+              echo "::error file=app/gradle-build.log::${line}"
+            done
+            exit 1
+          }
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gradle-build-log
+          path: app/gradle-build.log
+          if-no-files-found: ignore
+
+      # The job summary carries the compiler diagnostics, which annotations
+      # truncate. The same report is attached to the release so it can be
+      # retrieved without downloading the (very large) full build log.
+      - name: Publish build diagnostics
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+
+          # The build step runs in app/android and writes the log one level
+          # up, so from the repository root it is app/gradle-build.log.
+          LOG="app/gradle-build.log"
+          REPORT="$RUNNER_TEMP/android-build-diagnostics.md"
+          {
+            echo "### Android build failure"
+            echo
+            echo "Commit: \`${GITHUB_SHA}\`"
+            echo
+            echo "#### Compiler errors"
+            echo
+            echo '```'
+            grep -B2 -A8 -m 12 "error: " "$LOG" || echo "(no compiler errors found)"
+            echo '```'
+            echo
+            echo "#### Gradle failure summary"
+            echo
+            echo '```'
+            grep -A 20 "What went wrong" "$LOG" || echo "(no Gradle summary found)"
+            echo '```'
+          } > "$REPORT"
+
+          # Always surface it in the job summary.
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+
+          # ...and publish it as a release asset for tag builds.
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            if ! gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
+              gh release create "${GITHUB_REF_NAME}" \
+                --title "${GITHUB_REF_NAME}" \
+                --notes "Evorez Ai ${GITHUB_REF_NAME}" \
+                --target "${GITHUB_SHA}"
+            fi
+            gh release upload "${GITHUB_REF_NAME}" "$REPORT" \
+              --clobber \
+              || echo "::warning::Could not attach the diagnostics to the release"
+          fi
+
+      - name: Name the APK
+        run: |
+          set -euo pipefail
+          cd app/android/app/build/outputs/apk/release
+          mv -f ./*.apk "Evorez Ai.apk"
+          ls -la
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: evorez-ai-apk
+          path: app/android/app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+
+      - name: Attach APK to release
+        if: success() && startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: app/android/app/build/outputs/apk/release/*.apk
+          fail_on_unmatched_files: true
+          body: |
+            ## Evorez Ai release APK
+
+            Install with `adb install -r "Evorez.Ai.apk"`, or copy it to the
+            phone and open it (enable "install from unknown sources").
+
+            This is signed with the **debug** keystore so it is installable
+            immediately. For a release build with your own keystore, follow
+            `docs/BUILD_APK.md` — it's a few commands and takes a minute.
+
+            Models are downloaded from HuggingFace on first run; none are
+            bundled in the APK.
+
+            GitHub stores spaces in asset names as dots, so the download is
+            called `Evorez.Ai.apk`. The app on the home screen is called
+            **Evorez Ai**.
+
+      # Check the APK that is about to be published: the native libraries it
+      # carries and the patch that was supposed to end up in it. The report
+      # is attached to the release and posted as a comment, so it can be read
+      # without downloading the APK.
+      - name: Verify the APK
+        if: success() && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+
+          APK=$(ls app/android/app/build/outputs/apk/release/*.apk | head -1)
+          REPORT="$RUNNER_TEMP/apk-verification.md"
+
+          LIBRARIES=$(unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sort)
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+
+          # The SoC pattern of our patch lives in RNLlama.java, so it ends up
+          # in classes.dex. The unpatched pattern ends the model list with
+          # "SM8850)\b"; the patched one allows a trailing letter.
+          #
+          # The dex is unpacked to a file first: grepping a pipe would stop
+          # unzip early, and with pipefail that reads as "not found".
+          rm -rf "$RUNNER_TEMP/apk-dex"
+          mkdir -p "$RUNNER_TEMP/apk-dex"
+          unzip -o -q "$APK" 'classes*.dex' -d "$RUNNER_TEMP/apk-dex"
+          if grep -a -q -F 'SM8850)[A-Z]?' "$RUNNER_TEMP/apk-dex"/*.dex; then
+            PATCHED="yes — the Qualcomm SoC pattern in the APK allows a trailing letter"
+          else
+            PATCHED="**no** — the Qualcomm SoC pattern is the unpatched one"
+          fi
+
+          MISSING=""
+          for library in \
+            lib/arm64-v8a/librnllama.so \
+            lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so \
+            lib/arm64-v8a/librnllama_jni.so \
+            lib/arm64-v8a/librnllama_jni_v8_2_dotprod_i8mm.so \
+            lib/x86_64/librnllama_x86_64.so \
+            lib/x86_64/librnllama_jni_x86_64.so; do
+            COUNT=$(printf '%s\n' "$LIBRARIES" | grep -cxF "$library" || true)
+            if [ "${COUNT:-0}" = "0" ]; then
+              MISSING="${MISSING} ${library}"
+            fi
+          done
+
+          {
+            echo "### APK verification"
+            echo
+            echo "- APK: \`$(basename "$APK")\` ($(stat -c %s "$APK") bytes)"
+            echo "- SHA-256: \`$SHA\`"
+            echo "- llama.rn patch in the APK: ${PATCHED}"
+            if [ -n "$MISSING" ]; then
+              echo "- Missing native libraries:${MISSING}"
+            else
+              echo "- All expected native libraries are present."
+            fi
+            echo
+            echo "#### Native libraries"
+            echo
+            echo '```'
+            printf '%s\n' "$LIBRARIES"
+            echo '```'
+          } > "$REPORT"
+
+          # The APK is over 100 MB and most of it is native code, so the
+          # report says what it is made of. That answers "why is it so big?"
+          # without downloading the file.
+          node app/scripts/apk-size-report.js "$APK" >> "$REPORT" \
+            || echo "::warning::Could not add the size breakdown to the report"
+
+          cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
+
+          gh release upload "${GITHUB_REF_NAME}" "$REPORT" \
+            --clobber \
+            || echo "::warning::Could not attach the verification report"
+
+          # The release notes are the one place the report can be read
+          # without downloading the APK or the report itself.
+          gh release view "${GITHUB_REF_NAME}" --json body --jq .body \
+            > "$RUNNER_TEMP/release-body.md" || echo "" > "$RUNNER_TEMP/release-body.md"
+          printf '\n\n' >> "$RUNNER_TEMP/release-body.md"
+          cat "$REPORT" >> "$RUNNER_TEMP/release-body.md"
+          gh release edit "${GITHUB_REF_NAME}" --notes-file "$RUNNER_TEMP/release-body.md" \
+            || echo "::warning::Could not add the report to the release notes"
+
+          if [ -n "$MISSING" ]; then
+            echo "::error::The APK is missing native libraries:${MISSING}"
+            exit 1
+          fi
+          if [ "${PATCHED%% *}" = "**no**" ]; then
+            echo "::error::The APK does not contain the llama.rn patch"
+            exit 1
+          fi
+
+  verify-native-artifacts:
+    name: Verify published native artifacts
+    runs-on: ubuntu-latest
+    needs: test
+    # A failure here must not block the release: it reports on artifacts that
+    # the APK build does not use (the APK is compiled from source).
+    continue-on-error: true
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Install dependencies
+        working-directory: app
+        env:
+          RNLLAMA_SKIP_POSTINSTALL: '1'
+        run: npm ci
+
+      - name: Verify the published Android JNI libraries
+        working-directory: app
+        run: node scripts/verify-native-artifacts.js
+
+      - name: Upload the verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-artifact-report
+          path: app/native-artifact-report.md
+          if-no-files-found: ignore

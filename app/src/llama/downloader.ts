@@ -1,0 +1,598 @@
+import * as fs from './fs';
+import { Platform } from 'react-native';
+import { hfResolveUrl } from './hf';
+import type { ModelEntry } from '../types';
+
+/**
+ * Model file management.
+ *
+ * Models live in the app's documents directory so they survive app restarts
+ * and are not wiped by the OS cache cleaner. Files are named
+ * "<repoOwner>__<repoName>__<file>" to avoid collisions between repos that
+ * ship identically-named files.
+ */
+
+export const MODELS_DIR = `${fs.DocumentDirectoryPath}/models`;
+
+/**
+ * Make sure the models directory exists, and really is a directory.
+ *
+ * The native downloader opens the target file directly
+ * (`new FileOutputStream(dest)`), so a missing parent directory surfaces as
+ * `ENOENT: .../models/<name>.gguf.part: open failed: ENOENT (No such file or
+ * directory)` — the download dies before a single byte arrives. `exists()` on
+ * its own is not enough to catch that, because a plain *file* called "models"
+ * would also satisfy it, so the directory is verified with `stat` afterwards.
+ */
+export async function ensureModelsDir(): Promise<void> {
+  if (await fs.isDirectory(MODELS_DIR)) return;
+
+  try {
+    await fs.mkdir(MODELS_DIR);
+  } catch {
+    // Already there, or the platform refused — the check below decides.
+  }
+
+  if (!(await fs.isDirectory(MODELS_DIR))) {
+    throw new Error(
+      `Could not create the models directory (${MODELS_DIR}). ` +
+        'Check that the app has free storage.',
+    );
+  }
+}
+
+export function localPathFor(repo: string, file: string): string {
+  const safe = `${repo.replace(/\//g, '__')}__${file.replace(/\//g, '__')}`;
+  return `${MODELS_DIR}/${safe}`;
+}
+
+/**
+ * Where a model actually is on this device.
+ *
+ * A downloaded model is named after the repo and the file it came from, so
+ * that two repos shipping the same file name cannot collide. An *imported*
+ * model has no repo to download from — it was copied in from somewhere
+ * else — so it keeps the path it was given when it was imported.
+ *
+ * Everything that asks "is this model on the device?" has to ask here
+ * rather than working the path out again. When it did not, an imported
+ * model looked missing in one place and present in another: the Models
+ * tab offered to download it (from a repo called "local/…", which does
+ * not exist), and loading it looked for a file that was never written.
+ */
+export function modelLocalPath(model: ModelEntry): string {
+  return model.localPath ?? localPathFor(model.repo, model.file);
+}
+
+/**
+ * True when this model came from this device rather than from the Hub.
+ *
+ * These cannot be downloaded: there is no repo to download them from.
+ */
+export function isImportedModel(model: ModelEntry): boolean {
+  return !!model.localPath || model.repo.startsWith('local/');
+}
+
+/**
+ * Where a download is written to.
+ *
+ * The app's own documents directory always exists, so the file is opened
+ * there and only moved into the models directory once it is complete. That
+ * keeps a missing models directory from killing the download itself.
+ *
+ * The name carries a counter so that two attempts at the same model never
+ * share a file. They used to: the second attempt truncated the first
+ * one's file, and whichever finished first moved the staging file away —
+ * so the other one woke up to find it gone and failed with a bare
+ * "ENOENT" for a file the person had never heard of.
+ */
+let stagingCounter = 0;
+
+function stagingPathFor(repo: string, file: string): string {
+  const safe = `${repo.replace(/\//g, '__')}__${file.replace(/\//g, '__')}`;
+  stagingCounter += 1;
+  return `${fs.DocumentDirectoryPath}/.${safe}.${stagingCounter}.part`;
+}
+
+/**
+ * Delete the staging files left behind by an interrupted download.
+ *
+ * A partial download is a model-sized file sitting in the documents
+ * directory. If the app is killed mid-download it stays there forever,
+ * and a 20 GB model that was never going to finish quietly eats the
+ * phone's storage. Nothing is downloading when this runs — it is called
+ * once, at startup — so every staging file is safe to remove.
+ */
+export async function cleanupStagingFiles(): Promise<void> {
+  let entries: fs.DirEntry[];
+  try {
+    entries = await fs.readDir(fs.DocumentDirectoryPath);
+  } catch {
+    return;
+  }
+
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    if (!/^\..+\.\d+\.part$/.test(entry.name)) continue;
+    try {
+      await fs.unlink(entry.path);
+    } catch {
+      // If it cannot be removed now, it will be removed next launch.
+    }
+  }
+}
+
+/**
+ * Downloads that are running right now, keyed by repo and file.
+ *
+ * The key is the *file*, not the model entry, because two entries can
+ * point at the same file — the curated catalogue and the Hub's own list
+ * both describe it. Two downloads of one file fight over the same
+ * staging path, and the loser fails with a file error that looks like
+ * the disk's fault.
+ */
+const running = new Map<
+  string,
+  { handle: DownloadHandle; listeners: Set<(p: DownloadProgress) => void> }
+>();
+
+export type DownloadProgress = {
+  received: number;
+  /** 0 when the server did not say how big the file is. */
+  total: number;
+  /** 0..1, or 0 when the total is unknown. */
+  fraction: number;
+  /** bytes/sec */
+  speed: number;
+};
+
+export type DownloadHandle = {
+  cancel: () => void;
+  promise: Promise<string>;
+};
+
+/**
+ * Turn a failed download into something a person can act on.
+ *
+ * The raw failure is a status code and, usually, an HTML error page. The
+ * page is worth a look because HuggingFace puts the reason in it — a
+ * missing repo, a gated repo, and a missing file all come back as 404 —
+ * but it is far too long to show in full, so the tags are stripped and
+ * the first line or two are kept.
+ */
+function describeDownloadFailure(
+  err: fs.DownloadStatusError,
+  repo: string,
+): string {
+  const reason = summariseBody(err.body);
+
+  switch (err.statusCode) {
+    case 401:
+    case 403:
+      return (
+        `HuggingFace refused "${repo}" (${err.statusCode}). The repo is ` +
+        'gated — you have to be logged in and accept its licence on the ' +
+        'website before the app can fetch it.'
+      );
+    case 404:
+      return (
+        `HuggingFace has no file for "${repo}" (404). The model may have ` +
+        'been renamed, or the repo may be private.' +
+        (reason ? ` The server said: ${reason}` : '')
+      );
+    default:
+      return (
+        `HuggingFace answered ${err.statusCode} for "${repo}".` +
+        (reason ? ` It said: ${reason}` : ' Check your connection and try again.')
+      );
+  }
+}
+
+/** Pull the readable text out of an HTML error page. */
+function summariseBody(body: string): string {
+  if (!body) return '';
+  const text = body
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&[a-z]+;/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length <= 160) return text;
+  return `${text.slice(0, 160)}…`;
+}
+
+/**
+ * Download a GGUF straight from the HuggingFace CDN.
+ *
+ * We stream to a `.part` file and rename on success, so an interrupted
+ * download never leaves a half-written .gguf that llama.cpp would try to load.
+ */
+export type DownloadOptions = {
+  /**
+   * Trusted SHA-256 of the exact file (the Hub's LFS oid), when known.
+   * The staged file is hashed and compared before it is committed; a
+   * mismatch deletes the file and fails the download.
+   */
+  expectedSha256?: string;
+  /** Exact byte size when the Hub reported one; a mismatch fails. */
+  expectedSizeBytes?: number;
+};
+
+export function downloadModel(
+  repo: string,
+  file: string,
+  onProgress?: (p: DownloadProgress) => void,
+  options?: DownloadOptions,
+): DownloadHandle {
+  const key = `${repo}::${file}`;
+
+  // Somebody is already fetching this file. Join them rather than
+  // starting a second download that would fight over the same path.
+  const already = running.get(key);
+  if (already) {
+    if (onProgress) already.listeners.add(onProgress);
+    return already.handle;
+  }
+
+  const url = hfResolveUrl(repo, file);
+  const destination = localPathFor(repo, file);
+  const partial = stagingPathFor(repo, file);
+
+  let jobId = 0;
+  let cancelled = false;
+
+  const listeners = new Set<(p: DownloadProgress) => void>();
+  if (onProgress) listeners.add(onProgress);
+  const emit = (p: DownloadProgress) => listeners.forEach(l => l(p));
+
+  const removePartial = async () => {
+    if (await fs.exists(partial)) {
+      try {
+        await fs.unlink(partial);
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const promise = (async () => {
+    // The models directory is created *before* the download, but a failure
+    // there must not stop the file from being fetched — the file is written
+    // to the documents directory, which always exists, and moved afterwards.
+    try {
+      await ensureModelsDir();
+    } catch {
+      // Reported when the move below fails.
+    }
+
+    if (await fs.exists(destination)) {
+      emit({ received: 0, total: 0, fraction: 1, speed: 0 });
+      return destination;
+    }
+
+    // `lastAt` is zero until the first progress event arrives. The
+    // download is *started* here, but the time between starting it and
+    // the first event is the time the native module spent opening the
+    // connection — not the time the bytes took to arrive. Measuring
+    // against it made the first reading of the speed wildly wrong (a
+    // hundred bytes over a millisecond reads as 100 kB/s), and the
+    // readout is what people watch to decide whether to cancel.
+    let lastBytes = 0;
+    let lastAt = 0;
+
+    const handle = fs.downloadFile(url, partial, {
+      onProgress: (received, total) => {
+        if (cancelled) return;
+        // The speed is the rate over the *last* interval. Dividing the
+        // bytes since the last update by the time since the *start* made
+        // the number drift downwards for the whole download and settle at
+        // the average, which is not what a speed readout should do.
+        const now = Date.now();
+        const seconds = lastAt ? (now - lastAt) / 1000 : 0;
+        const speed = seconds > 0 ? (received - lastBytes) / seconds : 0;
+        lastBytes = received;
+        lastAt = now;
+        emit({
+          received,
+          total: total > 0 ? total : 0,
+          fraction: total > 0 ? received / total : 0,
+          speed: speed > 0 ? speed : 0,
+        });
+      },
+    });
+    jobId = handle.jobId;
+
+    try {
+      await handle.promise;
+    } catch (err) {
+      // Clean up the partial file so a retry starts from scratch.
+      await removePartial();
+      if (cancelled) {
+        // The native job says "Download has been aborted", which is not
+        // something to show a person.
+        throw new Error('Download cancelled');
+      }
+      if (err instanceof fs.DownloadStatusError) {
+        throw new Error(describeDownloadFailure(err, repo));
+      }
+      throw new Error(fs.describeFsError(err));
+    }
+
+    if (cancelled) {
+      await removePartial();
+      throw new Error('Download cancelled');
+    }
+
+    // The file has to actually be on the disk before it is moved into
+    // place. Without this check the failure appears later, as a move
+    // error about a file nobody has heard of — "ENOENT: … .gguf.part:
+    // open failed: ENOENT", which says nothing about what went wrong.
+    const written = await fs.fileSize(partial);
+    if (written === undefined) {
+      await removePartial();
+      throw new Error(
+        'The download finished without saving a file. The connection ' +
+          'probably dropped — try again.',
+      );
+    }
+    if (written === 0) {
+      await removePartial();
+      throw new Error('The server sent an empty file.');
+    }
+
+    // Verify before committing anything (V2 section 07): the exact
+    // size when the Hub reported one, the GGUF magic, and the SHA-256
+    // when a trusted hash is known. A truncated download, an HTML error
+    // page saved by mistake, or a file swapped on the CDN must never
+    // reach the models directory labelled as a model.
+    if (
+      options?.expectedSizeBytes &&
+      written !== options.expectedSizeBytes
+    ) {
+      await removePartial();
+      throw new Error(
+        `The download is the wrong size (${written} bytes, expected ` +
+          `${options.expectedSizeBytes}). It was discarded — try again.`,
+      );
+    }
+
+    const magic = await fs.read(partial, 4, 0, 'utf8');
+    if (magic !== 'GGUF') {
+      await removePartial();
+      throw new Error(
+        'What arrived is not a GGUF model file, so it was discarded.',
+      );
+    }
+
+    if (options?.expectedSha256) {
+      let actual: string;
+      try {
+        actual = (await fs.hash(partial, 'sha256')).toLowerCase();
+      } catch {
+        await removePartial();
+        throw new Error(
+          'The download could not be verified (hashing failed), so it ' +
+            'was discarded.',
+        );
+      }
+      if (actual !== options.expectedSha256.toLowerCase()) {
+        await removePartial();
+        throw new Error(
+          'The downloaded file does not match the published hash, so ' +
+            'it was discarded. Try downloading it again.',
+        );
+      }
+    }
+
+    // The directory may not exist after all — now it has to.
+    await ensureModelsDir();
+
+    if (await fs.exists(destination)) {
+      try {
+        await fs.unlink(destination);
+      } catch {
+        // ignore
+      }
+    }
+
+    try {
+      await fs.moveFile(partial, destination);
+    } catch (err) {
+      // A rename cannot cross filesystems, and it fails when the
+      // destination's folder is missing. Copying by hand says so much
+      // more clearly than the native error does.
+      try {
+        await fs.copyFile(partial, destination);
+        await removePartial();
+      } catch {
+        await removePartial();
+        throw new Error(
+          `The model downloaded but could not be saved to this device. ` +
+            fs.describeFsError(err),
+        );
+      }
+    }
+    return destination;
+  })();
+
+  const handle: DownloadHandle = {
+    cancel: () => {
+      cancelled = true;
+      if (jobId) {
+        fs.downloadFileCancel(jobId);
+      }
+    },
+    promise,
+  };
+
+  running.set(key, { handle, listeners });
+
+  // The entry has to go when the download ends, whatever happened to it,
+  // or the next attempt at the same file would be told it is already
+  // running.
+  const release = () => {
+    if (running.get(key)?.handle === handle) running.delete(key);
+  };
+  promise.then(release, release);
+
+  return handle;
+}
+
+export async function modelExists(repo: string, file: string): Promise<boolean> {
+  return fs.exists(localPathFor(repo, file));
+}
+
+/**
+ * Remove a model from the device.
+ *
+ * An imported model is under its own name, so it has to be looked up the
+ * same way it was written — otherwise deleting it leaves the file behind.
+ */
+export async function deleteLocalModel(model: ModelEntry): Promise<void> {
+  const path = modelLocalPath(model);
+  if (await fs.exists(path)) {
+    await fs.unlink(path);
+  }
+}
+
+export async function deleteModel(repo: string, file: string): Promise<void> {
+  const path = localPathFor(repo, file);
+  if (await fs.exists(path)) {
+    await fs.unlink(path);
+  }
+}
+
+/** Every .gguf already on the device. */
+export async function listLocalModels(): Promise<string[]> {
+  if (!(await fs.exists(MODELS_DIR))) return [];
+  try {
+    const entries = await fs.readDir(MODELS_DIR);
+    return entries
+      .filter(e => e.isFile() && e.name.endsWith('.gguf'))
+      .map(e => e.path);
+  } catch {
+    return [];
+  }
+}
+
+/** Total bytes used by downloaded models. */
+export async function modelsDiskUsage(): Promise<number> {
+  if (!(await fs.exists(MODELS_DIR))) return 0;
+  try {
+    const entries = await fs.readDir(MODELS_DIR);
+    return entries
+      .filter(e => e.isFile())
+      .reduce((sum, e) => sum + Number(e.size) || 0, 0);
+  } catch {
+    return 0;
+  }
+}
+
+/**
+ * Free space on the volume holding the app's documents directory.
+ * Returns bytes, or undefined when it can't be determined.
+ */
+export async function freeDiskBytes(): Promise<number | undefined> {
+  return fs.freeDiskBytes();
+}
+
+/**
+ * Import a .gguf that the user already has on the device (downloaded in a
+ * browser, or side-loaded). Returns the new local path.
+ */
+export async function importModelFile(
+  sourceUri: string,
+  displayName: string,
+): Promise<string> {
+  await ensureModelsDir();
+  const safeName = displayName.replace(/[^\w.-]/g, '_');
+  const destination = `${MODELS_DIR}/imported__${safeName}`;
+
+  if (Platform.OS === 'android' && sourceUri.startsWith('content://')) {
+    // RNFS can't read content:// directly — the picker copies it for us first
+    // (see ModelsScreen), so this path is only reached with a file:// uri.
+    throw new Error('content:// URIs must be copied with keepLocalCopy first');
+  }
+
+  const from = await pathFromUri(sourceUri);
+  if (await fs.exists(destination)) {
+    await fs.unlink(destination);
+  }
+
+  // Move the file rather than copy it. The picker has already staged a
+  // copy in the app's own storage, so copying it again left two copies
+  // of a model that can be several gigabytes — on a phone that is the
+  // difference between a model that fits and one that does not.
+  try {
+    await fs.moveFile(from, destination);
+  } catch {
+    // A rename across filesystems cannot work; fall back to a copy and
+    // then take the staged file away.
+    await fs.copyFile(from, destination);
+    try {
+      await fs.unlink(from);
+    } catch {
+      // The staged copy stays; the model is still imported.
+    }
+  }
+
+  await removeStagingDir(from);
+  return destination;
+}
+
+/**
+ * Turn the picker's file:// URI into a path.
+ *
+ * The picker hands back a URL-encoded URI, so a file whose name has a
+ * space in it comes back as "My%20Model.gguf" — which is not a path
+ * anything can open. The escapes are decoded, but only when the decoded
+ * name is the one actually on the device: a file whose name really does
+ * contain a percent sign must not be mangled.
+ */
+async function pathFromUri(uri: string): Promise<string> {
+  const raw = uri.replace(/^file:\/\//, '');
+  if (!raw.includes('%')) return raw;
+
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+
+  if (await fs.exists(decoded)) return decoded;
+  if (await fs.exists(raw)) return raw;
+  return decoded;
+}
+
+/**
+ * Remove the folder the picker staged the file in.
+ *
+ * The picker copies each picked file into a folder named with a random
+ * id under the app's files directory. Once the model has been moved into
+ * the models directory that folder is empty, and leaving it behind means
+ * a stray folder per import for the lifetime of the app.
+ *
+ * Only an empty folder that the picker made is removed — a direct child
+ * of the documents directory, and never the models directory itself.
+ */
+async function removeStagingDir(path: string): Promise<void> {
+  const parent = path.slice(0, path.lastIndexOf('/'));
+  if (!parent) return;
+  if (parent === fs.DocumentDirectoryPath) return;
+  if (parent === MODELS_DIR) return;
+  // Only a direct child of the documents directory: the picker's folder
+  // is one level down, the models directory is the only other one.
+  if (!parent.startsWith(`${fs.DocumentDirectoryPath}/`)) return;
+  if (parent.slice(fs.DocumentDirectoryPath.length + 1).includes('/')) return;
+
+  try {
+    const entries = await fs.readDir(parent);
+    if (entries.length === 0) {
+      await fs.unlink(parent);
+    }
+  } catch {
+    // Not a directory, or not ours to remove.
+  }
+}

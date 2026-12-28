@@ -1,0 +1,25 @@
+name: Pipeline validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  pipeline:
+    name: Engineering-system structure and hooks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Validate permanent engineering system structure
+        run: python3 scripts/verify_pipeline.py
+
+      - name: Test pipeline validator and hooks
+        run: python3 -m unittest discover -s tests -v
