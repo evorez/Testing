@@ -50,6 +50,7 @@ export function Composer({
   micActive,
   onPressMic,
   imageName,
+  onExtractImageText,
   onPressAttachImage,
   onRemoveImage,
   onPressNewChat,
@@ -81,6 +82,8 @@ export function Composer({
   onPressMic?: () => void;
   /** Attached image's file name (V2 section 20), shown as a chip. */
   imageName?: string | null;
+  /** Extract printed text from the attached image (on-device OCR). */
+  onExtractImageText?: () => void;
   /** Attach an image (camera / photo library choice lives here). */
   onPressAttachImage?: () => void;
   /** Drop the attachment without sending. */
@@ -190,6 +193,19 @@ export function Composer({
               Attached — sent only with your next message, only if the
               model can read images.
             </Text>
+            {onExtractImageText ? (
+              <Pressable
+                onPress={onExtractImageText}
+                accessibilityRole="button"
+                accessibilityLabel="Extract text from image"
+                hitSlop={6}
+                style={styles.ocrButton}
+              >
+                <Text style={[styles.ocrButtonText, { color: theme.accent }]}>
+                  Extract text (on-device OCR)
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
           {onRemoveImage ? (
             <Pressable
@@ -482,6 +498,9 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   editingText: { flex: 1, fontSize: 13, lineHeight: 18 },
+  ocrButton: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  ocrButtonText: { fontSize: 13, fontWeight: '700' },
+
   quoteChip: {
     flexDirection: 'row',
     alignItems: 'flex-start',

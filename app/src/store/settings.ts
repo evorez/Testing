@@ -8,9 +8,15 @@ import {
   isPerfProfileId,
   type PerfProfileId,
 } from '../llama/perfProfiles';
+import {
+  decryptSecret,
+  encryptSecret,
+  vaultAvailable,
+} from '../llama/vault';
 
 const SETTINGS_KEY = 'phoneai.settings.v1';
 const MODEL_OVERRIDES_KEY = 'phoneai.modelOverrides.v1';
+const VAULT_KEY = 'phoneai.vault.v1';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -92,6 +98,12 @@ export type PersistedSettings = ChatSettings & {
    * any manual stop/send/switch breaks the loop.
    */
   conversationMode: boolean;
+  /**
+   * Require biometric/device-credential unlock at launch (V2
+   * section 25 / EV-REQ-041.1). Off unless the user turns it on;
+   * only engages when the device can actually prompt.
+   */
+  biometricLock?: boolean;
   /** Active custom agent (V2 section 15); null = no agent. */
   activeAgentId: string | null;
 };
@@ -127,6 +139,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   ttsVoiceId: null,
   conversationMode: false,
   chatMode: 'chat',
+  biometricLock: false,
 };
 
 export async function loadModelOverrides(): Promise<
@@ -182,7 +195,7 @@ export async function loadSettings(): Promise<PersistedSettings> {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_PERSISTED };
     const parsed = JSON.parse(raw) as Partial<PersistedSettings>;
-    return {
+    const loaded: PersistedSettings = {
       ...DEFAULT_PERSISTED,
       ...parsed,
       // Clamp anything that may have been hand-edited or corrupted.
@@ -261,6 +274,7 @@ export async function loadSettings(): Promise<PersistedSettings> {
       ttsVoiceId:
         typeof parsed.ttsVoiceId === 'string' ? parsed.ttsVoiceId : null,
       conversationMode: parsed.conversationMode === true,
+      biometricLock: parsed.biometricLock === true,
       activeDocumentId:
         typeof parsed.activeDocumentId === 'string'
           ? parsed.activeDocumentId
@@ -276,6 +290,60 @@ export async function loadSettings(): Promise<PersistedSettings> {
         1000,
       ),
     };
+
+    // ── credential vault (EV-REQ-027) ──────────────────────────────
+    // At rest, provider entries carry apiKey:'' plus baseUrl/model,
+    // and the real keys live encrypted in the vault map. Rebuild
+    // the in-memory providers (plaintext keys stay in RAM only,
+    // which sending needs), preserving entries whose key decrypt
+    // failed as keyless providers rather than dropping their
+    // baseUrl/model. Legacy plaintext keys migrate on this load.
+    try {
+      const vaultRaw = await AsyncStorage.getItem(VAULT_KEY);
+      const vaultMap: Record<string, unknown> = vaultRaw
+        ? (JSON.parse(vaultRaw) as Record<string, unknown>)
+        : {};
+      const rawProviders = (parsed.cloudProviders ?? {}) as Record<
+        string,
+        Record<string, unknown>
+      >;
+      let needsMigration = false;
+      for (const [id, entry] of Object.entries(rawProviders)) {
+        if (!entry || typeof entry !== 'object') continue;
+        const base: CloudProviderSettings = {
+          apiKey: '',
+          ...(typeof entry.baseUrl === 'string' && entry.baseUrl
+            ? { baseUrl: entry.baseUrl }
+            : {}),
+          ...(typeof entry.model === 'string' && entry.model
+            ? { model: entry.model }
+            : {}),
+        };
+        let apiKey = typeof entry.apiKey === 'string' ? entry.apiKey : '';
+        if (apiKey) {
+          needsMigration = true;
+        } else if (typeof vaultMap[id] === 'string') {
+          try {
+            apiKey = await decryptSecret(vaultMap[id] as string);
+          } catch {
+            apiKey = '';
+          }
+        } else if (loaded.cloudProviders[id]?.apiKey) {
+          apiKey = loaded.cloudProviders[id].apiKey;
+        }
+        if (apiKey || base.baseUrl || base.model) {
+          loaded.cloudProviders[id] = { ...base, apiKey };
+        }
+      }
+      if (needsMigration) {
+        // Rewrite at rest with the key encrypted; failure here
+        // leaves the legacy plaintext in place for the next load.
+        void saveSettings(loaded);
+      }
+    } catch {
+      // Vault problems must never block settings from loading.
+    }
+    return loaded;
   } catch {
     return { ...DEFAULT_PERSISTED };
   }
@@ -283,7 +351,33 @@ export async function loadSettings(): Promise<PersistedSettings> {
 
 export async function saveSettings(settings: PersistedSettings): Promise<void> {
   try {
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    // Vault at rest (EV-REQ-027): when the Keystore is available,
+    // provider keys are encrypted into the vault map and settings
+    // JSON carries apiKey:''. In-memory settings keep the plaintext
+    // keys (sending needs them). Without a vault this keeps the
+    // previous behaviour — keys stay in app-private storage — and
+    // the vault map is left untouched.
+    let atRest: PersistedSettings = settings;
+    if (await vaultAvailable()) {
+      try {
+        const cleaned: Record<string, CloudProviderSettings> = {};
+        const vaultMap: Record<string, string> = {};
+        for (const [id, provider] of Object.entries(
+          settings.cloudProviders ?? {},
+        )) {
+          const apiKey = provider?.apiKey?.trim() ? provider.apiKey : '';
+          if (apiKey) {
+            vaultMap[id] = await encryptSecret(apiKey);
+          }
+          cleaned[id] = { ...provider, apiKey: '' };
+        }
+        atRest = { ...settings, cloudProviders: cleaned };
+        await AsyncStorage.setItem(VAULT_KEY, JSON.stringify(vaultMap));
+      } catch {
+        atRest = settings;
+      }
+    }
+    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(atRest));
   } catch {
     // Persistence is best-effort; losing it should never crash the app.
   }

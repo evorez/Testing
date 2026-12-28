@@ -97,6 +97,7 @@ import {
 } from '../agent/quotes';
 import { loadDraft, saveDraft } from '../store/drafts';
 import { EXPORTS_DIR, exportConversation } from '../store/exportChat';
+import { ocrImageText } from '../llama/ocr';
 import {
   appendWorkbenchVersion,
   createWorkbenchDoc,
@@ -1384,6 +1385,35 @@ export function ChatScreen({
     }
   }, [activeWbDoc, wbText]);
 
+  /**
+   * Extract printed text from the attached image (EV-REQ-036.6):
+   * OCR output lands in the draft, labelled, for review — it is
+   * never sent automatically and never confused with vision.
+   */
+  const handleExtractImageText = useCallback(async () => {
+    const img = attachedImage;
+    if (!img?.path) {
+      setJumpNotice(
+        'This image has no readable file on the device, so text cannot be extracted from it.',
+      );
+      return;
+    }
+    try {
+      const text = await ocrImageText(img.path);
+      if (!text.trim()) {
+        setJumpNotice('No printed text was found in that image.');
+        return;
+      }
+      const block = `[Text read from ${img.name} by on-device OCR]\n${text}`;
+      setInput(prev => (prev.trim() ? `${prev}\n\n${block}` : block));
+      setJumpNotice(
+        'Extracted text added to your draft — review it before sending. OCR reads printed text only; it does not describe the image.',
+      );
+    } catch (err) {
+      setJumpNotice((err as Error).message);
+    }
+  }, [attachedImage]);
+
   const handleNewChat = useCallback(() => {
     startConversation();
     resetQuoteState();
@@ -2104,6 +2134,7 @@ export function ChatScreen({
             micActive={listening}
             onPressMic={() => void handleToggleDictation()}
             imageName={attachedImage?.name ?? null}
+            onExtractImageText={handleExtractImageText}
             onPressAttachImage={handlePressAttachImage}
             onRemoveImage={() => setAttachedImage(null)}
             modeLabel={modeLabel(resolveMode(settings))}

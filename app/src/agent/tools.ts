@@ -341,7 +341,41 @@ export function isPrivateHost(rawUrl: string): boolean {
   return false;
 }
 
+/**
+ * Image generation (V2 section 20 / EV-REQ-036.10): capability-
+ * gated and cost-previewed by design. This build configures no
+ * image provider, so the gate is closed — the tool exists so the
+ * model reports the truth (and charges nothing) instead of
+ * inventing a picture. Wiring a provider means: configure an
+ * image endpoint + key, show the estimated cost, get explicit
+ * approval, then call it. Until then this always refuses.
+ */
+const generateImage: ToolSpec = {
+  name: 'generate_image',
+  description:
+    'Generate an image from a text prompt. NOT AVAILABLE in this build: ' +
+    'no image provider is configured, so calling this only returns that ' +
+    'fact. Never promise a picture from it.',
+  parameters: {
+    type: 'object',
+    properties: {
+      prompt: {
+        type: 'string',
+        description: 'Description of the image to generate.',
+      },
+    },
+    required: ['prompt'],
+  },
+  run: async () => {
+    throw new Error(
+      'Image generation is not available in this build: no image provider ' +
+        'is configured, so nothing was generated and nothing was charged.',
+    );
+  },
+};
+
 export const TOOLS: ToolSpec[] = [
+  generateImage,
   calculator,
   currentDateTime,
   readTextFile,

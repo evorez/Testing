@@ -43,6 +43,10 @@ import {
 } from '../llama/backup';
 import { EXPORTS_DIR } from '../store/exportChat';
 import {
+  biometricAvailability,
+  type BiometricAvailability,
+} from '../llama/biometrics';
+import {
   exportTemplates,
   sortTemplates,
   templateVariables,
@@ -317,6 +321,7 @@ export function SettingsScreen({
     text: string;
     error: boolean;
   } | null>(null);
+  const [bioAvail, setBioAvail] = useState<BiometricAvailability | null>(null);
   const [backupPreview, setBackupPreview] = useState<{
     data: BackupData;
     summary: BackupSummary;
@@ -339,6 +344,16 @@ export function SettingsScreen({
   useEffect(() => {
     void refreshStorage();
   }, [refreshStorage]);
+
+  useEffect(() => {
+    let alive = true;
+    biometricAvailability().then(a => {
+      if (alive) setBioAvail(a);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const handleExportBackup = useCallback(async () => {
     setBackupBusy(true);
@@ -1985,6 +2000,29 @@ export function SettingsScreen({
             phone (your previous data is kept until the restore
             succeeds, and cloud keys on this phone are preserved).
           </Text>
+          <SwitchRow
+            title="Require biometric unlock"
+            detail={
+              bioAvail === null
+                ? 'Checking this device…'
+                : bioAvail.available
+                  ? bioAvail.hasBiometric
+                    ? 'Fingerprint, face, or device PIN at every launch.'
+                    : 'Device PIN at every launch.'
+                  : 'Not available here: no biometric enrolled and no device PIN set. The lock stays off rather than risk locking you out.'
+            }
+            value={settings.biometricLock === true}
+            onValueChange={next => {
+              if (next && bioAvail && !bioAvail.available) {
+                setBackupNotice({
+                  text: 'Biometric unlock cannot be enabled: this device has no biometric or device PIN to unlock with.',
+                  error: true,
+                });
+                return;
+              }
+              void updateSettings({ biometricLock: next });
+            }}
+          />
           <TextInput
             value={backupPw}
             onChangeText={setBackupPw}
