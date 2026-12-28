@@ -27,6 +27,9 @@ import {
   ingestDocument,
   searchChunks,
 } from '../llama/docIngest';
+import { applyAgent } from '../store/agents';
+import { memoryBlock } from '../store/memory';
+import { buildContextMeter } from '../store/contextMeter';
 import { CHAT_MODES, resolveMode } from '../agent/modes';
 import {
   collectCandidates,
@@ -124,6 +127,7 @@ export function SettingsScreen({
     selectedModel,
     ensureModelLoaded,
     agents,
+    activeAgent,
     memories,
     turnMemories,
     addMemoryAction,
@@ -251,6 +255,26 @@ export function SettingsScreen({
       m.text.toLowerCase().includes(memoryQuery.trim().toLowerCase()),
   );
   const sentMemoryIds = new Set(turnMemories.map(m => m.id));
+
+  // Context meter (V2 section 18): character-based estimates for
+  // the active chat — labelled estimates, never token counts.
+  const contextMeter = (() => {
+    const withAgent = applyAgent(settings, activeAgent);
+    const memBlock = settings.memoryEnabled
+      ? memoryBlock(turnMemories)
+      : null;
+    const systemChars =
+      withAgent.systemPrompt.length + (memBlock ? memBlock.length + 2 : 0);
+    const historyChars = (activeConversation?.messages ?? []).reduce(
+      (acc, m) => acc + m.content.length,
+      0,
+    );
+    return buildContextMeter({
+      systemPromptChars: systemChars,
+      historyChars,
+      contextSize: settings.contextSize,
+    });
+  })();
 
   const saveAgentDraft = () => {
     if (!editingAgentId) return;
@@ -1522,6 +1546,32 @@ export function SettingsScreen({
               onPress={() => clearMemoriesAction()}
             />
           ) : null}
+        </ListSection>
+
+        <ListSection header="Context">
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            Character estimates for the active chat (about 4
+            characters ≈ 1 token). Document passages and quotes
+            add to this per message.
+          </Text>
+          {contextMeter.segments.map((seg, i) => (
+            <ListRow
+              key={seg.label}
+              title={seg.label}
+              value={`${seg.chars.toLocaleString()} chars`}
+              last={i === contextMeter.segments.length - 1}
+            />
+          ))}
+          <ListRow
+            title="Estimated window use"
+            detail={
+              contextMeter.usedPercent == null
+                ? 'Context size unknown.'
+                : `About ${contextMeter.usedPercent}% of the ${settings.contextSize.toLocaleString()}-token context (rough estimate).`
+            }
+            value={`${contextMeter.totalChars.toLocaleString()} chars`}
+            last
+          />
         </ListSection>
 
         <ListSection header="Memory">
