@@ -74,6 +74,10 @@ export function ChatScreen({
     activeMessages,
     activeConversationId,
     conversations,
+    projects,
+    createProjectAction,
+    deleteProjectAction,
+    moveConversationToProject,
     startConversation,
     selectConversation,
     deleteConversation,
@@ -872,6 +876,7 @@ export function ChatScreen({
         title: c.title,
         updatedAt: c.updatedAt,
         branch: !!c.branchFrom,
+        projectId: c.projectId,
       }))}
       activeId={activeConversationId ?? undefined}
       onSelect={id => {
@@ -885,6 +890,10 @@ export function ChatScreen({
       onDelete={deleteConversation}
       onQuoteFromConversation={handleQuoteFromConversation}
       onExportConversation={id => void handleExportConversation(id)}
+      projects={projects}
+      onCreateProject={createProjectAction}
+      onDeleteProject={deleteProjectAction}
+      onMoveToProject={moveConversationToProject}
     />
   );
 

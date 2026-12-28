@@ -17,6 +17,8 @@ export type Conversation = {
    * provenance, never a live link (the clone snapshots, like quotes).
    */
   branchFrom?: { conversationId: string; messageId: string };
+  /** Project this chat is filed under (V2 section 16). */
+  projectId?: string;
 };
 
 /**

@@ -26,6 +26,13 @@ import {
   type Conversation,
 } from './conversations';
 import {
+  createProject as buildProject,
+  loadProjects,
+  removeProject,
+  saveProjects,
+  type Project,
+} from './projects';
+import {
   loadSettings,
   saveSettings,
   DEFAULT_PERSISTED,
@@ -59,6 +66,13 @@ type AppContextValue = {
    * Returns the new conversation id, or null when not found.
    */
   branchConversation: (fromId: string, messageId: string) => string | null;
+  projects: Project[];
+  createProjectAction: (name: string) => boolean;
+  deleteProjectAction: (id: string) => void;
+  moveConversationToProject: (
+    conversationId: string,
+    projectId: string | null,
+  ) => void;
   /**
    * Replace a user message's content, keeping the previous text in
    * its revision history. Returns false when not found.
@@ -175,6 +189,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<PersistedSettings>(DEFAULT_PERSISTED);
   const [device, setDevice] = useState<DeviceProfile | null>(null);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<
     string | null
   >(null);
@@ -210,6 +225,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setCustomModels(restoredCustom);
 
       setConversations(stored);
+      loadProjects().then(setProjects);
 
       const model =
         (loaded.selectedModelId
@@ -292,6 +308,55 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return branched.id;
     },
     [conversations],
+  );
+
+  const createProjectAction = useCallback(
+    (name: string): boolean => {
+      const clean = name.replace(/\s+/g, ' ').trim();
+      if (!clean) return false;
+      // Duplicate names would make the filter chips ambiguous.
+      // Validity from current state (same pattern as editMessage).
+      if (projects.some(p => p.name.toLowerCase() === clean.toLowerCase())) {
+        return false;
+      }
+      const id = `p_${Date.now().toString(36)}${Math.floor(
+        Math.random() * 1e6,
+      ).toString(36)}`;
+      setProjects(prev => {
+        const next = buildProject(prev, clean, id, Date.now());
+        void saveProjects(next);
+        return next;
+      });
+      return true;
+    },
+    [projects],
+  );
+
+  const deleteProjectAction = useCallback((id: string) => {
+    setProjects(prev => {
+      const next = removeProject(prev, id);
+      void saveProjects(next);
+      return next;
+    });
+    // Deleting a project un-files its chats; it never deletes them.
+    setConversations(prev =>
+      prev.map(c =>
+        c.projectId === id ? { ...c, projectId: undefined } : c,
+      ),
+    );
+  }, []);
+
+  const moveConversationToProject = useCallback(
+    (conversationId: string, projectId: string | null) => {
+      setConversations(prev =>
+        prev.map(c =>
+          c.id === conversationId
+            ? { ...c, projectId: projectId ?? undefined }
+            : c,
+        ),
+      );
+    },
+    [],
   );
 
   const editMessage = useCallback(
@@ -596,6 +661,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteConversation,
       appendMessages,
       branchConversation,
+      projects,
+      createProjectAction,
+      deleteProjectAction,
+      moveConversationToProject,
       editMessage,
       spliceReplaceMessage,
       renameConversation,
@@ -627,6 +696,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       deleteConversation,
       appendMessages,
       branchConversation,
+      projects,
+      createProjectAction,
+      deleteProjectAction,
+      moveConversationToProject,
       editMessage,
       spliceReplaceMessage,
       renameConversation,
