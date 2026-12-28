@@ -213,7 +213,14 @@ def check_requirement_ids(root):
     path = os.path.join(root, "MASTER_SPEC.md")
     if not os.path.isfile(path):
         return ["missing required file: MASTER_SPEC.md"]
-    ids = re.findall(r"\bEV-REQ-\d{3}\b", _read(root, "MASTER_SPEC.md"))
+    # A definition is a table row ("| EV-REQ-019 | ...") or a heading
+    # ("### EV-REQ-004 — ..."). Plain mentions elsewhere (audit
+    # cross-references, evidence notes) are references, not duplicate
+    # definitions, and must not trip this check.
+    ids = re.findall(
+        r"(?m)^(?:\|\s*|#{1,6}\s+)(EV-REQ-\d{3})\b",
+        _read(root, "MASTER_SPEC.md"),
+    )
     errors = []
     seen = set()
     for rid in ids:

@@ -28,6 +28,39 @@ def load_validator():
 VP = load_validator()
 
 
+class RequirementIdTests(unittest.TestCase):
+    """Duplicate EV-REQ definitions are errors; references are not."""
+
+    def _check(self, spec_text):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "MASTER_SPEC.md"), "w") as fh:
+                fh.write(spec_text)
+            return VP.check_requirement_ids(tmp)
+
+    def test_table_rows_and_headings_are_definitions(self):
+        errors = self._check(
+            "| EV-REQ-019 | a | P1 | x |\n"
+            "### EV-REQ-004 — old requirement\n"
+            "Prose may mention EV-REQ-019 and EV-REQ-004 freely.\n"
+        )
+        # EVs mentioned in prose after their definitions are fine; the
+        # two definitions above are unique, so no errors.
+        self.assertEqual(errors, [])
+
+    def test_duplicate_table_rows_are_flagged(self):
+        errors = self._check(
+            "| EV-REQ-019 | a | P1 | x |\n"
+            "| EV-REQ-019 | again | P1 | y |\n"
+        )
+        self.assertTrue(any("EV-REQ-019" in e for e in errors), errors)
+
+    def test_duplicate_headings_are_flagged(self):
+        errors = self._check(
+            "### EV-REQ-004 — one\n### EV-REQ-004 — two\n"
+        )
+        self.assertTrue(any("EV-REQ-004" in e for e in errors), errors)
+
+
 def run_hook(name, payload):
     hook_path = os.path.join(REPO_ROOT, ".claude", "hooks", name)
     proc = subprocess.run(
