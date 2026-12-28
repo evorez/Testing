@@ -494,7 +494,7 @@ jobs:
           LOG=$(find /tmp/evorez-gradle-log -type f -name '*.log' | head -1)
           CLEAN="$RUNNER_TEMP/gradle-build-clean.log"
           tr '\r' '\n' < "$LOG" | sed -r 's/\x1B\[[0-9;]*[mK]//g' > "$CLEAN"
-          grep -nE 'e:|error:|Compilation error|Caused by' "$CLEAN" | head -10 | while IFS= read -r line; do
+          grep -nE 'e: .*\\.(kt|java)|error: .*\\.(kt|java)|Compilation error|Caused by|FAILURE:' "$CLEAN" | tail -10 | while IFS= read -r line; do
             escaped=${line//%/%25}
             echo "::error::$escaped"
           done
@@ -506,7 +506,7 @@ jobs:
           if [ ! -f "$CLEAN" ]; then
             tr '\r' '\n' < "$LOG" | sed -r 's/\x1B\[[0-9;]*[mK]//g' > "$CLEAN"
           fi
-          grep -n -B 3 -A 8 -m 1 -E 'e:|error:|Compilation error' "$CLEAN" | head -10 | while IFS= read -r line; do
+          grep -n -B 3 -A 8 -m 1 -E 'e: .*\\.(kt|java)|error: .*\\.(kt|java)|Compilation error' "$CLEAN" | head -10 | while IFS= read -r line; do
             escaped=${line//%/%25}
             echo "::notice::$escaped"
           done
