@@ -461,20 +461,25 @@ device/Android-compile evidence still pending throughout):
   + user votes, no invented scores ⬜; 033.5 Continue-with-this
   excludes losers from future context ⬜; 033.6 synthesis only on
   explicit request w/ disclosure preview ⬜. (All P10.)
-- **§18 / EV-REQ-034** — 034.1 opt-in memory (remember/inspect/edit/
-  search/forget/disable/clear) ⬜ P7; 034.2 global/project/agent
-  scopes ⬜; 034.3 secret exclusion ⬜ (design constraint);
-  034.4 "why included" w/ source + remove ⬜; 034.5 context meter
-  (instructions/history/quote/retrieval/tool overhead/output room)
-  ⬜; 034.6 temporary sessions leave no persistent traces ⬜.
-- **§19 / EV-REQ-035** — 035.1 PDF/TXT/MD/DOCX/CSV/JSON/HTML/source/
-  OCR ingestion w/ limits ⬜ P7/P8; 035.2 page-aware chunks 🟡-pattern
-  (document attach exists); 035.3 local embeddings + vector search +
-  keyword fallback ⬜; 035.4 multi-document libraries, reindex/delete
-  ⬜; 035.5 offline document chat 🟡; 035.6 source chips → passages
-  ⬜; 035.7 passages quotable as replies ⬜; 035.8 extraction
-  failures + partial coverage shown ⬜; 035.9 derived indexes
-  deleted with documents ⬜.
+- **§18 / EV-REQ-034** — 034.1 opt-in memory 🟡 (P7 slice 1: add/
+  inspect/search/forget/disable/clear landed; edit = delete+re-add);
+  034.2 global/project/agent scopes ✅; 034.3 secret exclusion ✅
+  (patented refusal with reasons); 034.4 "why included" 🟡 ("Sent in
+  chats" markers + scope labels; per-turn provenance list remains);
+  034.5 context meter 🟡 (P7 slice 3: char-based estimates labelled
+  as estimates, no invented tokens; retrieval/quote overhead is
+  per-message); 034.6 temporary sessions ⬜.
+- **§19 / EV-REQ-035** — 035.1 ingestion 🟡 (P7 slice 2: TXT/MD/JSON/
+  CSV/HTML/source text with hard limits; PDF/DOCX/OCR refused with
+  reasons — honest residuals); 035.2 chunks 🟡 (char-range chunks
+  with overlap; page-aware N/A for text); 035.3 retrieval 🟡
+  (keyword-only, labelled; embeddings unavailable on this stack);
+  035.4 multi-document library ✅-lite (cap 8, delete; reindex =
+  re-add); 035.5 offline document chat ✅ (active-document retrieval
+  in local turns, preflight-visible for cloud); 035.6 source
+  passages 🟡 (search results + Quote; in-answer chips remain);
+  035.7 passages quotable ✅; 035.8 failures shown ✅; 035.9 derived
+  chunks deleted with documents ✅.
 - **§20 / EV-REQ-036** — 036.1 voice input ⬜ P8; 036.2 TTS w/
   speed/voice/interruption/stop + conversation mode ⬜; 036.3
   Hindi/English/Hinglish where supported ⬜; 036.4 whisper.cpp
