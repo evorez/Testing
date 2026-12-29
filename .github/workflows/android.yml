@@ -140,7 +140,7 @@ jobs:
             echo "::error title=Gradle build failed::see app/gradle-build.log"
             {
               grep -A 10 "What went wrong" ../gradle-build.log || true
-              grep -nE "error: |e: |FAILED: |ninja: build stopped|CMake Error|Execution failed for task" ../gradle-build.log | head -25 || true
+              grep -nE "error: |e: |FAILED: |ninja: build stopped|CMake Error|Execution failed for task|Exception|Caused by|OutOfMemory|Kotlin compiler|Compilation error|daemon|worker" ../gradle-build.log | head -80 || true
             } | head -40 | while read -r line; do
               echo "::error file=app/gradle-build.log::${line}"
             done
