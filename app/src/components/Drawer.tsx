@@ -185,8 +185,6 @@ export function Drawer({
         <Text style={[styles.sectionLabel, { color: colors.secondary }]}>
           Conversations
         </Text>
-      </View>
-
       <Pressable
         onPress={onNewChat}
         style={[styles.newChat, { backgroundColor: theme.accentFill }]}
@@ -348,6 +346,8 @@ export function Drawer({
           )}
         </View>
       ) : null}
+
+      </View>
 
       <Text style={[styles.historyLabel, { color: colors.secondary }]}>
         History
