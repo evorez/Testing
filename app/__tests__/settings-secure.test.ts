@@ -121,7 +121,7 @@ describe('Android provider secret persistence', () => {
     expect(raw).not.toContain('secret');
   });
 
-  it('never falls back to plaintext when the Android bridge is unavailable', async () => {
+  it('requires re-authorization without deleting a legacy credential when the bridge is unavailable', async () => {
     mockSecureAvailable = false;
     const { DEFAULT_PERSISTED, loadSettings, saveSettings } = loadSettingsModule();
     const onError = jest.fn();
@@ -135,6 +135,40 @@ describe('Android provider secret persistence', () => {
     expect(onError).toHaveBeenCalledWith(['openai']);
     expect(store.get(KEY)).not.toContain('secret');
 
+    const legacy = JSON.stringify({
+      ...DEFAULT_PERSISTED,
+      cloudProviders: { openai: { apiKey: 'secret' } },
+    });
+    store.set(KEY, legacy);
+    const loaded = await loadSettings();
+    expect(loaded.cloudProviders.openai.apiKey).toBe('');
+    expect(loaded.cloudProviders.openai.apiKeyError).toBe(true);
+    // The old record is deliberately left byte-for-byte intact. It may be
+    // the only copy; the UI asks the person to re-enter the key instead.
+    expect(store.get(KEY)).toBe(legacy);
+  });
+
+  it('does not erase a preserved legacy credential on a later settings write', async () => {
+    mockSecureAvailable = false;
+    const { DEFAULT_PERSISTED, loadSettings, saveSettings } = loadSettingsModule();
+    const legacy = JSON.stringify({
+      ...DEFAULT_PERSISTED,
+      cloudProviders: { openai: { apiKey: 'secret' } },
+    });
+    store.set(KEY, legacy);
+
+    const loaded = await loadSettings();
+    await saveSettings({ ...loaded, temperature: 0.8 });
+
+    const saved = JSON.parse(store.get(KEY)!);
+    expect(saved.temperature).toBe(0.8);
+    expect(saved.cloudProviders.openai.apiKey).toBe('secret');
+    expect(saved.cloudProviders.openai.apiKeyError).toBe(true);
+  });
+
+  it('still allows an explicit key clear to remove a preserved credential', async () => {
+    mockSecureAvailable = false;
+    const { DEFAULT_PERSISTED, loadSettings, saveSettings } = loadSettingsModule();
     store.set(
       KEY,
       JSON.stringify({
@@ -143,8 +177,14 @@ describe('Android provider secret persistence', () => {
       }),
     );
     const loaded = await loadSettings();
-    expect(loaded.cloudProviders.openai.apiKey).toBe('');
-    expect(loaded.cloudProviders.openai.apiKeyError).toBe(true);
+    await saveSettings({
+      ...loaded,
+      cloudProviders: { openai: { apiKey: '', apiKeyError: false } },
+    });
+
+    const saved = JSON.parse(store.get(KEY)!);
+    expect(saved.cloudProviders.openai.apiKey).toBe('');
+    expect(saved.cloudProviders.openai.apiKeyEncrypted).toBeUndefined();
     expect(store.get(KEY)).not.toContain('secret');
   });
 });

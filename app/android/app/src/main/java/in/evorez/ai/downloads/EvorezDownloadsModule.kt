@@ -85,7 +85,9 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       maxBytesPerSecond = value.coerceAtLeast(0.0)
     }
 
+    @Synchronized
     fun start() {
+      if (finished.get() || state != State.RUNNING) return
       val expectedRun = runId.incrementAndGet()
       Thread({ run(expectedRun) }, "EvorezDownload-$id").apply {
         isDaemon = true
@@ -93,12 +95,15 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       }
     }
 
+    @Synchronized
     fun pause() {
       if (state != State.RUNNING || finished.get()) return
       state = State.PAUSED
+      notifyPaused(runId.get())
       connection?.disconnect()
     }
 
+    @Synchronized
     fun resume() {
       if (state != State.PAUSED || finished.get()) return
       pausedNotified = false
@@ -106,6 +111,7 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       start()
     }
 
+    @Synchronized
     fun cancel() {
       if (finished.get()) return
       state = State.CANCELLED
@@ -133,17 +139,22 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
         when (state) {
           State.PAUSED -> Unit
           State.CANCELLED -> finishCancelled()
-          else -> finishFailed(error)
+          else -> finishFailed(expectedRun, error)
         }
       } finally {
-        if (expectedRun == runId.get()) {
-          val active = connection
-          active?.disconnect()
-          if (connection === active) connection = null
+        // Only the current run may clear or disconnect the shared connection.
+        // An old run can finish after resume() has started its replacement.
+        val active = synchronized(this) {
+          if (expectedRun == runId.get()) {
+            val current = connection
+            connection = null
+            current
+          } else {
+            null
+          }
         }
-        if (expectedRun == runId.get() && state == State.PAUSED) {
-          notifyPaused()
-        }
+        active?.disconnect()
+        notifyPaused(expectedRun)
       }
     }
 
@@ -151,8 +162,7 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       if (expectedRun != runId.get()) return
       val destination = File(toFile)
       var offset = if (destination.exists()) destination.length() else 0L
-      var conn = openConnection(url, offset)
-      connection = conn
+      var conn = openConnection(url, offset, expectedRun)
       var status = conn.responseCode
 
       // A server can ignore Range and return the whole object. Never append
@@ -175,8 +185,7 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       if (restartFromZero) {
         conn.disconnect()
         offset = 0
-        conn = openConnection(url, 0)
-        connection = conn
+        conn = openConnection(url, 0, expectedRun)
         status = conn.responseCode
       }
 
@@ -191,7 +200,7 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
         val body = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""
         // Do not write an HTTP error page into the model's .part file. The
         // existing partial data is retained for a later retry.
-        finishDone(status, offset, body)
+        finishDone(expectedRun, status, offset, body)
         return
       }
       if (offset > 0 && status != HttpURLConnection.HTTP_PARTIAL) {
@@ -207,7 +216,7 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
         else -> 0L
       }
       total = totalBytes
-      emitBegin(status, totalBytes, offset)
+      emitBegin(expectedRun, status, totalBytes, offset)
 
       val startedAt = System.currentTimeMillis()
       var bytesThisRun = 0L
@@ -232,7 +241,7 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
             val now = System.currentTimeMillis()
             if (now - lastProgressAt >= 250) {
               lastProgressAt = now
-              emitProgress(totalBytes, written)
+              emitProgress(expectedRun, totalBytes, written)
             }
             throttle(bytesThisRun, startedAt)
           }
@@ -245,15 +254,32 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
         finishCancelled()
         return
       }
-      emitProgress(totalBytes, written)
-      finishDone(status, written, "")
+      emitProgress(expectedRun, totalBytes, written)
+      finishDone(expectedRun, status, written, "")
     }
 
-    private fun openConnection(initialUrl: String, offset: Long): HttpURLConnection {
+    private fun openConnection(
+        initialUrl: String,
+        offset: Long,
+        expectedRun: Int,
+    ): HttpURLConnection {
       var current = URL(initialUrl)
       repeat(5) { attempt ->
         val conn = current.openConnection() as HttpURLConnection
-        connection = conn
+        val inactive = synchronized(this) {
+          if (expectedRun != runId.get()) {
+            true
+          } else {
+            // Publish only this run's connection. An older run must never
+            // overwrite the connection belonging to a resumed run.
+            connection = conn
+            state != State.RUNNING
+          }
+        }
+        if (inactive) {
+          conn.disconnect()
+          throw IOException("Download run is no longer active.")
+        }
         conn.instanceFollowRedirects = false
         conn.connectTimeout = 15_000
         conn.readTimeout = 30_000
@@ -261,6 +287,11 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
         if (offset > 0) conn.setRequestProperty("Range", "bytes=$offset-")
         conn.connect()
         val status = conn.responseCode
+        val stale = synchronized(this) { expectedRun != runId.get() }
+        if (stale) {
+          conn.disconnect()
+          throw IOException("Download run was superseded.")
+        }
         if (status == HttpURLConnection.HTTP_MOVED_PERM ||
             status == HttpURLConnection.HTTP_MOVED_TEMP ||
             status == HttpURLConnection.HTTP_SEE_OTHER ||
@@ -289,8 +320,12 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       }
     }
 
-    private fun notifyPaused() {
-      if (state != State.PAUSED || pausedNotified || finished.get()) return
+    @Synchronized
+    private fun notifyPaused(expectedRun: Int) {
+      if (expectedRun != runId.get() ||
+          state != State.PAUSED ||
+          pausedNotified ||
+          finished.get()) return
       pausedNotified = true
       val body = Arguments.createMap()
       body.putInt("jobId", id)
@@ -300,6 +335,7 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       emit(id, body)
     }
 
+    @Synchronized
     private fun finishCancelled() {
       if (!finished.compareAndSet(false, true)) return
       state = State.FINISHED
@@ -311,7 +347,9 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       emit(id, body)
     }
 
-    private fun finishFailed(error: Exception) {
+    @Synchronized
+    private fun finishFailed(expectedRun: Int, error: Exception) {
+      if (expectedRun != runId.get() || state != State.RUNNING) return
       if (!finished.compareAndSet(false, true)) return
       state = State.FINISHED
       // Keep the partial file for Retry. The next run sends a Range request
@@ -326,7 +364,14 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       emit(id, body)
     }
 
-    private fun finishDone(status: Int, written: Long, bodyText: String) {
+    @Synchronized
+    private fun finishDone(
+        expectedRun: Int,
+        status: Int,
+        written: Long,
+        bodyText: String,
+    ) {
+      if (expectedRun != runId.get() || state != State.RUNNING) return
       if (!finished.compareAndSet(false, true)) return
       state = State.FINISHED
       jobs.remove(id, this)
@@ -339,7 +384,9 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       emit(id, body)
     }
 
-    private fun emitBegin(status: Int, total: Long, written: Long) {
+    @Synchronized
+    private fun emitBegin(expectedRun: Int, status: Int, total: Long, written: Long) {
+      if (expectedRun != runId.get() || state != State.RUNNING || finished.get()) return
       val body = Arguments.createMap()
       body.putInt("jobId", id)
       body.putString("type", "begin")
@@ -349,7 +396,9 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       emit(id, body)
     }
 
-    private fun emitProgress(total: Long, written: Long) {
+    @Synchronized
+    private fun emitProgress(expectedRun: Int, total: Long, written: Long) {
+      if (expectedRun != runId.get() || state != State.RUNNING || finished.get()) return
       val body = Arguments.createMap()
       body.putInt("jobId", id)
       body.putString("type", "progress")

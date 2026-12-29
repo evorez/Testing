@@ -144,11 +144,18 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   chatMode: 'chat',
 };
 
+type ProviderReadResult = {
+  providers: Record<string, CloudProviderSettings>;
+  /** A legacy credential could not be migrated without risking data loss. */
+  preserveStoredRecord: boolean;
+};
+
 export async function loadSettings(): Promise<PersistedSettings> {
   try {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_PERSISTED };
     const parsed = JSON.parse(raw) as Partial<PersistedSettings>;
+    const providerRead = await readCloudProviders(parsed.cloudProviders);
     const next: PersistedSettings = {
       ...DEFAULT_PERSISTED,
       ...parsed,
@@ -184,7 +191,7 @@ export async function loadSettings(): Promise<PersistedSettings> {
       customModels: Array.isArray(parsed.customModels)
         ? parsed.customModels
         : [],
-      cloudProviders: await readCloudProviders(parsed.cloudProviders),
+      cloudProviders: providerRead.providers,
       // Anything saved before this setting existed counts as "on".
       allowCloudModels: parsed.allowCloudModels !== false,
       favoriteModelIds: Array.isArray(parsed.favoriteModelIds)
@@ -259,9 +266,11 @@ export async function loadSettings(): Promise<PersistedSettings> {
         ),
       ),
     };
-    if (isAndroidPlatform) {
+    if (isAndroidPlatform && !providerRead.preserveStoredRecord) {
       // Persist a decrypted/migrated record immediately so legacy
-      // plaintext does not remain in AsyncStorage after startup.
+      // plaintext does not remain in AsyncStorage after startup. If a
+      // legacy key could not be migrated, leave the original record
+      // untouched: it may be the only copy of that credential.
       await saveSettings(next);
     }
     return next;
@@ -279,11 +288,46 @@ export async function saveSettings(
     const secure = isSecureStorageAvailable;
     const secureRequired = isAndroidPlatform;
     const cloudProviders: Record<string, CloudProviderSettings> = {};
+    let storedProviders: Record<string, Partial<CloudProviderSettings>> = {};
+
+    // A provider whose key needs re-authorization may still have the only
+    // copy of its credential in the existing record. Read that record before
+    // writing so an unrelated settings update cannot erase it. An explicit
+    // clear/remove is different: those paths do not set apiKeyError and are
+    // still allowed to delete the credential.
+    if (secureRequired) {
+      const storedRaw = await AsyncStorage.getItem(SETTINGS_KEY);
+      if (storedRaw) {
+        try {
+          const stored = JSON.parse(storedRaw) as {
+            cloudProviders?: unknown;
+          };
+          if (stored.cloudProviders && typeof stored.cloudProviders === 'object') {
+            storedProviders = stored.cloudProviders as Record<
+              string,
+              Partial<CloudProviderSettings>
+            >;
+          }
+        } catch {
+          // The normal write below remains best-effort. A malformed record
+          // has no trustworthy credential fields to merge.
+        }
+      }
+    }
 
     for (const [id, provider] of Object.entries(settings.cloudProviders ?? {})) {
       const apiKey = typeof provider.apiKey === 'string' ? provider.apiKey : '';
       let encrypted = provider.apiKeyEncrypted;
       let apiKeyError = provider.apiKeyError === true;
+      const stored = storedProviders[id];
+      const storedPlaintext =
+        typeof stored?.apiKey === 'string' ? stored.apiKey : '';
+      const storedEncrypted =
+        typeof stored?.apiKeyEncrypted === 'string'
+          ? stored.apiKeyEncrypted
+          : '';
+      const hasStoredCredential = Boolean(storedPlaintext || storedEncrypted);
+      let preserveStoredCredential = false;
 
       if (apiKey) {
         if (secureRequired) {
@@ -293,10 +337,12 @@ export async function saveSettings(
             apiKeyError = false;
           } else {
             // Never write a plaintext key when Keystore is unavailable.
-            // Keep an explicit error so the provider needs attention.
+            // Keep an explicit error so the provider needs attention, but
+            // retain any older credential that this write cannot replace.
             encrypted = undefined;
             apiKeyError = true;
             encryptionErrors.push(id);
+            preserveStoredCredential = hasStoredCredential;
           }
         } else {
           // The JS/test fallback preserves compatibility on platforms
@@ -313,8 +359,36 @@ export async function saveSettings(
         encrypted = undefined;
       }
 
+      // loadSettings() can return an error record after a failed legacy
+      // migration. It deliberately has no ciphertext yet; preserve the old
+      // record rather than turning that error into data loss on a later save.
+      if (secureRequired && apiKeyError && !apiKey && hasStoredCredential) {
+        preserveStoredCredential = true;
+      }
+
+      if (preserveStoredCredential) {
+        if (!encrypted && apiKeyError && !encryptionErrors.includes(id)) {
+          encryptionErrors.push(id);
+        }
+        cloudProviders[id] = {
+          // This is the pre-existing record, not a new plaintext fallback.
+          // Keeping it unchanged is safer than deleting the only credential.
+          apiKey: storedPlaintext,
+          ...(storedEncrypted ? { apiKeyEncrypted: storedEncrypted } : {}),
+          ...(apiKeyError ? { apiKeyError: true } : {}),
+          ...(typeof provider.baseUrl === 'string' && provider.baseUrl
+            ? { baseUrl: provider.baseUrl }
+            : {}),
+          ...(typeof provider.model === 'string' && provider.model
+            ? { model: provider.model }
+            : {}),
+        };
+        continue;
+      }
+
       cloudProviders[id] = {
-        // Android never persists apiKey, even when encryption fails.
+        // Android never persists a newly entered apiKey, even when encryption
+        // fails. Existing credentials are handled by the branch above.
         apiKey: secureRequired ? '' : apiKey,
         ...(encrypted ? { apiKeyEncrypted: encrypted } : {}),
         ...(apiKeyError ? { apiKeyError: true } : {}),
@@ -347,12 +421,15 @@ export async function saveSettings(
  */
 async function readCloudProviders(
   value: unknown,
-): Promise<Record<string, CloudProviderSettings>> {
-  if (!value || typeof value !== 'object') return {};
+): Promise<ProviderReadResult> {
+  if (!value || typeof value !== 'object') {
+    return { providers: {}, preserveStoredRecord: false };
+  }
 
   const out: Record<string, CloudProviderSettings> = {};
   const secure = isSecureStorageAvailable;
   const secureRequired = isAndroidPlatform;
+  let preserveStoredRecord = false;
 
   for (const [id, raw] of Object.entries(value as Record<string, unknown>)) {
     if (!raw || typeof raw !== 'object') continue;
@@ -373,6 +450,11 @@ async function readCloudProviders(
       } else if (secureRequired) {
         decrypted = '';
         apiKeyError = true;
+        if (savedPlaintext || encrypted) {
+          // Do not overwrite a record containing the only credential when
+          // its existing cipher cannot be read. Re-authorization is required.
+          preserveStoredRecord = true;
+        }
       } else if (savedPlaintext) {
         // Non-Android/test builds retain the legacy plaintext fallback.
         decrypted = savedPlaintext;
@@ -392,6 +474,9 @@ async function readCloudProviders(
         } else {
           decrypted = '';
           apiKeyError = true;
+          // Keep the original record when migration is impossible. The UI
+          // exposes apiKeyError so the person can re-enter the key.
+          preserveStoredRecord = true;
         }
       } else {
         decrypted = savedPlaintext;
@@ -418,7 +503,7 @@ async function readCloudProviders(
     };
   }
 
-  return out;
+  return { providers: out, preserveStoredRecord };
 }
 
 function clamp(value: number, min: number, max: number): number {
