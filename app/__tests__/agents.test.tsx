@@ -2,8 +2,8 @@
  * Custom agents (V2 section 15 / EV-REQ-031).
  *
  *   1. Six editable builtins ship; duplicate makes an editable
- *      copy; builtins cannot be deleted; nameless edits refused;
- *      temperature clamped.
+ *      copy; builtins can be deleted and restored; nameless edits
+ *      refused; temperature clamped.
  *   2. applyAgent joins persona+instructions to the system
  *      prompt and overrides temperature only when set — and the
  *      runner really sends it (fake completion captures wire).
@@ -20,6 +20,7 @@ import {
   cleanAgentName,
   duplicateAgent,
   removeAgent,
+  restoreBuiltinAgents,
   updateAgent,
 } from '../src/store/agents';
 import { runTurn } from '../src/agent/runner';
@@ -73,8 +74,13 @@ describe('the builtin presets', () => {
     );
   });
 
-  it('refuses to delete a builtin, rename to empty, or overheat', () => {
+  it('protects builtins by default, while Settings can delete and restore them', () => {
     expect(removeAgent(BUILTIN_AGENTS, 'builtin-niko')).toHaveLength(6);
+    const removed = removeAgent(BUILTIN_AGENTS, 'builtin-niko', {
+      allowBuiltin: true,
+    });
+    expect(removed).toHaveLength(5);
+    expect(restoreBuiltinAgents(removed)).toHaveLength(6);
     const renamed = updateAgent(BUILTIN_AGENTS, 'builtin-niko', { name: '  ' });
     expect(renamed.find(a => a.id === 'builtin-niko')?.name).toBe('Niko');
     const heated = updateAgent(BUILTIN_AGENTS, 'builtin-niko', {
@@ -156,6 +162,39 @@ describe('context behaviour', () => {
   });
 });
 
+describe('built-in deletion from Settings', () => {
+  it('removes a preset and restores it without duplicating the others', async () => {
+    const api: { current?: ReturnType<typeof useApp> } = {};
+    function Probe() {
+      api.current = useApp();
+      return null;
+    }
+    const ReactTestRenderer = require('react-test-renderer');
+    await render(
+      <AppProvider>
+        <Probe />
+      </AppProvider>,
+    );
+    await waitFor(() => (api.current?.agents.length ?? 0) === 6);
+
+    await ReactTestRenderer.act(async () => {
+      api.current!.deleteAgentAction('builtin-niko');
+    });
+    await flush();
+    expect(api.current!.agents).toHaveLength(5);
+    expect(api.current!.agents.some(a => a.id === 'builtin-niko')).toBe(false);
+
+    await ReactTestRenderer.act(async () => {
+      api.current!.restoreBuiltinAgentsAction();
+    });
+    await flush();
+    expect(api.current!.agents).toHaveLength(6);
+    expect(
+      api.current!.agents.filter(a => a.id === 'builtin-niko'),
+    ).toHaveLength(1);
+  });
+});
+
 describe('the Settings agents UI', () => {
   it('lists presets, selects one, edits and duplicates', async () => {
     const api: { current?: ReturnType<typeof useApp> } = {};
@@ -167,7 +206,7 @@ describe('the Settings agents UI', () => {
       <AppProvider>
         <Probe />
         <ThemeProvider override="light" material="solid">
-          <SettingsScreen />
+          <SettingsScreen category="agents" />
         </ThemeProvider>
       </AppProvider>,
     );
@@ -177,12 +216,14 @@ describe('the Settings agents UI', () => {
     expect(texts).toContain('Niko');
     expect(texts).toContain('Cipher');
 
-    // Select Scholar by pressing its row (label = its name).
-    await press(findByLabel(tree.toJSON(), 'Scholar'));
+    // Select Scholar without leaving the collapsed card UI.
+    await press(findByLabel(tree.toJSON(), 'Use Scholar'));
     await flush();
     expect(api.current!.settings.activeAgentId).toBe('builtin-scholar');
 
-    // Duplicate Nova.
+    // Open Nova's minimal editor, then duplicate it.
+    await press(findByLabel(tree.toJSON(), 'Edit Nova'));
+    await flush();
     await press(findByLabel(tree.toJSON(), 'Duplicate Nova'));
     await flush();
     expect(api.current!.agents.some(a => a.name.includes('Nova'))).toBe(true);

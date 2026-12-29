@@ -1,5 +1,5 @@
-import React, { useCallback, useState } from 'react';
-import { StatusBar, StyleSheet, View } from 'react-native';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BackHandler, StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store/AppContext';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
@@ -7,6 +7,7 @@ import { ChatScreen } from './src/screens/ChatScreen';
 import { ModelsScreen } from './src/screens/ModelsScreen';
 import { SettingsScreen } from './src/screens/SettingsScreen';
 import { CloudScreen } from './src/screens/CloudScreen';
+import type { SettingsCategory } from './src/screens/settingsCategories';
 
 type Screen = 'chat' | 'models' | 'settings';
 type SettingsFocus = 'persona' | 'agents' | undefined;
@@ -16,12 +17,13 @@ function Shell() {
   const [screen, setScreen] = useState<Screen>('chat');
   const [cloudOpen, setCloudOpen] = useState(false);
   const [cloudProviderId, setCloudProviderId] = useState<string>();
-  const [settingsFocus, setSettingsFocus] = useState<SettingsFocus>();
+  const [settingsCategory, setSettingsCategory] =
+    useState<SettingsCategory>('home');
   const [settingsVisit, setSettingsVisit] = useState(0);
   const [modelsMounted, setModelsMounted] = useState(false);
 
   const openSettings = useCallback((focus?: SettingsFocus) => {
-    setSettingsFocus(focus);
+    setSettingsCategory(focus ?? 'home');
     setSettingsVisit(value => value + 1);
     setScreen('settings');
   }, []);
@@ -37,6 +39,27 @@ function Shell() {
     setCloudOpen(true);
   }, []);
 
+  useEffect(() => {
+    if (screen !== 'settings' && !cloudOpen) return;
+    const subscription = BackHandler.addEventListener(
+      'hardwareBackPress',
+      () => {
+        if (cloudOpen) {
+          setCloudOpen(false);
+          setCloudProviderId(undefined);
+          return true;
+        }
+        if (settingsCategory !== 'home') {
+          setSettingsCategory('home');
+          return true;
+        }
+        setScreen('chat');
+        return true;
+      },
+    );
+    return () => subscription.remove();
+  }, [screen, settingsCategory, cloudOpen]);
+
   return (
     <View style={[styles.root, { backgroundColor: theme.canvas }]}>
       <View style={styles.body}>
@@ -44,7 +67,6 @@ function Shell() {
           <ChatScreen
             onOpenModels={openModels}
             onOpenSettings={openSettings}
-            onOpenCloud={openCloud}
           />
         ) : null}
         {modelsMounted ? (
@@ -58,8 +80,9 @@ function Shell() {
         ) : null}
         {screen === 'settings' ? (
           <SettingsScreen
-            key={`${settingsVisit}-${settingsFocus ?? 'all'}`}
-            initialFocus={settingsFocus}
+            key={settingsVisit}
+            category={settingsCategory}
+            onOpenCategory={setSettingsCategory}
             onBack={() => setScreen('chat')}
             onOpenCloud={() => openCloud()}
             onOpenModels={openModels}

@@ -131,7 +131,7 @@ describe('the Settings knowledge UI', () => {
       <AppProvider>
         <Probe />
         <ThemeProvider override="light" material="solid">
-          <SettingsScreen />
+          <SettingsScreen category="knowledge" />
         </ThemeProvider>
       </AppProvider>,
     );

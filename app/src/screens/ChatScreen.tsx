@@ -18,7 +18,7 @@ import { MessageBubble } from '../components/MessageBubble';
 import { Composer } from '../components/Composer';
 import { Drawer } from '../components/Drawer';
 import { ChatHeader } from '../components/ChatHeader';
-import { ConnectorBar } from '../components/ConnectorBar';
+import { PersonaAgentsCard } from '../components/PersonaAgentsCard';
 import { ModelPickerSheet } from '../components/ModelPickerSheet';
 import { ThinkingDots } from '../components/ThinkingIndicator';
 import { ChatIntro } from '../components/ChatIntro';
@@ -86,14 +86,11 @@ import type { QuoteRef } from '../types';
 export function ChatScreen({
   onOpenModels,
   onOpenSettings,
-  onOpenCloud,
 }: {
   /** Opens the Models section, where the Hub is browsed. */
   onOpenModels?: () => void;
   /** Opens Settings, optionally directly at Persona or Agents. */
   onOpenSettings?: (focus?: 'persona' | 'agents') => void;
-  /** Opens an existing cloud provider's settings, optionally one entry. */
-  onOpenCloud?: (providerId?: string) => void;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -105,6 +102,7 @@ export function ChatScreen({
     activeConversationId,
     conversations,
     projects,
+    agents,
     activeAgent,
     turnMemories,
     activeDocument,
@@ -1207,11 +1205,6 @@ export function ChatScreen({
     () => onOpenSettings?.('persona'),
     [onOpenSettings],
   );
-  const handleOpenCloudProvider = useCallback(
-    (providerId: string) => onOpenCloud?.(providerId),
-    [onOpenCloud],
-  );
-
   const drawer = (
     <Drawer
       visible={drawerOpen}
@@ -1238,18 +1231,6 @@ export function ChatScreen({
       onCreateProject={createProjectAction}
       onDeleteProject={deleteProjectAction}
       onMoveToProject={moveConversationToProject}
-      onOpenImages={() => {
-        setDrawerOpen(false);
-        handlePressAttachImage();
-      }}
-      onOpenModels={
-        onOpenModels
-          ? () => {
-              setDrawerOpen(false);
-              onOpenModels();
-            }
-          : undefined
-      }
       onOpenSettings={
         onOpenSettings
           ? focus => {
@@ -1458,7 +1439,28 @@ export function ChatScreen({
           // the screen. iOS's fades away after a moment and is barely
           // there to begin with, so the app does not show one at all.
           showsVerticalScrollIndicator={false}
-          ListEmptyComponent={<ChatIntro style={styles.empty} />}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <ChatIntro />
+              <PersonaAgentsCard
+                agents={agents}
+                activeAgent={activeAgent}
+                systemPrompt={settings.systemPrompt}
+                onChangeSystemPrompt={text => {
+                  void updateSettings({ systemPrompt: text });
+                }}
+                onOpenPersona={
+                  onOpenSettings ? () => onOpenSettings('persona') : undefined
+                }
+                onOpenAgents={
+                  onOpenSettings ? () => onOpenSettings('agents') : undefined
+                }
+                onSelectAgent={id => {
+                  void updateSettings({ activeAgentId: id });
+                }}
+              />
+            </View>
+          }
           ListFooterComponent={
             isBusy && !streamingText ? (
               <ThinkingDots label={liveTool ?? undefined} />
@@ -1554,13 +1556,6 @@ export function ChatScreen({
             onPressQuote={() => quote && jumpToSource(quote)}
             inputRef={inputRef}
           />
-          {onOpenCloud ? (
-            <ConnectorBar
-              cloudProviders={cloudProviders}
-              onOpenProvider={handleOpenCloudProvider}
-              bottomInset={insets.bottom}
-            />
-          ) : null}
         </KeyboardAvoidingView>
 
         {quoteSource ? (

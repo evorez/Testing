@@ -166,7 +166,7 @@ describe('the Settings doctor UI', () => {
     const { tree } = await render(
       <AppProvider>
         <ThemeProvider override="light" material="solid">
-          <SettingsScreen onOpenModels={onOpenModels} />
+          <SettingsScreen category="doctor" onOpenModels={onOpenModels} />
         </ThemeProvider>
       </AppProvider>,
     );

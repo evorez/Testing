@@ -120,7 +120,7 @@ describe('profile chips in Settings', () => {
       <AppProvider>
         <Probe />
         <ThemeProvider override="light" material="solid">
-          <SettingsScreen />
+          <SettingsScreen category="performance" />
         </ThemeProvider>
       </AppProvider>,
     );

@@ -76,31 +76,30 @@ describe('Evorez Ai reference screens', () => {
     );
   });
 
-  it('shows the Settings reference groups', async () => {
+  it('shows a dedicated Settings index without removed support sections', async () => {
     const { json } = await render(withProviders(<SettingsScreen />));
     const texts = collectText(json);
 
     expect(texts).toEqual(
       expect.arrayContaining([
-        'AI & Models',
-        'App',
-        'Support & Legal',
-        'Community',
-        'Assistants',
+        'Personal',
+        'Models',
+        'Tools',
+        'Persona',
+        'Agents',
+        'Agent mode',
+        'App preferences',
+        'Appearance',
         'Local models',
         'Cloud models',
-        'Inference settings',
-        'Theme',
-        'Notifications',
-        'Remote access',
-        'Support',
-        'Terms',
-        'Privacy',
-        'Share the app',
-        'Rate us',
-        'Follow Evorez Ai on GitHub',
+        'Generation',
+        'Performance',
+        'About Evorez Ai',
       ]),
     );
+    expect(texts).not.toContain('Support & Legal');
+    expect(texts).not.toContain('Community');
+    expect(texts).not.toContain('Share the app');
   });
 
   it('offers Kya haal hai as a real empty-history quick prompt', async () => {
@@ -113,7 +112,6 @@ describe('Evorez Ai reference screens', () => {
           onSelect={() => {}}
           onClose={() => {}}
           onNewChat={() => {}}
-          onOpenImages={() => {}}
           onOpenSettings={() => {}}
           onQuickPrompt={onQuickPrompt}
         />
@@ -124,12 +122,14 @@ describe('Evorez Ai reference screens', () => {
     expect(texts).toEqual(
       expect.arrayContaining([
         'Evorez Ai',
-        'Images',
         'History',
         'Settings',
         'Kya haal hai',
       ]),
     );
+    expect(texts).not.toContain('Images');
+    expect(texts).not.toContain('Models');
+    expect(texts).not.toContain('Agents');
 
     await press(findByLabel(tree.toJSON(), 'Start chat: Kya haal hai'));
     expect(onQuickPrompt).toHaveBeenCalledWith('Kya haal hai');

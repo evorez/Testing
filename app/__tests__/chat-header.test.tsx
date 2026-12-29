@@ -69,20 +69,23 @@ describe('the chat header', () => {
     expect(onOpenSettings).toHaveBeenCalledWith('persona');
   });
 
-  it('keeps Models reachable from the conversation drawer', async () => {
-    const onOpenModels = jest.fn();
+  it('removes the old drawer sections but keeps the model picker', async () => {
     const { tree } = await render(
       <AppProvider>
         <ThemeProvider>
-          <ChatScreen onOpenModels={onOpenModels} />
+          <ChatScreen />
         </ThemeProvider>
       </AppProvider>,
     );
 
     await press(findByLabel(tree.toJSON(), 'Open menu'));
-    await press(findByLabel(tree.toJSON(), 'Models'));
-
-    expect(onOpenModels).toHaveBeenCalled();
+    expect(findByLabel(tree.toJSON(), 'Models')).toBeNull();
+    expect(findByLabel(tree.toJSON(), 'Images')).toBeNull();
+    expect(findByLabel(tree.toJSON(), 'Agents')).toBeNull();
+    expect(findByLabel(tree.toJSON(), 'Close menu')).toBeNull();
+    expect(
+      findByLabel(tree.toJSON(), 'Model: none. Change model'),
+    ).not.toBeNull();
   });
 
   it('shows the model name in the middle, and it opens the picker', async () => {

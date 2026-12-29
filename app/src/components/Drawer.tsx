@@ -55,8 +55,6 @@ export function Drawer({
   onCreateProject,
   onDeleteProject,
   onMoveToProject,
-  onOpenImages,
-  onOpenModels,
   onOpenSettings,
   onQuickPrompt,
 }: {
@@ -76,10 +74,6 @@ export function Drawer({
   onCreateProject?: (name: string) => boolean;
   onDeleteProject?: (id: string) => void;
   onMoveToProject?: (conversationId: string, projectId: string | null) => void;
-  /** Open the image attachment picker from the reference drawer. */
-  onOpenImages?: () => void;
-  /** Open the Models section from the drawer. */
-  onOpenModels?: () => void;
   /** Open Settings, optionally directly at Persona or Agents. */
   onOpenSettings?: (focus?: 'persona' | 'agents') => void;
   /** Start a chat with a useful first prompt when history is empty. */
@@ -168,61 +162,8 @@ export function Drawer({
           >
             <Icon name="sliders" size={19} color={colors.secondary} />
           </Pressable>
-          {!wide ? (
-            <Pressable
-              onPress={onClose}
-              hitSlop={12}
-              style={styles.closeButton}
-              accessibilityRole="button"
-              accessibilityLabel="Close menu"
-            >
-              <Icon name="close" size={22} color={colors.ink} />
-            </Pressable>
-          ) : null}
         </View>
       </View>
-
-      {onOpenImages ? (
-        <Pressable
-          onPress={onOpenImages}
-          style={styles.referenceRow}
-          accessibilityRole="button"
-          accessibilityLabel="Images"
-        >
-          <Icon name="image" size={23} color={colors.ink} />
-          <Text style={[styles.referenceRowText, { color: colors.ink }]}>
-            Images
-          </Text>
-        </Pressable>
-      ) : null}
-
-      {onOpenModels ? (
-        <Pressable
-          onPress={onOpenModels}
-          style={styles.referenceRow}
-          accessibilityRole="button"
-          accessibilityLabel="Models"
-        >
-          <Icon name="layers" size={23} color={colors.ink} />
-          <Text style={[styles.referenceRowText, { color: colors.ink }]}>
-            Models
-          </Text>
-        </Pressable>
-      ) : null}
-
-      {onOpenSettings ? (
-        <Pressable
-          onPress={() => onOpenSettings('agents')}
-          style={styles.referenceRow}
-          accessibilityRole="button"
-          accessibilityLabel="Agents"
-        >
-          <Icon name="sparkle" size={23} color={colors.ink} />
-          <Text style={[styles.referenceRowText, { color: colors.ink }]}>
-            Agents
-          </Text>
-        </Pressable>
-      ) : null}
 
       <View
         style={[
@@ -244,6 +185,8 @@ export function Drawer({
         <Text style={[styles.sectionLabel, { color: colors.secondary }]}>
           Conversations
         </Text>
+      </View>
+
       <Pressable
         onPress={onNewChat}
         style={[styles.newChat, { backgroundColor: theme.accentFill }]}
@@ -405,8 +348,6 @@ export function Drawer({
           )}
         </View>
       ) : null}
-
-      </View>
 
       <Text style={[styles.historyLabel, { color: colors.secondary }]}>
         History
@@ -624,14 +565,6 @@ const styles = StyleSheet.create({
   },
   searchInput: { flex: 1, fontSize: 14.5, paddingVertical: spacing.xs },
 
-  referenceRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 52,
-    paddingHorizontal: spacing.sm,
-    marginBottom: spacing.lg,
-  },
   referenceRowText: { fontSize: 18, fontWeight: '400' },
   historyLabel: {
     fontSize: 14,

@@ -169,7 +169,7 @@ describe('the Settings memory UI', () => {
       <AppProvider>
         <Probe />
         <ThemeProvider override="light" material="solid">
-          <SettingsScreen />
+          <SettingsScreen category="memory" />
         </ThemeProvider>
       </AppProvider>,
     );

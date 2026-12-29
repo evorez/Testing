@@ -56,6 +56,7 @@ const expected = [
   'Evorez Ai',
   'Ask AI anything',
   'What can I help with?',
+  'Persona & Agents',
   'Chat',
   'Models',
   'Settings',
@@ -68,6 +69,12 @@ if (missing.length) {
   process.exit(1);
 }
 
+const renderedText = () => dom.window.document.querySelector('#root')?.textContent ?? '';
+if (renderedText().includes('MCP connectors')) {
+  console.error('The homepage still shows the MCP connector bar');
+  process.exit(1);
+}
+
 if (out.length < 8000) {
   console.error(`Render is suspiciously short: ${out.length} characters`);
   process.exit(1);
@@ -77,9 +84,15 @@ console.log(`OK — the preview bundle rendered ${out.length} characters of mark
 console.log(`   contains: ${expected.join(' · ')}`);
 
 // The other screens are behind buttons; drive them the way a person would.
-const buttons = [...dom.window.document.querySelectorAll('div,[role="button"]')];
 const click = text => {
-  const el = buttons.find(b => (b.textContent ?? '').trim() === text);
+  const el = [...dom.window.document.querySelectorAll('div,[role="button"]')]
+    .find(b => (b.textContent ?? '').trim() === text);
+  if (!el) return false;
+  el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  return true;
+};
+const clickAccessibility = label => {
+  const el = dom.window.document.querySelector(`[aria-label="${label}"]`);
   if (!el) return false;
   el.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   return true;
@@ -90,7 +103,7 @@ for (const [label, expect] of [
   ['Model sheet', 'Local'],
   ['Drawer', 'Conversations'],
   ['Models', 'Popular Models'],
-  ['Settings', 'Appearance'],
+  ['Settings', 'Persona'],
   ['Cloud models', 'API providers'],
   ['Drive assets', 'Drive assets'],
 ]) {
@@ -109,42 +122,63 @@ for (const [label, expect] of [
   await new Promise(resolve => setTimeout(resolve, 80));
 }
 
-// The settings screen has to carry real controls: a slider that can be
-// dragged, and the iOS switch. The stepper buttons are gone — a
-// number that can only be nudged is not a slider.
-const settingsTab = [...dom.window.document.querySelectorAll('div,[role="button"]')]
-  .find(b => (b.textContent ?? '').trim() === 'Settings');
-if (settingsTab) {
-  settingsTab.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-  await new Promise(resolve => setTimeout(resolve, 200));
-  const body = dom.window.document.body.innerHTML;
-
-  if (body.includes('−') || body.includes('\u2212')) {
-    console.error('The settings screen still shows a minus button');
+// Settings is an index of separate category screens. Check the removed
+// sections are gone, then open each kind of real control through its row.
+click('Settings');
+await new Promise(resolve => setTimeout(resolve, 200));
+let settingsBody = renderedText();
+for (const removed of ['Support & Legal', 'Community', 'Share the app']) {
+  if (settingsBody.includes(removed)) {
+    console.error(`The Settings index still shows ${removed}`);
     process.exit(1);
   }
-  console.log('OK — the settings screen has no stepper buttons');
-
-  // React Native Web maps the "adjustable" role onto the ARIA
-  // "slider" role, which is the same control.
-  const adjustable = dom.window.document.querySelectorAll('[role="slider"]');
-  if (adjustable.length < 5) {
-    console.error(
-      `The settings screen has ${adjustable.length} sliders, expected at least 5`,
-    );
-    process.exit(1);
-  }
-  console.log(`OK — the settings screen has ${adjustable.length} draggable sliders`);
-
-  const switches = dom.window.document.querySelectorAll('[role="switch"]');
-  if (switches.length < 3) {
-    console.error(
-      `The settings screen has ${switches.length} switches, expected at least 3`,
-    );
-    process.exit(1);
-  }
-  console.log(`OK — the settings screen has ${switches.length} switches`);
 }
+if (!settingsBody.includes('Persona') || !settingsBody.includes('Agents')) {
+  console.error('The Settings index is missing Persona or Agents');
+  process.exit(1);
+}
+console.log('OK — Settings opens a dedicated index without removed sections');
+
+for (const [category, role, minimum] of [
+  ['Generation', 'slider', 3],
+  ['Performance', 'slider', 3],
+  ['Agent mode', 'switch', 2],
+  ['Cloud models', 'switch', 1],
+  ['Cloud spending', 'switch', 1],
+]) {
+  click('Settings');
+  await new Promise(resolve => setTimeout(resolve, 80));
+  if (!clickAccessibility(category)) {
+    console.error(`Could not find the Settings category "${category}"`);
+    process.exit(1);
+  }
+  await new Promise(resolve => setTimeout(resolve, 140));
+  const count = dom.window.document.querySelectorAll(`[role="${role}"]`).length;
+  if (count < minimum) {
+    console.error(
+      `${category} has ${count} ${role} controls, expected at least ${minimum}`,
+    );
+    process.exit(1);
+  }
+  console.log(`OK — ${category} has ${count} real ${role} controls`);
+}
+
+// A category back button returns to the index, not directly to chat.
+click('Settings');
+await new Promise(resolve => setTimeout(resolve, 80));
+clickAccessibility('Appearance');
+await new Promise(resolve => setTimeout(resolve, 120));
+if (!clickAccessibility('Back to Settings')) {
+  console.error('The category screen has no Back to Settings button');
+  process.exit(1);
+}
+await new Promise(resolve => setTimeout(resolve, 120));
+settingsBody = renderedText();
+if (!settingsBody.includes('Persona') || !settingsBody.includes('Agent mode')) {
+  console.error('Back to Settings did not restore the Settings index');
+  process.exit(1);
+}
+console.log('OK — category back navigation returns to the Settings index');
 
 // The cloud providers have to be there, and opening one has to reach its
 // key field. A provider list that does not open is a dead end.

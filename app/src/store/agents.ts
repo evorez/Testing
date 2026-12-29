@@ -118,6 +118,9 @@ export async function loadAgents(): Promise<AgentPreset[]> {
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return BUILTIN_AGENTS;
     const valid = parsed.filter(isValidPreset);
+    // An intentionally empty list is a valid saved state after the user
+    // deletes every agent. Only a missing/corrupt value restores defaults.
+    if (parsed.length === 0) return [];
     return valid.length > 0 ? valid : BUILTIN_AGENTS;
   } catch {
     return BUILTIN_AGENTS;
@@ -200,9 +203,32 @@ export function applyAgent<S extends { systemPrompt: string; temperature: number
   };
 }
 
-/** Builtins cannot be deleted (they can be duplicated and edited). */
-export function removeAgent(agents: AgentPreset[], id: string): AgentPreset[] {
+/**
+ * Remove an agent. The default keeps the original built-in protection for
+ * callers that rely on it; the Settings flow opts in explicitly and offers
+ * restoreBuiltinAgents, so its Delete buttons work for every card.
+ */
+export function removeAgent(
+  agents: AgentPreset[],
+  id: string,
+  { allowBuiltin = false }: { allowBuiltin?: boolean } = {},
+): AgentPreset[] {
   const target = agents.find(a => a.id === id);
-  if (!target || target.builtin) return agents;
+  if (!target || (target.builtin && !allowBuiltin)) return agents;
   return agents.filter(a => a.id !== id);
+}
+
+/** Restore any missing built-in presets without duplicating custom agents. */
+export function restoreBuiltinAgents(
+  agents: AgentPreset[],
+): AgentPreset[] {
+  const ids = new Set(agents.map(agent => agent.id));
+  const restored = [...agents];
+  for (const builtin of BUILTIN_AGENTS) {
+    if (ids.has(builtin.id)) continue;
+    if (restored.length >= MAX_AGENTS) break;
+    restored.push(builtin);
+    ids.add(builtin.id);
+  }
+  return restored;
 }

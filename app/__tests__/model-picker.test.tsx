@@ -25,6 +25,15 @@ const MODELS = [
   model('c', 'Gamma On Device'),
 ];
 
+const mountedTrees: ReactTestRenderer.ReactTestRenderer[] = [];
+
+afterEach(async () => {
+  await ReactTestRenderer.act(async () => {
+    for (const tree of mountedTrees) tree.unmount();
+  });
+  mountedTrees.length = 0;
+});
+
 function collectText(node: any): string[] {
   if (node == null) return [];
   if (typeof node === 'string') return [node];
@@ -51,6 +60,7 @@ async function renderSheet(downloadedIds: string[]) {
     );
   });
 
+  mountedTrees.push(tree!);
   return collectText(tree!.toJSON());
 }
 
@@ -92,6 +102,7 @@ describe('model picker search (V2 section 10)', () => {
         </ThemeProvider>,
       );
     });
+    mountedTrees.push(tree!);
     return tree!;
   }
 

@@ -58,7 +58,8 @@ test('renders the app shell without crashing', async () => {
   expect(labels).toContain('Open menu');
   expect(labels).toContain('Find in this chat');
   expect(labels).toContain('Persona settings');
-  expect(labels).toContain('OpenAI connector settings');
+  expect(labels).not.toContain('OpenAI connector settings');
+  expect(texts).not.toContain('MCP connectors');
   expect(labels).not.toContain('Chat controls');
   expect(labels).not.toContain('Search models');
 });

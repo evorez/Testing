@@ -24,6 +24,7 @@ import { AppProvider } from '../../app/src/store/AppContext';
 import { ChatScreen } from '../../app/src/screens/ChatScreen';
 import { ModelsScreen } from '../../app/src/screens/ModelsScreen';
 import { SettingsScreen } from '../../app/src/screens/SettingsScreen';
+import type { SettingsCategory } from '../../app/src/screens/settingsCategories';
 import { CloudScreen } from '../../app/src/screens/CloudScreen';
 import { ModelPickerSheet } from '../../app/src/components/ModelPickerSheet';
 import { Drawer } from '../../app/src/components/Drawer';
@@ -53,12 +54,19 @@ export function Preview() {
   const [screen, setScreen] = useState<Screen>('chat');
   const [mode, setMode] = useState<'light' | 'dark'>('light');
   const [cloudProviderId, setCloudProviderId] = useState<string>();
+  const [settingsCategory, setSettingsCategory] =
+    useState<SettingsCategory>('home');
+  const openSettings = (focus?: 'persona' | 'agents') => {
+    setSettingsCategory(focus ?? 'home');
+    setScreen('settings');
+  };
   const openCloud = (providerId?: string) => {
     setCloudProviderId(providerId);
     setScreen('cloud');
   };
   const selectScreen = (next: Screen) => {
     if (next === 'cloud') setCloudProviderId(undefined);
+    if (next === 'settings') setSettingsCategory('home');
     setScreen(next);
   };
 
@@ -76,13 +84,20 @@ export function Preview() {
               {screen === 'models' ? (
                 <ModelsScreen />
               ) : screen === 'settings' ? (
-                <SettingsScreen onOpenCloud={() => openCloud()} />
+                <SettingsScreen
+                  category={settingsCategory}
+                  onOpenCategory={setSettingsCategory}
+                  onBack={() => setScreen('chat')}
+                  onOpenCloud={() => openCloud()}
+                  onOpenModels={() => setScreen('models')}
+                />
               ) : screen === 'cloud' ? (
                 <CloudScreen
                   key={cloudProviderId ?? 'all-providers'}
                   initialProviderId={cloudProviderId}
                   onBack={() => {
                     setCloudProviderId(undefined);
+                    setSettingsCategory('home');
                     setScreen('settings');
                   }}
                 />
@@ -91,7 +106,7 @@ export function Preview() {
               ) : (
                 <ChatScreen
                   onOpenModels={() => setScreen('models')}
-                  onOpenCloud={openCloud}
+                  onOpenSettings={openSettings}
                 />
               )}
             </View>
@@ -115,6 +130,7 @@ export function Preview() {
               onSelect={() => setScreen('chat')}
               onClose={() => setScreen('chat')}
               onNewChat={() => setScreen('chat')}
+              onOpenSettings={openSettings}
               onDelete={() => {}}
             />
           </Phone>

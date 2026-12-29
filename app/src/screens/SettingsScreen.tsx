@@ -1,15 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
+  Animated,
   Pressable,
   ScrollView,
-  Share,
-  Linking,
   Alert,
   StyleSheet,
   Text,
   TextInput,
   View,
-  type ScrollViewInstance,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../store/AppContext';
@@ -53,6 +52,13 @@ import {
   loadBenchmarks,
   type BenchmarkResult,
 } from '../store/benchmarks';
+import { AgentSettings } from './AgentSettings';
+import { SettingsHome } from './SettingsHome';
+import { SettingsSections } from './SettingsSections';
+import {
+  SETTINGS_CATEGORY_TITLES,
+  type SettingsCategory,
+} from './settingsCategories';
 
 /**
  * The settings screen.
@@ -122,6 +128,8 @@ export function SettingsScreen({
   onOpenCloud,
   onOpenModels,
   onBack,
+  category,
+  onOpenCategory,
   initialFocus,
 }: {
   /** Opens the cloud model providers. */
@@ -129,35 +137,74 @@ export function SettingsScreen({
   /** Opens Model Hub (used by Model Doctor recovery actions). */
   onOpenModels?: () => void;
   onBack?: () => void;
+  /** The visible category. Omit for standalone, internal navigation. */
+  category?: SettingsCategory;
+  onOpenCategory?: (category: SettingsCategory) => void;
+  /** @deprecated Use category; retained for existing callers. */
   initialFocus?: 'persona' | 'agents';
 }) {
   const theme = useTheme();
-  const scrollRef = useRef<ScrollViewInstance>(null);
-  const focusOffsets = useRef({ persona: 0, agents: 0 });
-  const sectionOffsets = useRef<Record<string, number>>({});
-  const focusScrolled = useRef(false);
+  const [internalCategory, setInternalCategory] = useState<SettingsCategory>(
+    category ?? initialFocus ?? 'home',
+  );
+  const activeCategory = category ?? internalCategory;
+  const transition = useRef(new Animated.Value(1)).current;
+  // null means the platform preference has not arrived yet. Do not start
+  // an animation until we know whether reduced motion was requested.
+  const reduceMotion = useRef<boolean | null>(null);
 
-  const scrollToSection = useCallback((name: string) => {
-    const y = sectionOffsets.current[name];
-    if (y != null) scrollRef.current?.scrollTo({ y, animated: true });
-  }, []);
+  const navigate = useCallback(
+    (next: SettingsCategory) => {
+      setInternalCategory(next);
+      onOpenCategory?.(next);
+    },
+    [onOpenCategory],
+  );
+
+  const goBack = useCallback(() => {
+    if (activeCategory !== 'home') {
+      navigate('home');
+      return;
+    }
+    onBack?.();
+  }, [activeCategory, navigate, onBack]);
 
   useEffect(() => {
-    focusScrolled.current = false;
-  }, [initialFocus]);
+    let alive = true;
+    const applyPreference = (value: boolean) => {
+      if (!alive) return;
+      reduceMotion.current = value;
+      if (value) {
+        transition.stopAnimation();
+        transition.setValue(1);
+      }
+    };
+    AccessibilityInfo.isReduceMotionEnabled().then(applyPreference);
+    const subscription = AccessibilityInfo.addEventListener(
+      'reduceMotionChanged',
+      applyPreference,
+    );
+    return () => {
+      alive = false;
+      subscription?.remove();
+    };
+  }, [transition]);
 
-  const scrollToInitialFocus = useCallback(() => {
-    if (!initialFocus || focusScrolled.current) return;
-    // onContentSizeChange can fire before the target section's onLayout.
-    // Wait for a real offset instead of scrolling to the top once and
-    // marking the navigation request as handled.
-    if (focusOffsets.current[initialFocus] <= 0) return;
-    focusScrolled.current = true;
-    scrollRef.current?.scrollTo({
-      y: focusOffsets.current[initialFocus],
-      animated: false,
+  useEffect(() => {
+    transition.stopAnimation();
+    if (reduceMotion.current !== false) {
+      transition.setValue(1);
+      return;
+    }
+    transition.setValue(0);
+    const animation = Animated.timing(transition, {
+      toValue: 1,
+      duration: 180,
+      useNativeDriver: true,
     });
-  }, [initialFocus]);
+    animation.start();
+    return () => animation.stop();
+  }, [activeCategory, transition]);
 
   const {
     settings,
@@ -168,7 +215,6 @@ export function SettingsScreen({
     cloudProviders,
     selectedModel,
     ensureModelLoaded,
-    agents,
     activeAgent,
     memories,
     turnMemories,
@@ -182,33 +228,7 @@ export function SettingsScreen({
     addDocumentAction,
     deleteDocumentAction,
     setPendingQuote,
-    updateAgentAction,
-    duplicateAgentAction,
-    deleteAgentAction,
   } = useApp();
-
-  // ── custom agents (V2 section 15) ──────────────────────────────
-  const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
-  const [agentDraft, setAgentDraft] = useState<{
-    name: string;
-    personality: string;
-    instructions: string;
-    tempOn: boolean;
-    temp: number;
-  }>({ name: '', personality: '', instructions: '', tempOn: false, temp: 0.7 });
-
-  const startEditingAgent = (id: string) => {
-    const agent = agents.find(a => a.id === id);
-    if (!agent) return;
-    setEditingAgentId(id);
-    setAgentDraft({
-      name: agent.name,
-      personality: agent.personality,
-      instructions: agent.instructions,
-      tempOn: agent.temperature != null,
-      temp: agent.temperature ?? settings.temperature,
-    });
-  };
 
   // ── voice (V2 section 20) ──────────────────────────────────────
   const [voiceList, setVoiceList] = useState<VoiceInfo[] | null>(null);
@@ -348,17 +368,6 @@ export function SettingsScreen({
       contextSize: settings.contextSize,
     });
   })();
-
-  const saveAgentDraft = () => {
-    if (!editingAgentId) return;
-    updateAgentAction(editingAgentId, {
-      name: agentDraft.name,
-      personality: agentDraft.personality,
-      instructions: agentDraft.instructions,
-      temperature: agentDraft.tempOn ? agentDraft.temp : null,
-    });
-    setEditingAgentId(null);
-  };
 
   // ── Model Doctor (V2 section 09) ───────────────────────────────
   // Explicitly run: it stats model files, which is real work.
@@ -501,49 +510,48 @@ export function SettingsScreen({
       style={[styles.safe, { backgroundColor: theme.canvas }]}
       edges={['top']}
     >
-      <EvorezHeader
-        title="Settings"
-        onBack={onBack}
-        layout="stacked"
-        backCircle
-      />
-      <ScrollView
-        ref={scrollRef}
-        onContentSizeChange={scrollToInitialFocus}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
+      <Animated.View
+        style={[
+          styles.transition,
+          {
+            opacity: transition,
+            transform: [
+              {
+                translateY: transition.interpolate({
+                  inputRange: [0, 1],
+                  outputRange: [8, 0],
+                }),
+              },
+            ],
+          },
+        ]}
       >
-        <EvorezSection title="AI & Models">
-          <EvorezRow
-            title="Assistants"
-            icon="person"
-            onPress={() => scrollToSection('agents')}
-          />
-          <EvorezRow
-            title="Local models"
-            icon="cpu"
-            onPress={onOpenModels}
-          />
-          <EvorezRow
-            title="Cloud models"
-            icon="cloud"
-            value={providerCount ? String(providerCount) : undefined}
-            onPress={onOpenCloud}
-          />
-          <EvorezRow
-            title="Inference settings"
-            icon="sliders"
-            onPress={() => scrollToSection('generation')}
-            last
-          />
-        </EvorezSection>
-
+        <EvorezHeader
+          title={SETTINGS_CATEGORY_TITLES[activeCategory]}
+          onBack={activeCategory === 'home' ? onBack : goBack}
+          backLabel={activeCategory === 'home' ? 'Back to chat' : 'Back to Settings'}
+          layout={activeCategory === 'home' ? 'stacked' : 'inline'}
+          backCircle
+        />
+        <ScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}
+        >
+          {activeCategory === 'home' ? (
+            <SettingsHome
+              onOpenCategory={navigate}
+              onOpenModels={onOpenModels}
+              onOpenCloud={onOpenCloud}
+            />
+          ) : null}
+          {activeCategory !== 'home' ? (
+            <SettingsSections category={activeCategory}>
         <EvorezSection title="App">
           <EvorezRow
             title="Theme"
             icon="sparkle"
             value={settings.theme === 'system' ? 'System' : settings.theme === 'dark' ? 'Dark' : 'Light'}
-            onPress={() => scrollToSection('appearance')}
+            onPress={() => navigate('appearance')}
           />
           <EvorezRow
             title="Notifications"
@@ -559,54 +567,6 @@ export function SettingsScreen({
           />
         </EvorezSection>
 
-        <EvorezSection title="Support & Legal">
-          <EvorezRow
-            title="Support"
-            icon="mail"
-            external
-            onPress={() => Linking.openURL('https://github.com/evorez/Evorez-Ai')}
-          />
-          <EvorezRow
-            title="Terms"
-            icon="document"
-            external
-            onPress={() => Alert.alert('Terms', 'No legal terms document is bundled in this build.')}
-          />
-          <EvorezRow
-            title="Privacy"
-            icon="shield"
-            external
-            onPress={() => Alert.alert('Privacy', 'Model files and chats stay on this device unless you explicitly choose a cloud provider.')}
-            last
-          />
-        </EvorezSection>
-
-        <EvorezSection title="Community">
-          <EvorezRow
-            title="Share the app"
-            icon="share"
-            onPress={() => Share.share({ message: 'Evorez Ai' })}
-          />
-          <EvorezRow
-            title="Rate us"
-            icon="star"
-            external
-            onPress={() => Linking.openURL('https://github.com/evorez/Evorez-Ai')}
-          />
-          <EvorezRow
-            title="Follow Evorez Ai on GitHub"
-            icon="share"
-            external
-            onPress={() => Linking.openURL('https://github.com/evorez/Evorez-Ai')}
-            last
-          />
-        </EvorezSection>
-
-        <View
-          onLayout={event => {
-            sectionOffsets.current.appearance = event.nativeEvent.layout.y;
-          }}
-        >
         <ListSection header="Appearance">
           <IOSSegmented
             value={settings.theme}
@@ -618,7 +578,6 @@ export function SettingsScreen({
             onChange={key => updateSettings({ theme: key as ThemePreference })}
           />
         </ListSection>
-        </View>
 
         <ListSection header="Cloud models">
           <ListRow
@@ -667,19 +626,13 @@ export function SettingsScreen({
           />
         </ListSection>
 
-        <View
-          onLayout={event => {
-            focusOffsets.current.persona = event.nativeEvent.layout.y;
-            scrollToInitialFocus();
-          }}
-        >
         <ListSection header="Persona">
           <View style={styles.personaHead}>
             <View style={[styles.switchIcon, { backgroundColor: '#5E5CE6' }]}>
               <Icon name="person" size={16} color="#FFFFFF" />
             </View>
             <Text style={[styles.personaLabel, { color: theme.ink }]}>
-              System prompt
+              System instructions
             </Text>
           </View>
           <TextInput
@@ -694,18 +647,12 @@ export function SettingsScreen({
             value={settings.systemPrompt}
             onChangeText={t => updateSettings({ systemPrompt: t })}
             multiline
-            placeholder="System prompt"
+            placeholder="System instructions"
             placeholderTextColor={theme.inkFaint}
             accessibilityLabel="System prompt"
           />
         </ListSection>
-        </View>
 
-        <View
-          onLayout={event => {
-            sectionOffsets.current.generation = event.nativeEvent.layout.y;
-          }}
-        >
         <ListSection header="Generation">
           <IOSSlider
             label="Temperature"
@@ -737,7 +684,6 @@ export function SettingsScreen({
             }
           />
         </ListSection>
-        </View>
 
         <ListSection header="Performance">
           <View style={styles.profileRow}>
@@ -1094,221 +1040,7 @@ export function SettingsScreen({
           />
         </ListSection>
 
-        <View
-          onLayout={event => {
-            focusOffsets.current.agents = event.nativeEvent.layout.y;
-            sectionOffsets.current.agents = event.nativeEvent.layout.y;
-            scrollToInitialFocus();
-          }}
-        >
-        <ListSection header="Agents">
-          <ListRow
-            title="No agent"
-            detail="Plain chat with your system prompt and settings."
-            value={settings.activeAgentId == null ? 'Active' : undefined}
-            onPress={() => updateSettings({ activeAgentId: null })}
-          />
-          {agents.map((agent, i) => {
-            const isActive = settings.activeAgentId === agent.id;
-            const isEditing = editingAgentId === agent.id;
-            return (
-              <ListRow
-                key={agent.id}
-                title={agent.name}
-                detail={`${agent.description} · ${agent.personality}`}
-                value={
-                  isActive
-                    ? 'Active'
-                    : agent.temperature != null
-                      ? `temp ${agent.temperature}`
-                      : undefined
-                }
-                onPress={() => updateSettings({ activeAgentId: agent.id })}
-                last={i === agents.length - 1 && !isEditing}
-              >
-                <View style={styles.agentButtons}>
-                  <Pressable
-                    onPress={() =>
-                      isEditing
-                        ? setEditingAgentId(null)
-                        : startEditingAgent(agent.id)
-                    }
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      isEditing
-                        ? `Cancel editing ${agent.name}`
-                        : `Edit ${agent.name}`
-                    }
-                    style={[
-                      styles.profileChip,
-                      {
-                        borderColor: theme.border,
-                        backgroundColor: theme.surface,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.profileChipText,
-                        { color: theme.accent },
-                      ]}
-                    >
-                      {isEditing ? 'Close' : 'Edit'}
-                    </Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => duplicateAgentAction(agent.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Duplicate ${agent.name}`}
-                    style={[
-                      styles.profileChip,
-                      {
-                        borderColor: theme.border,
-                        backgroundColor: theme.surface,
-                      },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.profileChipText,
-                        { color: theme.accent },
-                      ]}
-                    >
-                      Duplicate
-                    </Text>
-                  </Pressable>
-                  {!agent.builtin ? (
-                    <Pressable
-                      onPress={() => deleteAgentAction(agent.id)}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Delete ${agent.name}`}
-                      style={[
-                        styles.profileChip,
-                        {
-                          borderColor: theme.danger,
-                          backgroundColor: theme.surface,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.profileChipText,
-                          { color: theme.danger },
-                        ]}
-                      >
-                        Delete
-                      </Text>
-                    </Pressable>
-                  ) : null}
-                </View>
-                {isEditing ? (
-                  <View style={styles.agentEditor}>
-                    <Text
-                      style={[styles.agentFieldLabel, { color: theme.inkFaint }]}
-                    >
-                      Name
-                    </Text>
-                    <TextInput
-                      value={agentDraft.name}
-                      onChangeText={name =>
-                        setAgentDraft(d => ({ ...d, name }))
-                      }
-                      accessibilityLabel="Agent name"
-                      autoCorrect={false}
-                      style={[
-                        styles.agentInput,
-                        { color: theme.ink, borderColor: theme.border },
-                      ]}
-                    />
-                    <Text
-                      style={[styles.agentFieldLabel, { color: theme.inkFaint }]}
-                    >
-                      Personality
-                    </Text>
-                    <TextInput
-                      value={agentDraft.personality}
-                      onChangeText={personality =>
-                        setAgentDraft(d => ({ ...d, personality }))
-                      }
-                      accessibilityLabel="Agent personality"
-                      autoCorrect={false}
-                      style={[
-                        styles.agentInput,
-                        { color: theme.ink, borderColor: theme.border },
-                      ]}
-                    />
-                    <Text
-                      style={[styles.agentFieldLabel, { color: theme.inkFaint }]}
-                    >
-                      Instructions
-                    </Text>
-                    <TextInput
-                      value={agentDraft.instructions}
-                      onChangeText={instructions =>
-                        setAgentDraft(d => ({ ...d, instructions }))
-                      }
-                      accessibilityLabel="Agent instructions"
-                      multiline
-                      autoCorrect={false}
-                      style={[
-                        styles.agentInput,
-                        styles.agentInputMulti,
-                        { color: theme.ink, borderColor: theme.border },
-                      ]}
-                    />
-                    <SwitchRow
-                      title="Override temperature"
-                      detail={
-                        agentDraft.tempOn
-                          ? undefined
-                          : 'Off uses the chat temperature setting.'
-                      }
-                      value={agentDraft.tempOn}
-                      onValueChange={tempOn =>
-                        setAgentDraft(d => ({ ...d, tempOn }))
-                      }
-                    />
-                    {agentDraft.tempOn ? (
-                      <IOSSlider
-                        label="Agent temperature"
-                        value={agentDraft.temp}
-                        min={0}
-                        max={2}
-                        step={0.1}
-                        format={v => v.toFixed(1)}
-                        onChange={temp =>
-                          setAgentDraft(d => ({ ...d, temp }))
-                        }
-                      />
-                    ) : null}
-                    <Pressable
-                      onPress={saveAgentDraft}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Save ${agent.name}`}
-                      style={[
-                        styles.profileChip,
-                        {
-                          borderColor: theme.border,
-                          backgroundColor: theme.accentWash,
-                        },
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.profileChipText,
-                          { color: theme.accent },
-                        ]}
-                      >
-                        Save agent
-                      </Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-              </ListRow>
-            );
-          })}
-        </ListSection>
-        </View>
+        <AgentSettings />
 
         <ListSection header="Voice">
           <View style={styles.profileRow}>
@@ -1800,15 +1532,19 @@ export function SettingsScreen({
         </ListSection>
 
         <ListSection header="About">
-          <ListRow title="Version" value="0.5.0" last />
+          <ListRow title="Version" value="0.5.2" last />
         </ListSection>
-      </ScrollView>
+            </SettingsSections>
+          ) : null}
+        </ScrollView>
+      </Animated.View>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
+  transition: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
 
   segmented: {

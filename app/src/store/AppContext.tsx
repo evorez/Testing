@@ -53,6 +53,7 @@ import {
   saveAgents,
   duplicateAgent as buildDuplicateAgent,
   removeAgent as buildRemoveAgent,
+  restoreBuiltinAgents as buildRestoreBuiltinAgents,
   updateAgent as buildUpdateAgent,
   type AgentPreset,
 } from './agents';
@@ -110,6 +111,7 @@ type AppContextValue = {
   ) => void;
   duplicateAgentAction: (id: string) => void;
   deleteAgentAction: (id: string) => void;
+  restoreBuiltinAgentsAction: () => void;
   memories: MemoryEntry[];
   /** Memories this turn may include (scope + budget applied). */
   turnMemories: MemoryEntry[];
@@ -516,7 +518,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const deleteAgentAction = useCallback(
     (id: string) => {
       setAgents(prev => {
-        const next = buildRemoveAgent(prev, id);
+        const next = buildRemoveAgent(prev, id, { allowBuiltin: true });
         void saveAgents(next);
         return next;
       });
@@ -527,6 +529,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [updateSettings],
   );
+
+  const restoreBuiltinAgentsAction = useCallback(() => {
+    setAgents(prev => {
+      const next = buildRestoreBuiltinAgents(prev);
+      void saveAgents(next);
+      return next;
+    });
+  }, []);
 
   const createProjectAction = useCallback(
     (name: string): boolean => {
@@ -888,6 +898,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateAgentAction,
       duplicateAgentAction,
       deleteAgentAction,
+      restoreBuiltinAgentsAction,
       memories,
       turnMemories,
       addMemoryAction,
@@ -939,6 +950,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       updateAgentAction,
       duplicateAgentAction,
       deleteAgentAction,
+      restoreBuiltinAgentsAction,
       memories,
       turnMemories,
       addMemoryAction,

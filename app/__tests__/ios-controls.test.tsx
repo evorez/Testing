@@ -365,8 +365,18 @@ describe('the settings screen', () => {
     expect(text.filter(t => t.trim() === '−')).toHaveLength(0);
   });
 
-  it('has real sliders and real switches', async () => {
-    const { tree } = await render(wrapWithStore(<SettingsScreen />));
+  it('has real sliders and real switches on their category screens', async () => {
+    const { tree } = await render(
+      wrapWithStore(
+        <>
+          <SettingsScreen category="generation" />
+          <SettingsScreen category="performance" />
+          <SettingsScreen category="agentMode" />
+          <SettingsScreen category="cloud" />
+          <SettingsScreen category="spending" />
+        </>,
+      ),
+    );
     const json = tree.toJSON();
 
     const sliders: any[] = [];
