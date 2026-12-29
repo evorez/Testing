@@ -218,6 +218,29 @@ jobs:
         working-directory: app/android
         run: echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
 
+      - name: Create ephemeral non-debug release signing key
+        working-directory: app/android
+        env:
+          RELEASE_KEYSTORE: ${{ runner.temp }}/evorez-v0.6.0-temporary.keystore
+        run: |
+          set -euo pipefail
+          password="$(openssl rand -hex 32)"
+          keytool -genkeypair -v \
+            -keystore "$RELEASE_KEYSTORE" \
+            -storepass "$password" \
+            -keypass "$password" \
+            -alias evorez-temporary-release \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=Evorez AI Temporary Release, OU=CI, O=Evorez AI"
+          # This file is changed only in the CI checkout and is never committed.
+          cat >> gradle.properties <<EOF
+          PHONEAI_UPLOAD_STORE_FILE=$RELEASE_KEYSTORE
+          PHONEAI_UPLOAD_STORE_PASSWORD=$password
+          PHONEAI_UPLOAD_KEY_ALIAS=evorez-temporary-release
+          PHONEAI_UPLOAD_KEY_PASSWORD=$password
+          EOF
+          echo "Created an ephemeral non-debug signing key for CI; no key material was committed."
+
       - name: Build release APK
         working-directory: app/android
         env:
@@ -227,7 +250,7 @@ jobs:
           # OpenCL kernels. llama.rn's JSI wrapper — the only part our patch
           # touches on the C++ side — is always compiled from source, so the
           # patch is in the APK either way.
-          ORG_GRADLE_PROJECT_rnllamaVariants: rnllama,rnllama_v8_2_dotprod_i8mm,rnllama_x86_64
+          ORG_GRADLE_PROJECT_rnllamaVariants: rnllama,rnllama_v8_2_dotprod_i8mm
         run: |
           set -o pipefail
           ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../gradle-build.log || {
@@ -286,29 +309,18 @@ jobs:
           # Always surface it in the job summary.
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
 
-          # ...and publish it as a release asset for tag builds.
-          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
-            if ! gh release view "${GITHUB_REF_NAME}" > /dev/null 2>&1; then
-              gh release create "${GITHUB_REF_NAME}" \
-                --title "${GITHUB_REF_NAME}" \
-                --notes "Evorez Ai ${GITHUB_REF_NAME}" \
-                --target "${GITHUB_SHA}"
-            fi
-            gh release upload "${GITHUB_REF_NAME}" "$REPORT" \
-              --clobber \
-              || echo "::warning::Could not attach the diagnostics to the release"
-          fi
+          # Never create or modify a release from a failed build. The final
+          # publish step runs only after every APK check has passed.
 
-      - name: Name the APK
+      - name: Name the APK and write its checksum
         run: |
           set -euo pipefail
-          cd app/android/app/build/outputs/apk/release
-          mv -f ./*.apk "Evorez Ai.apk"
-          ls -la
+          node app/scripts/package-release-apk.js
+          ls -la app/android/app/build/outputs/apk/release
 
-      # Both supported ABIs are 64-bit. Reject any other native ABI before
-      # uploading the artifact so a release cannot silently contain 32-bit code.
-      - name: Verify APK uses only 64-bit ABIs
+      # The release contract is a single ARM64-only artifact. Reject x86_64
+      # and every other ABI before any release publication step can run.
+      - name: Verify ARM64-only APK
         if: success()
         run: |
           set -euo pipefail
@@ -323,16 +335,15 @@ jobs:
             exit 1
           fi
           ABIS=$(printf '%s\n' "$LIBRARIES" | awk -F/ 'NF >= 3 {print $2}' | sort -u)
-          if [ -z "$ABIS" ]; then
-            echo "::error::Could not determine the APK native ABIs"
+          if [ "$ABIS" != "arm64-v8a" ]; then
+            echo "::error::Expected only arm64-v8a native libraries, found: $ABIS"
             exit 1
           fi
-          INVALID=$(printf '%s\n' "$ABIS" | grep -Ev '^(arm64-v8a|x86_64)$' || true)
-          if [ -n "$INVALID" ]; then
-            echo "::error::APK contains non-64-bit native ABIs: $INVALID"
+          if printf '%s\n' "$LIBRARIES" | grep -q '^lib/x86_64/'; then
+            echo "::error::APK contains x86_64 native libraries"
             exit 1
           fi
-          echo "::notice::APK native ABIs: $(printf '%s\n' "$ABIS" | tr '\n' ' ')"
+          echo "::notice::APK native ABI: $ABIS"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -341,45 +352,47 @@ jobs:
           path: app/android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-      - name: Attach APK to release
-        if: success() && startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: app/android/app/build/outputs/apk/release/*.apk
-          fail_on_unmatched_files: true
-          body: |
-            ## Evorez Ai release APK
-
-            Install with `adb install -r "Evorez.Ai.apk"`, or copy it to the
-            phone and open it (enable "install from unknown sources").
-
-            This is signed with the **debug** keystore so it is installable
-            immediately. For a release build with your own keystore, follow
-            `docs/BUILD_APK.md` — it's a few commands and takes a minute.
-
-            Models are downloaded from HuggingFace on first run; none are
-            bundled in the APK.
-
-            GitHub stores spaces in asset names as dots, so the download is
-            called `Evorez.Ai.apk`. The app on the home screen is called
-            **Evorez Ai**.
-
-      # Check the APK that is about to be published: the native libraries it
-      # carries and the patch that was supposed to end up in it. The report
-      # is attached to the release and posted as a comment, so it can be read
-      # without downloading the APK.
-      - name: Verify the APK
-        if: success() && startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
+      # Verify the exact artifact before creating or editing a release.
+      - name: Verify signed ARM64 release APK
+        if: success()
         run: |
-          set -uo pipefail
+          set -euo pipefail
 
-          APK=$(ls app/android/app/build/outputs/apk/release/*.apk | head -1)
+          APK_DIR="app/android/app/build/outputs/apk/release"
+          APK=$(find "$APK_DIR" -maxdepth 1 -type f -name 'Evorez-Ai-v*-arm64-v8a.apk' | head -1)
+          if [ -z "$APK" ]; then
+            echo "::error::No release-contract APK was found"
+            exit 1
+          fi
           REPORT="$RUNNER_TEMP/apk-verification.md"
+          APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -1)
+          if [ -z "$APKSIGNER" ]; then
+            echo "::error::apksigner was not found"
+            exit 1
+          fi
+          SIGNING_INFO="$($APKSIGNER verify --verbose --print-certs "$APK")"
+          printf '%s\n' "$SIGNING_INFO"
+          if ! grep -q 'Evorez AI Temporary Release' <<<"$SIGNING_INFO"; then
+            echo "::error::APK was not signed by the ephemeral release key"
+            exit 1
+          fi
+          if grep -Eiq 'Android Debug|androiddebugkey' <<<"$SIGNING_INFO"; then
+            echo "::error::APK uses the debug signing identity"
+            exit 1
+          fi
+          if ! grep -q ':app:minifyReleaseWithR8' app/gradle-build.log; then
+            echo "::error::The R8 minification task did not run"
+            exit 1
+          fi
 
           LIBRARIES=$(unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sort)
+          ABIS=$(printf '%s\n' "$LIBRARIES" | awk -F/ 'NF >= 3 {print $2}' | sort -u)
+          if [ "$ABIS" != "arm64-v8a" ]; then
+            echo "::error::Expected arm64-v8a only, found: $ABIS"
+            exit 1
+          fi
           SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          (cd "$APK_DIR" && sha256sum "$(basename "$APK")" > SHA256SUMS.txt)
 
           # The SoC pattern of our patch lives in RNLlama.java, so it ends up
           # in classes.dex. The unpatched pattern ends the model list with
@@ -401,9 +414,7 @@ jobs:
             lib/arm64-v8a/librnllama.so \
             lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so \
             lib/arm64-v8a/librnllama_jni.so \
-            lib/arm64-v8a/librnllama_jni_v8_2_dotprod_i8mm.so \
-            lib/x86_64/librnllama_x86_64.so \
-            lib/x86_64/librnllama_jni_x86_64.so; do
+            lib/arm64-v8a/librnllama_jni_v8_2_dotprod_i8mm.so; do
             COUNT=$(printf '%s\n' "$LIBRARIES" | grep -cxF "$library" || true)
             if [ "${COUNT:-0}" = "0" ]; then
               MISSING="${MISSING} ${library}"
@@ -415,6 +426,9 @@ jobs:
             echo
             echo "- APK: \`$(basename "$APK")\` ($(stat -c %s "$APK") bytes)"
             echo "- SHA-256: \`$SHA\`"
+            echo "- Signing: ephemeral non-debug CI key; apksigner verify passed"
+            echo "- Native ABI: arm64-v8a only"
+            echo "- Optimization: R8 minification task completed"
             echo "- llama.rn patch in the APK: ${PATCHED}"
             if [ -n "$MISSING" ]; then
               echo "- Missing native libraries:${MISSING}"
@@ -437,19 +451,6 @@ jobs:
 
           cat "$REPORT" >> "$GITHUB_STEP_SUMMARY"
 
-          gh release upload "${GITHUB_REF_NAME}" "$REPORT" \
-            --clobber \
-            || echo "::warning::Could not attach the verification report"
-
-          # The release notes are the one place the report can be read
-          # without downloading the APK or the report itself.
-          gh release view "${GITHUB_REF_NAME}" --json body --jq .body \
-            > "$RUNNER_TEMP/release-body.md" || echo "" > "$RUNNER_TEMP/release-body.md"
-          printf '\n\n' >> "$RUNNER_TEMP/release-body.md"
-          cat "$REPORT" >> "$RUNNER_TEMP/release-body.md"
-          gh release edit "${GITHUB_REF_NAME}" --notes-file "$RUNNER_TEMP/release-body.md" \
-            || echo "::warning::Could not add the report to the release notes"
-
           if [ -n "$MISSING" ]; then
             echo "::error::The APK is missing native libraries:${MISSING}"
             exit 1
@@ -458,6 +459,58 @@ jobs:
             echo "::error::The APK does not contain the llama.rn patch"
             exit 1
           fi
+
+      # Publication is deliberately last: no release exists if any check above
+      # failed. The screenshot requirement was explicitly waived for v0.6.0.
+      - name: Publish release APK, checksum, and notes
+        if: success() && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./app/package.json').version")"
+          TAG="v${VERSION}"
+          if [ "$GITHUB_REF_NAME" != "$TAG" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package version $TAG"
+            exit 1
+          fi
+          APK_DIR="app/android/app/build/outputs/apk/release"
+          APK="$APK_DIR/Evorez-Ai-v${VERSION}-arm64-v8a.apk"
+          CHECKSUM="$APK_DIR/SHA256SUMS.txt"
+          REPORT="$RUNNER_TEMP/apk-verification.md"
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          {
+            echo "## Evorez AI $TAG"
+            echo
+            echo "This release contains the inference-context and download-resume hardening, secure provider storage, and the existing Composer/material updates."
+            echo
+            echo "- APK: Evorez-Ai-v${VERSION}-arm64-v8a.apk"
+            echo "- Download: https://github.com/evorez/Evorez-Ai/releases/download/$TAG/Evorez-Ai-v${VERSION}-arm64-v8a.apk"
+            echo "- SHA-256: $SHA"
+            echo "- Signing: temporary non-debug CI key for this release only. A later APK signed with a different production key requires uninstall/reinstall."
+            echo "- Screenshots: not included; the screenshot requirement was explicitly waived for this release."
+            echo "- Models are downloaded from HuggingFace on first run; none are bundled."
+            echo
+            echo '```sh'
+            echo 'sha256sum -c SHA256SUMS.txt'
+            echo '```'
+            echo
+            cat "$REPORT"
+          } > "$NOTES"
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" \
+              --title "Evorez AI $TAG" \
+              --notes-file "$NOTES" \
+              --target "$GITHUB_SHA" \
+              --draft
+          fi
+          gh release upload "$TAG" "$APK" "$CHECKSUM" "$REPORT" "$NOTES" --clobber
+          # Keep a newly created release private until every asset is present.
+          gh release edit "$TAG" --draft=false --notes-file "$NOTES"
 
   verify-native-artifacts:
     name: Verify published native artifacts

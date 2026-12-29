@@ -126,6 +126,29 @@ jobs:
         working-directory: app/android
         run: echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
 
+      - name: Create ephemeral non-debug release signing key
+        working-directory: app/android
+        env:
+          RELEASE_KEYSTORE: ${{ runner.temp }}/evorez-manual-temporary.keystore
+        run: |
+          set -euo pipefail
+          password="$(openssl rand -hex 32)"
+          keytool -genkeypair -v \
+            -keystore "$RELEASE_KEYSTORE" \
+            -storepass "$password" \
+            -keypass "$password" \
+            -alias evorez-temporary-release \
+            -keyalg RSA -keysize 2048 -validity 3650 \
+            -dname "CN=Evorez AI Temporary Release, OU=CI, O=Evorez AI"
+          # This file is changed only in the CI checkout and is never committed.
+          cat >> gradle.properties <<EOF
+          PHONEAI_UPLOAD_STORE_FILE=$RELEASE_KEYSTORE
+          PHONEAI_UPLOAD_STORE_PASSWORD=$password
+          PHONEAI_UPLOAD_KEY_ALIAS=evorez-temporary-release
+          PHONEAI_UPLOAD_KEY_PASSWORD=$password
+          EOF
+          echo "Created an ephemeral non-debug signing key for CI; no key material was committed."
+
       # The checked-in Gradle wrapper (gradle-9.4.1-bin) builds the app;
       # llama.rn compiles the pinned llama.cpp tree from source. CPU
       # variants only, matching release.yml: the app runs inference on
@@ -133,7 +156,7 @@ jobs:
       - name: Build release APK (includes native llama.cpp)
         working-directory: app/android
         env:
-          ORG_GRADLE_PROJECT_rnllamaVariants: rnllama,rnllama_v8_2_dotprod_i8mm,rnllama_x86_64
+          ORG_GRADLE_PROJECT_rnllamaVariants: rnllama,rnllama_v8_2_dotprod_i8mm
         run: |
           set -o pipefail
           ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee ../gradle-build.log || {
@@ -160,8 +183,7 @@ jobs:
           for lib in \
             lib/arm64-v8a/librnllama.so \
             lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so \
-            lib/arm64-v8a/librnllama_jni.so \
-            lib/x86_64/librnllama_x86_64.so; do
+            lib/arm64-v8a/librnllama_jni.so; do
             if unzip -l "$APK" | grep -qF "$lib"; then
               echo "OK  $lib"
             else
@@ -169,6 +191,12 @@ jobs:
               exit 1
             fi
           done
+          ABIS=$(unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | awk -F/ 'NF >= 3 {print $2}' | sort -u)
+          if [ "$ABIS" != "arm64-v8a" ]; then
+            echo "::error::Expected arm64-v8a only, found: $ABIS"
+            exit 1
+          fi
+          echo "OK  ARM64-only native ABI"
 
       # Artifact only — this workflow never publishes a release. Artifacts
       # expire per GitHub retention; releases stay tag-driven (release.yml).

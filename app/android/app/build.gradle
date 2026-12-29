@@ -57,7 +57,7 @@ react {
 /**
  * Set this to true to Run Proguard on Release builds to minify the Java bytecode.
  */
-def enableProguardInReleaseBuilds = false
+def enableProguardInReleaseBuilds = true
 
 /**
  * The preferred build flavor of JavaScriptCore (JSC)
@@ -86,8 +86,8 @@ android {
         versionName "0.6.0"
 
         ndk {
-            // Keep the APK limited to the two 64-bit ABIs supported by llama.rn.
-            abiFilters 'arm64-v8a', 'x86_64'
+            // Release artifacts are intentionally ARM64-only.
+            abiFilters 'arm64-v8a'
         }
     }
     signingConfigs {
@@ -97,18 +97,45 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        release {
+            // CI supplies an ephemeral non-debug key for this release. Local
+            // release builds must supply their own keystore as documented;
+            // never silently fall back to the debug key.
+            if (project.hasProperty('PHONEAI_UPLOAD_STORE_FILE')) {
+                storeFile file(project.property('PHONEAI_UPLOAD_STORE_FILE'))
+                storePassword project.property('PHONEAI_UPLOAD_STORE_PASSWORD')
+                keyAlias project.property('PHONEAI_UPLOAD_KEY_ALIAS')
+                keyPassword project.property('PHONEAI_UPLOAD_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Caution! In production, you need to generate your own keystore file.
-            // see https://reactnative.dev/docs/signed-apk-android.
-            signingConfig signingConfigs.debug
+            signingConfig signingConfigs.release
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
         }
+    }
+}
+
+def requiredReleaseSigningProperties = [
+    'PHONEAI_UPLOAD_STORE_FILE',
+    'PHONEAI_UPLOAD_STORE_PASSWORD',
+    'PHONEAI_UPLOAD_KEY_ALIAS',
+    'PHONEAI_UPLOAD_KEY_PASSWORD',
+]
+
+gradle.taskGraph.whenReady { graph ->
+    def hasReleaseTasks = graph.allTasks.any { it.name.toLowerCase().contains('release') }
+    if (hasReleaseTasks && requiredReleaseSigningProperties.any { !project.hasProperty(it) }) {
+        throw new GradleException(
+            'Release builds require PHONEAI_UPLOAD_STORE_FILE, ' +
+            'PHONEAI_UPLOAD_STORE_PASSWORD, PHONEAI_UPLOAD_KEY_ALIAS, and ' +
+            'PHONEAI_UPLOAD_KEY_PASSWORD. Refusing to use the debug key.'
+        )
     }
 }
 

@@ -95,47 +95,32 @@ npm install
 | `librnllama*.so` (llama.cpp) | prebuilt download, or compiled locally |
 | `librnllama_jni*.so` (JNI + JSI wrapper) | always compiled locally |
 
-`app/android/gradle.properties` narrows the build down to two ABIs
-(`arm64-v8a,x86_64` — llama.rn only supports 64-bit), and
-`app/android/app/build.gradle` applies the same `abiFilters`. The release
-workflow also rejects any APK containing another native ABI. Three CPU variants
-(`rnllama`, `rnllama_v8_2_dotprod_i8mm`, `rnllama_x86_64`) are built; every
-extra variant is another full copy of llama.cpp and costs about four minutes.
+`app/android/gradle.properties` and `app/android/app/build.gradle` restrict the
+build to `arm64-v8a`. The release workflow rejects an APK containing `x86_64`
+or any other native ABI. Two ARM64 CPU variants are built:
+`rnllama` (generic fallback) and `rnllama_v8_2_dotprod_i8mm` (ARMv8.2 with
+dotprod/int8). Each variant is another full copy of llama.cpp and costs about
+four minutes to compile.
 
-To build all of them — including the OpenCL/Hexagon variants, which need the
-Hexagon SDK — override the list:
+The OpenCL/Hexagon variants are excluded because the app runs CPU inference
+and the build does not include the Hexagon SDK.
 
-```bash
-cd app/android
-./gradlew assembleRelease -PrnllamaVariants=
-```
+### Measuring the APK size
 
-### Why the APK is over 100 MB
+The APK size depends on the native variants and R8 output; it is measured from
+the exact artifact rather than estimated here. Models are not bundled: they
+come from HuggingFace on first run.
 
-The release APK is about 104 MB. Nothing is downloaded with the app — the
-models come from HuggingFace on first run — so the size is all code:
-
-| Area | Size | What it is |
-|---|---|---|
-| llama.cpp engine | ~60 MiB | `librnllama*.so`, one copy per CPU variant and ABI |
-| React Native runtime | ~24 MiB | `libreactnative.so`, Hermes and the other native libraries, once per ABI |
-| Java/Kotlin bytecode | ~11 MiB | `classes.dex` — R8 minification is off (`enableProguardInReleaseBuilds = false` in `app/android/app/build.gradle`) |
-| Hexagon DSP libraries | ~10 MiB | `assets/ggml-hexagon/libggml-htp-*.so`, **unused**: the build has no Hexagon SDK, so there is no DSP backend to load them into |
-| llama.rn JNI wrappers | ~3 MiB | the Java/Kotlin bridge |
-| JavaScript bundle | ~1 MiB | the app code |
-
-Two thirds of that is the llama.cpp engine, which exists four times over:
-two CPU variants on ARM, and one variant on x86_64 for emulators. The x86_64
-half of the APK is only needed for the Android emulator — a phone never
-touches it.
-
-Every release publishes this breakdown, measured from the APK that was
-actually built, in the release notes. Locally you can reproduce it with:
+Every release publishes a breakdown measured from the APK that was actually
+built. Locally you can reproduce it with:
 
 ```bash
 cd app
-node scripts/apk-size-report.js path/to/Evorez\ Ai.apk
+node scripts/apk-size-report.js path/to/Evorez-Ai-v0.6.0-arm64-v8a.apk
 ```
+
+Release builds enable R8 (`enableProguardInReleaseBuilds = true`) and keep the
+React Native, llama.rn, and app entry points required for reflective discovery.
 
 ---
 
@@ -166,108 +151,80 @@ npm run android
 
 A release APK is smaller, faster, and doesn't need Metro running.
 
-### 4a. Generate a keystore (do this ONCE, keep it safe)
+### 4a. Generate a production keystore (do this ONCE, keep it safe)
 
 ```bash
 cd app/android
 keytool -genkeypair -v \
-  -keystore phoneai-release.keystore \
-  -alias phoneai \
+  -keystore evorez-release.keystore \
+  -alias evorez \
   -keyalg RSA -keysize 2048 -validity 10000
 ```
 
-> ⚠️ Back this file up. Without it you can never update the app on Play
-> Store — you'd have to change the signing key and reinstall from scratch.
-> Never commit it (it's already in `.gitignore`).
+> ⚠️ Back this file up and never commit it. The existing
+> `app/android/debug.keystore` is only for debug builds and must not be used
+> for a release. The v0.6.0 CI release instead uses an ephemeral non-debug key;
+> a later APK signed with a different production key requires an
+> uninstall/reinstall rather than an in-place Android update.
 
 ### 4b. Configure signing
 
-Create `app/android/gradle.properties` (or add to it):
+Add the production keystore settings to `app/android/gradle.properties` (or a
+local untracked Gradle properties file):
 
 ```properties
-PHONEAI_UPLOAD_STORE_FILE=phoneai-release.keystore
-PHONEAI_UPLOAD_KEY_ALIAS=phoneai
+PHONEAI_UPLOAD_STORE_FILE=evorez-release.keystore
+PHONEAI_UPLOAD_KEY_ALIAS=evorez
 PHONEAI_UPLOAD_STORE_PASSWORD=your-password
 PHONEAI_UPLOAD_KEY_PASSWORD=your-password
 ```
 
-### 4c. Wire up `signingConfigs`
+`app/android/app/build.gradle` already reads these properties and refuses a
+release build when any are missing. It never falls back to the debug key.
+Do not paste real passwords into a file that will be committed.
 
-Edit `app/android/app/build.gradle`:
-
-```gradle
-android {
-    signingConfigs {
-        release {
-            if (project.hasProperty('PHONEAI_UPLOAD_STORE_FILE')) {
-                storeFile file(project.property('PHONEAI_UPLOAD_STORE_FILE'))
-                storePassword project.property('PHONEAI_UPLOAD_STORE_PASSWORD')
-                keyAlias project.property('PHONEAI_UPLOAD_KEY_ALIAS')
-                keyPassword project.property('PHONEAI_UPLOAD_KEY_PASSWORD')
-            }
-        }
-    }
-    buildTypes {
-        release {
-            signingConfig signingConfigs.release
-            minifyEnabled true
-            proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
-        }
-    }
-}
-```
-
-And add to `app/android/app/proguard-rules.pro`:
-
-```proguard
--keep class com.rnllama.** { *; }
--keep class in.evorez.ai.devmem.** { *; }
--keep class com.facebook.jni.** { *; }
-```
-
-### 4d. Build it
+### 4c. Build locally
 
 ```bash
-cd app
-npm run apk:release
+cd app/android
+./gradlew assembleRelease
 ```
 
-The APK lands at:
+The APK is written under `app/android/app/build/outputs/apk/release/`. Copy it
+to the phone and install (enable "install from unknown sources"), or use the
+path reported by Gradle with `adb install -r`.
 
-```
-app/android/app/build/outputs/apk/release/Evorez Ai.apk
-```
-
-Copy it to the phone and install (enable "install from unknown sources"), or:
-
-```bash
-adb install -r "app/android/app/build/outputs/apk/release/Evorez Ai.apk"
-```
+From `app/`, `npm run apk:release` runs the same build, applies the release
+filename `Evorez-Ai-v0.6.0-arm64-v8a.apk`, and writes `SHA256SUMS.txt` beside
+the APK.
 
 For an **AAB** (Play Store upload format):
 
 ```bash
-npm run apk:release:bundle
-# → app/android/app/build/outputs/bundle/release/Evorez Ai.aab
+./gradlew bundleRelease
 ```
 
-### 4e. Or let CI build it
+The AAB is written under `app/android/app/build/outputs/bundle/release/`.
 
-Pushing a `v*` tag builds the release APK on GitHub and attaches it to the
-release:
+### 4d. Publish through CI
+
+Pushing a `v*` tag matching `app/package.json` builds and verifies the release
+APK, then publishes it with release notes and a checksum:
 
 ```bash
-git tag v0.4.0
-git push origin v0.4.0
+git tag v0.6.0
+git push origin v0.6.0
 ```
 
-> Pick a version that is not taken: `gh release list` shows what is
-> already published, and a published tag is never moved.
+> Pick a version that is not taken: `gh release list` shows what is already
+> published, and a published tag is never moved.
 
-The workflow compiles llama.cpp from source with the same variant list as
-the local build, so the APK it produces matches what you get here. When the
-build fails, it attaches a diagnostics report to the release and uploads the
-full Gradle log as a workflow artifact.
+The release artifact is named `Evorez-Ai-v0.6.0-arm64-v8a.apk`. The workflow
+compiles llama.cpp from source with the ARM64-only variant list, enables R8,
+checks the non-debug signature and native libraries, and publishes
+`SHA256SUMS.txt`. A new release starts as a draft and is published only after
+all assets upload successfully. Build failures produce diagnostics in the
+workflow summary/artifact; they do not create or modify a release.
 
 ---
 
