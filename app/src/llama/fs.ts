@@ -278,6 +278,12 @@ export function downloadFile(
   // here: without our native Range request it could only produce a full
   // response, and a conditional partial response is rejected below.
   const fallbackHeaders = { ...headers };
+  // RNFS writes directly to toFile and has no reliable resume protocol. Clear
+  // the old validator before it can truncate anything. If the app dies before
+  // a successful completion, the next native attempt must reset the partial
+  // instead of combining it with a validator from another response.
+  callbacks.onValidator?.(undefined);
+  let fallbackValidator: ValidatorUpdate = undefined;
   for (const key of Object.keys(fallbackHeaders)) {
     if (key.toLowerCase() === 'if-range' || key.toLowerCase() === 'range') {
       delete fallbackHeaders[key];
@@ -305,7 +311,7 @@ export function downloadFile(
         const lastModified =
           responseHeaders?.['last-modified'] ??
           responseHeaders?.['Last-Modified'];
-        callbacks.onValidator?.(
+        fallbackValidator =
           etag || lastModified
             ? {
                 ...(etag ? { etag: String(etag) } : {}),
@@ -313,8 +319,7 @@ export function downloadFile(
                   ? { lastModified: String(lastModified) }
                   : {}),
               }
-            : undefined,
-        );
+            : undefined;
       },
     progress: res => {
       callbacks.onProgress?.(
@@ -326,7 +331,13 @@ export function downloadFile(
 
   return {
     jobId,
-    promise: promise.then(result => verify(result, false, true)),
+    promise: promise.then(result => {
+      const verified = verify(result, false, true);
+      // The destination is complete only now. Publishing the validator before
+      // this point could associate it with a partially overwritten old file.
+      callbacks.onValidator?.(fallbackValidator);
+      return verified;
+    }),
     cancel: () => downloadFileCancel(jobId),
     pause: unsupported,
     resume: unsupported,

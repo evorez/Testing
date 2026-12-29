@@ -166,15 +166,23 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       if (expectedRun != runId.get()) return
       val destination = File(toFile)
       // Range is safe only when the partial file has a validator. Without
-      // one, restart at zero rather than appending an unknown file version.
+      // one, discard the unknown partial before starting a fresh response;
+      // otherwise a later failure could pair new bytes with old local data.
+      val partialExists = destination.exists()
       var offset =
-          if (destination.exists() && validator != null) destination.length() else 0L
+          if (partialExists && validator != null) destination.length() else 0L
+      if (partialExists && offset == 0L) {
+          if (!destination.delete()) {
+            throw IOException("Could not reset the partial download.")
+          }
+          validator = null
+      }
       var conn = openConnection(url, offset, expectedRun)
       var status = conn.responseCode
       val responseValidator =
           conn.getHeaderField("ETag")?.takeIf { it.isNotEmpty() }
               ?: conn.getHeaderField("Last-Modified")?.takeIf { it.isNotEmpty() }
-      if (offset == 0L && responseValidator != null) validator = responseValidator
+      if (offset == 0L) validator = responseValidator
       val validatorMismatch =
           offset > 0 && validator != null && responseValidator != null &&
               responseValidator != validator
@@ -189,35 +197,31 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
             status != HttpURLConnection.HTTP_PARTIAL -> true
         offset > 0 && status == HttpURLConnection.HTTP_PARTIAL ->
             contentRangeStart(conn.getHeaderField("Content-Range")) != offset
-        offset > 0 && status == 416 -> {
-          conn.disconnect()
-          if (destination.exists() && !destination.delete()) {
-            throw IOException("Could not reset the partial download.")
-          }
-          true
-        }
+        offset > 0 && status == 416 -> true
         else -> false
       }
       if (restartFromZero) {
-        // Do not carry an old validator into the replacement response. If
-        // this request fails, the next attempt will safely start at zero.
-        validator = null
         conn.disconnect()
+        // Remove the old bytes before trusting the replacement validator.
+        // If this request fails, there is no old partial that a later Range
+        // request could accidentally append to.
+        if (destination.exists() && !destination.delete()) {
+          throw IOException("Could not reset the partial download.")
+        }
+        validator = null
         offset = 0
         conn = openConnection(url, 0, expectedRun)
         status = conn.responseCode
         val restartedValidator =
             conn.getHeaderField("ETag")?.takeIf { it.isNotEmpty() }
                 ?: conn.getHeaderField("Last-Modified")?.takeIf { it.isNotEmpty() }
-        if (restartedValidator != null) validator = restartedValidator
+        validator = restartedValidator
       }
 
-      // A fresh request must not accept a partial response for a different
-      // byte range. This also catches a malformed response after the
-      // restart-from-zero path above.
-      if (status == HttpURLConnection.HTTP_PARTIAL && offset == 0L &&
-          contentRangeStart(conn.getHeaderField("Content-Range")) != 0L) {
-        throw IOException("Invalid Content-Range response.")
+      // A fresh request has no Range header, so any 206 is unexpected. In
+      // particular, do not accept a partial representation starting at zero.
+      if (status == HttpURLConnection.HTTP_PARTIAL && offset == 0L) {
+        throw IOException("Unexpected partial response to a fresh download.")
       }
       if (status !in 200..299) {
         val body = conn.errorStream?.bufferedReader()?.use { it.readText() } ?: ""

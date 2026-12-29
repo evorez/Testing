@@ -468,6 +468,37 @@ describe('the filesystem wrapper', () => {
     ).rejects.toBeInstanceOf(fs.DownloadStatusError);
   });
 
+  it('clears a fallback validator until the full file succeeds', async () => {
+    let finish!: (result: { statusCode: number; bytesWritten: number }) => void;
+    const onValidator = jest.fn();
+    RNFS.downloadFile.mockImplementation((options: any) => {
+      options.begin?.({
+        contentLength: 42,
+        bytesWritten: 0,
+        headers: { etag: '"new-version"' },
+      });
+      return {
+        jobId: 7,
+        promise: new Promise<{ statusCode: number; bytesWritten: number }>(
+          resolve => {
+            finish = resolve;
+          },
+        ),
+      };
+    });
+
+    const handle = fs.downloadFile(
+      'https://example.test/x',
+      '/tmp/x',
+      { onValidator },
+    );
+    expect(onValidator).toHaveBeenLastCalledWith(undefined);
+
+    finish({ statusCode: 200, bytesWritten: 42 });
+    await handle.promise;
+    expect(onValidator).toHaveBeenLastCalledWith({ etag: '"new-version"' });
+  });
+
   it('passes a good download through', async () => {
     RNFS.downloadFile.mockReturnValue({
       jobId: 7,
