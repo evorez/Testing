@@ -20,6 +20,15 @@ type LlamaContext = Awaited<ReturnType<typeof initLlama>>;
 let context: LlamaContext | null = null;
 let loadPromise: Promise<LlamaContext> | null = null;
 let loadedPath: string | null = null;
+let loadedConfig: string | null = null;
+let loadingConfig: string | null = null;
+
+/** Native context options that require a new llama.cpp context. */
+function inferenceConfig(path: string, settings: ChatSettings): string {
+  const threads = Math.max(1, Math.min(settings.threads, 8));
+  const gpuLayers = Platform.OS === 'ios' ? settings.gpuLayers : 0;
+  return JSON.stringify([path, settings.contextSize, threads, gpuLayers]);
+}
 
 /** Fired when a model finishes loading. */
 type LoadListener = (info: {
@@ -87,10 +96,14 @@ export async function getDeviceProfile(): Promise<DeviceProfile> {
 
 // ───────────────────────────── Load / unload ─────────────────────────────
 
-export function isModelLoaded(path?: string): boolean {
+export function isModelLoaded(
+  path?: string,
+  settings?: ChatSettings,
+): boolean {
   if (!context) return false;
   if (!path) return true;
-  return loadedPath === path;
+  if (loadedPath !== path) return false;
+  return settings ? loadedConfig === inferenceConfig(path, settings) : true;
 }
 
 export function getContext(): LlamaContext | null {
@@ -115,11 +128,20 @@ export async function loadModel(
   settings: ChatSettings,
   onProgress?: (p: { loaded: number; total: number }) => void,
 ): Promise<LlamaContext> {
-  if (context && loadedPath === path) {
+  const config = inferenceConfig(path, settings);
+  if (context && loadedPath === path && loadedConfig === config) {
     return context;
   }
   if (loadPromise) {
-    return withTimeout(loadPromise, path);
+    if (loadingConfig === config) {
+      return withTimeout(loadPromise, path);
+    }
+    // A different model or native configuration was requested while a load
+    // was running. Wait for that native call to settle, then re-enter the
+    // loader; returning the old promise would silently reuse wrong settings.
+    const previous = loadPromise;
+    await previous.catch(() => undefined);
+    return loadModel(path, settings, onProgress);
   }
 
   const pending = (async () => {
@@ -131,6 +153,7 @@ export async function loadModel(
       }
       context = null;
       loadedPath = null;
+      loadedConfig = null;
     }
 
     const nThreads = Math.max(1, Math.min(settings.threads, 8));
@@ -151,6 +174,7 @@ export async function loadModel(
 
     context = ctx;
     loadedPath = path;
+    loadedConfig = config;
 
     loadListeners.forEach(l =>
       l({
@@ -166,13 +190,17 @@ export async function loadModel(
     return ctx;
   })();
 
+  loadingConfig = config;
   loadPromise = pending;
 
   // The guard is released only when the native call really settled. Clearing
   // it on a timeout would let a second `initLlama` start while the first is
   // still running, which is a hard crash rather than an exception.
   const release = () => {
-    if (loadPromise === pending) loadPromise = null;
+    if (loadPromise === pending) {
+      loadPromise = null;
+      loadingConfig = null;
+    }
   };
   pending.then(release, release);
 
@@ -209,7 +237,10 @@ async function withTimeout<T>(promise: Promise<T>, path: string): Promise<T> {
 }
 
 export async function unloadModel(): Promise<void> {
-  if (!context) return;
+  if (!context) {
+    loadedConfig = null;
+    return;
+  }
   try {
     await context.release();
   } catch {
@@ -217,6 +248,7 @@ export async function unloadModel(): Promise<void> {
   }
   context = null;
   loadedPath = null;
+  loadedConfig = null;
 }
 
 export async function releaseEverything(): Promise<void> {

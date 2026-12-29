@@ -100,6 +100,27 @@ describe('resumable native download adapter', () => {
     await expect(handle.promise).resolves.toBeDefined();
   });
 
+  it('forwards response validators for persistent conditional retries', () => {
+    const onValidator = jest.fn();
+    startNativeDownload('https://example.test/model', '/tmp/model.part', {}, 0, {
+      onValidator,
+    });
+
+    emit({
+      jobId: 42,
+      type: 'begin',
+      contentLength: 1000,
+      bytesWritten: 0,
+      etag: '"version-1"',
+      lastModified: 'yesterday',
+    });
+
+    expect(onValidator).toHaveBeenCalledWith({
+      etag: '"version-1"',
+      lastModified: 'yesterday',
+    });
+  });
+
   it('forwards a live speed-limit change to the native job', () => {
     const handle = startNativeDownload('https://example.test/model', '/tmp/model.part', {}, 1024)!;
     handle.setMaxBytesPerSecond(2048);

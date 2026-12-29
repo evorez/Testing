@@ -128,7 +128,7 @@ function Themed() {
       override={override}
       preset={preset}
       lowPerformance={settings.lowPerformance || settings.reduceMotion}
-      material="solid"
+      material={settings.material}
     >
       <Shell />
     </ThemeProvider>

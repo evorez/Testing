@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { ModelEntry } from '../types';
+import type { DownloadValidator } from '../llama/downloadTypes';
 
 /**
  * Persistent download queue records (V2 section 07).
@@ -39,6 +40,8 @@ export type QueueRecord = {
   };
   received: number;
   total: number;
+  /** Response validator retained for a conditional Range retry. */
+  validator?: DownloadValidator;
   error?: string;
   updatedAt: number;
 };

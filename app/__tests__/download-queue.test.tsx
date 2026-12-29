@@ -79,6 +79,18 @@ describe('queue recovery', () => {
     expect(store.has('phoneai.downloadQueue.v1')).toBe(false);
   });
 
+  it('retains response validators for a conditional retry', async () => {
+    const interrupted = {
+      ...record('paused'),
+      validator: { etag: '"version-1"', lastModified: 'yesterday' },
+    };
+    await saveQueue([interrupted]);
+
+    const [loaded] = await loadQueue();
+    expect(loaded.state).toBe('interrupted');
+    expect(loaded.validator).toEqual(interrupted.validator);
+  });
+
   it('loads corrupt storage as an empty queue', async () => {
     store.set('phoneai.downloadQueue.v1', '{broken');
     expect(await loadQueue()).toEqual([]);

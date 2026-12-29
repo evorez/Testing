@@ -48,12 +48,12 @@ describe('the solid home-screen redesign', () => {
     expect(texts).toContain('Base URL');
   });
 
-  it('normalizes a legacy glass preference to solid surfaces', async () => {
+  it('preserves an explicitly saved glass material preference', async () => {
     const storage = AsyncStorage as unknown as Record<string, jest.Mock>;
     storage.getItem.mockResolvedValueOnce(
       JSON.stringify({ material: 'glass' }),
     );
 
-    await expect(loadSettings()).resolves.toMatchObject({ material: 'solid' });
+    await expect(loadSettings()).resolves.toMatchObject({ material: 'glass' });
   });
 });

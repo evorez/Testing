@@ -2,6 +2,10 @@ import * as fs from './fs';
 import { Platform } from 'react-native';
 import { hfResolveUrl } from './hf';
 import type { ModelEntry } from '../types';
+import {
+  ifRangeValue,
+  type DownloadValidator,
+} from './downloadTypes';
 
 /**
  * Model file management.
@@ -220,6 +224,10 @@ export type DownloadOptions = {
   expectedSha256?: string;
   /** Exact byte size when the Hub reported one; a mismatch fails. */
   expectedSizeBytes?: number;
+  /** Validator saved with an interrupted download for a safe If-Range retry. */
+  validator?: DownloadValidator;
+  /** Receive response validators so the queue can persist them. */
+  onValidator?: (validator: DownloadValidator) => void;
   /** 0 means unlimited; otherwise the native downloader throttles to this rate. */
   maxBytesPerSecond?: number;
   /** Pause/resume notifications drive the queue without settling the promise. */
@@ -303,6 +311,14 @@ export function downloadModel(
       let lastTotal = 0;
       let paused = false;
 
+      const partialExists = await fs.exists(partial);
+      const ifRange = partialExists
+        ? ifRangeValue(options?.validator)
+        : undefined;
+      const headers: Record<string, string> = ifRange
+        ? { 'If-Range': ifRange }
+        : {};
+
       const handle = fs.downloadFile(
         url,
         partial,
@@ -348,8 +364,10 @@ export function downloadModel(
             paused = false;
             options?.onState?.('active');
           },
+          onValidator: validator => options?.onValidator?.(validator),
         },
         options?.maxBytesPerSecond ?? 0,
+        headers,
       );
       downloadHandle = handle;
       jobId = handle.jobId;

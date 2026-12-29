@@ -19,7 +19,7 @@ export function useTheme(): Theme {
 /** Appearance and material are independent, with an opaque performance fallback. */
 export function ThemeProvider({
   override,
-  material = 'solid',
+  material,
   preset,
   lowPerformance = false,
   children,
@@ -33,11 +33,12 @@ export function ThemeProvider({
   const system = useColorScheme();
   const systemMode: ThemeMode = system === 'light' ? 'light' : 'dark';
   const theme = useMemo(() => {
+    // Aurora has a glass default for callers that do not specify a
+    // material. Once App passes the persisted choice, that choice wins:
+    // selecting Solid must not be overridden by the preset name.
+    const effectiveMaterial: ThemeMaterial =
+      material ?? (preset === 'aurora' ? 'glass' : 'solid');
     if (preset) {
-      // Aurora is the glass preset; lowPerformance is its explicit opaque
-      // fallback. Other named presets are intentionally solid.
-      const effectiveMaterial: ThemeMaterial =
-        preset === 'aurora' && !lowPerformance ? 'glass' : 'solid';
       return themeForPreset(
         preset,
         systemMode,
@@ -46,7 +47,7 @@ export function ThemeProvider({
       );
     }
     const mode = override ?? systemMode;
-    return themeFor(mode, material);
+    return themeFor(mode, effectiveMaterial);
   }, [override, material, preset, lowPerformance, systemMode]);
 
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;

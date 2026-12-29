@@ -9,6 +9,7 @@
  */
 import * as RNFSModule from '@dr.pogodin/react-native-fs';
 import { startNativeDownload } from './nativeDownload';
+import type { DownloadValidator } from './downloadTypes';
 
 /** Absolute path of the app's documents directory. */
 export const DocumentDirectoryPath: string = RNFSModule.DocumentDirectoryPath;
@@ -163,6 +164,7 @@ export type DownloadCallbacks = {
   onProgress?: (received: number, total: number) => void;
   onPause?: (received: number, total: number) => void;
   onResume?: () => void;
+  onValidator?: (validator: DownloadValidator) => void;
 };
 
 /**
@@ -215,6 +217,7 @@ export function downloadFile(
   toFile: string,
   callbacks: DownloadCallbacks = {},
   maxBytesPerSecond = 0,
+  headers: Record<string, string> = {},
 ): {
   jobId: number;
   promise: Promise<DownloadResult>;
@@ -244,7 +247,7 @@ export function downloadFile(
   const native = startNativeDownload(
     fromUrl,
     toFile,
-    {},
+    headers,
     maxBytesPerSecond,
     callbacks,
   );
@@ -270,15 +273,32 @@ export function downloadFile(
     toFile,
     background: false,
     discretionary: false,
+    headers,
     progressDivider: 1,
     progressInterval: 250,
-    begin: res =>
-      callbacks.onBegin?.(
-        Number(res.contentLength) || 0,
-        Number(
-          (res as unknown as { bytesWritten?: number }).bytesWritten,
-        ) || 0,
-      ),
+      begin: res => {
+        callbacks.onBegin?.(
+          Number(res.contentLength) || 0,
+          Number(
+            (res as unknown as { bytesWritten?: number }).bytesWritten,
+          ) || 0,
+        );
+        const responseHeaders = res.headers as
+          | Record<string, string | undefined>
+          | undefined;
+        const etag = responseHeaders?.etag ?? responseHeaders?.ETag;
+        const lastModified =
+          responseHeaders?.['last-modified'] ??
+          responseHeaders?.['Last-Modified'];
+        if (etag || lastModified) {
+          callbacks.onValidator?.({
+            ...(etag ? { etag: String(etag) } : {}),
+            ...(lastModified
+              ? { lastModified: String(lastModified) }
+              : {}),
+          });
+        }
+      },
     progress: res => {
       callbacks.onProgress?.(
         Number(res.bytesWritten) || 0,

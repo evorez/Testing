@@ -231,6 +231,57 @@ describe('download target', () => {
     expect(RNFS.unlink).not.toHaveBeenCalledWith(partial);
   });
 
+  it('uses If-Range only for a partial file with a saved validator', async () => {
+    const partial = `${fs.DocumentDirectoryPath}/.owner__repo__model.gguf.part`;
+    files.set(partial, 400);
+
+    await downloadModel('owner/repo', 'model.gguf', undefined, {
+      validator: { etag: '"version-1"' },
+    }).promise;
+
+    expect(RNFS.downloadFile.mock.calls[0][0].headers).toEqual({
+      'If-Range': '"version-1"',
+    });
+  });
+
+  it('does not invent a validator for an unversioned partial file', async () => {
+    const partial = `${fs.DocumentDirectoryPath}/.owner__repo__model.gguf.part`;
+    files.set(partial, 400);
+
+    await downloadModel('owner/repo', 'model.gguf').promise;
+
+    expect(RNFS.downloadFile.mock.calls[0][0].headers).toEqual({});
+  });
+
+  it('passes response validators to the persistent queue callback', async () => {
+    const onValidator = jest.fn();
+    RNFS.downloadFile.mockImplementation((options: any) => {
+      options.begin?.({
+        contentLength: 10,
+        bytesWritten: 0,
+        headers: { etag: '"version-2"', 'last-modified': 'today' },
+      });
+      return {
+        jobId: 1,
+        promise: Promise.resolve({ statusCode: 200, bytesWritten: 10 }).then(
+          result => {
+            files.set(options.toFile, 10);
+            return result;
+          },
+        ),
+      };
+    });
+
+    await downloadModel('owner/repo', 'model.gguf', undefined, {
+      onValidator,
+    }).promise;
+
+    expect(onValidator).toHaveBeenCalledWith({
+      etag: '"version-2"',
+      lastModified: 'today',
+    });
+  });
+
   it('discards the partial file when the user cancels', async () => {
     const partial = `${fs.DocumentDirectoryPath}/.owner__repo__model.gguf.part`;
     files.set(partial, 400);

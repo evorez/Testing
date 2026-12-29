@@ -259,19 +259,37 @@ export function Composer({
         />
 
         <View style={styles.row}>
-          {onPressAttachImage || onPressNewChat ? (
+          {onPressAttachImage ? (
             <Pressable
-              onPress={onPressAttachImage ?? onPressNewChat}
+              onPress={onPressAttachImage}
               style={[styles.circle, { backgroundColor: theme.surfaceSunken }]}
               accessibilityRole="button"
-              accessibilityLabel={onPressAttachImage ? 'Attach image' : 'New chat'}
+              accessibilityLabel="Attach image"
               hitSlop={TOUCH_SLOP}
             >
               <Icon name="plus" size={20} color={theme.inkSoft} />
             </Pressable>
-          ) : (
+          ) : null}
+
+          {onPressNewChat ? (
+            <Pressable
+              onPress={onPressNewChat}
+              style={[styles.circle, { backgroundColor: theme.surfaceSunken }]}
+              accessibilityRole="button"
+              accessibilityLabel="New chat"
+              hitSlop={TOUCH_SLOP}
+            >
+              <Icon
+                name={onPressAttachImage ? 'chat' : 'plus'}
+                size={20}
+                color={theme.inkSoft}
+              />
+            </Pressable>
+          ) : null}
+
+          {!onPressAttachImage && !onPressNewChat ? (
             <View style={styles.circle} />
-          )}
+          ) : null}
 
           <View style={styles.spacer} />
 

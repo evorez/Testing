@@ -306,6 +306,44 @@ export function themeFor(mode: ThemeMode, material: ThemeMaterial): Theme {
  * other presets have a deliberate fixed appearance. Low-performance
  * mode always returns opaque surfaces, including for Aurora.
  */
+/**
+ * Apply Material without erasing the selected appearance's content tokens.
+ * Only floating chrome becomes translucent; cards, fields and the canvas
+ * remain stable and readable.
+ */
+function withPresetMaterial(
+  base: Theme,
+  preset: AppearancePreset,
+  material: ThemeMaterial,
+  lowPerformance: boolean,
+): Theme {
+  const glass = !lowPerformance && material === 'glass';
+  if (!glass) {
+    return {
+      ...base,
+      preset,
+      material: 'solid',
+      glass: false,
+      lowPerformance,
+    };
+  }
+
+  const chrome = glassTheme(base);
+  return {
+    ...base,
+    surfaceRaised: chrome.surfaceRaised,
+    drawer: chrome.drawer,
+    border: chrome.border,
+    borderStrong: chrome.borderStrong,
+    glassEdge: chrome.glassEdge,
+    glassShadow: chrome.glassShadow,
+    preset,
+    material: 'glass',
+    glass: true,
+    lowPerformance,
+  };
+}
+
 export function themeForPreset(
   preset: AppearancePreset,
   systemMode: ThemeMode,
@@ -313,53 +351,48 @@ export function themeForPreset(
   lowPerformance = false,
 ): Theme {
   if (preset === 'porcelain') {
-    return {
-      ...lightTheme,
+    return withPresetMaterial(
+      {
+        ...lightTheme,
+        canvas: '#F7F7F9',
+        grouped: '#FFFFFF',
+        drawer: '#F1F1F4',
+      },
       preset,
-      material: 'solid',
-      glass: false,
+      material,
       lowPerformance,
-      canvas: '#F7F7F9',
-      grouped: '#FFFFFF',
-      drawer: '#F1F1F4',
-    };
+    );
   }
   if (preset === 'amoled') {
-    return { ...darkTheme, preset, material: 'solid', glass: false, lowPerformance };
+    return withPresetMaterial(darkTheme, preset, material, lowPerformance);
   }
   if (preset === 'midnight') {
-    return {
-      ...darkTheme,
+    return withPresetMaterial(
+      {
+        ...darkTheme,
+        canvas: '#0B0D12',
+        grouped: '#11141B',
+        surface: '#171B24',
+        surfaceRaised: '#202631',
+        surfaceSunken: '#252B36',
+        drawer: '#0B0D12',
+        ink: '#F3F4F6',
+        inkSoft: '#C4CBD6',
+        inkFaint: '#A9B2C1',
+        border: 'rgba(196, 203, 214, 0.18)',
+        borderStrong: 'rgba(196, 203, 214, 0.32)',
+        toolSurface: '#171B24',
+        toolBorder: 'rgba(196, 203, 214, 0.18)',
+      },
       preset,
-      material: 'solid',
-      glass: false,
+      material,
       lowPerformance,
-      canvas: '#0B0D12',
-      grouped: '#11141B',
-      surface: '#171B24',
-      surfaceRaised: '#202631',
-      surfaceSunken: '#252B36',
-      drawer: '#0B0D12',
-      ink: '#F3F4F6',
-      inkSoft: '#C4CBD6',
-      inkFaint: '#A9B2C1',
-      border: 'rgba(196, 203, 214, 0.18)',
-      borderStrong: 'rgba(196, 203, 214, 0.32)',
-      toolSurface: '#171B24',
-      toolBorder: 'rgba(196, 203, 214, 0.18)',
-    };
+    );
   }
 
   const base = systemMode === 'light' ? lightTheme : darkTheme;
-  const glass = !lowPerformance && material === 'glass';
-  const themed = glass ? glassTheme(base) : base;
-  return {
-    ...themed,
-    preset,
-    material: glass ? 'glass' : 'solid',
-    glass,
-    lowPerformance,
-  };
+  const themed = !lowPerformance && material === 'glass' ? glassTheme(base) : base;
+  return withPresetMaterial(themed, preset, material, lowPerformance);
 }
 
 /** Spacing scale (4pt grid). */

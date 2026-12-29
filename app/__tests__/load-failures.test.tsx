@@ -63,11 +63,42 @@ function Harness({ model }: { model: ModelEntry }) {
   );
 }
 
-function screen(model: ModelEntry) {
+function CloudHarness({ model }: { model: ModelEntry }) {
+  const { ensureModelLoaded, engineStatus, setCloudProvider } = useApp();
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      await setCloudProvider('openai', {
+        apiKey: 'test-key',
+        baseUrl: 'https://api.openai.com/v1',
+      });
+      if (!cancelled) await ensureModelLoaded(model);
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+    // The provider must be configured before the model is checked.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <Text>
+      {engineStatus.state === 'error'
+        ? engineStatus.message
+        : engineStatus.state === 'ready'
+          ? `ready ${engineStatus.detail ?? ''}`
+          : engineStatus.state}
+    </Text>
+  );
+}
+
+function screen(model: ModelEntry, cloud = false) {
   return (
     <AppProvider>
       <ThemeProvider>
-        <Harness model={model} />
+        {cloud ? <CloudHarness model={model} /> : <Harness model={model} />}
       </ThemeProvider>
     </AppProvider>
   );
@@ -128,5 +159,21 @@ describe('a model that will not load', () => {
     const tree = await mount(screen(BASE));
 
     await waitForText(tree, 'something odd happened');
+  });
+
+  it('checks a cloud provider before looking for a local model file', async () => {
+    RNFS.exists.mockImplementation(async () => false);
+    const cloud: ModelEntry = {
+      ...BASE,
+      id: 'cloud:openai:test-model',
+      name: 'test-model',
+      family: 'cloud',
+      cloud: { providerId: 'openai', modelId: 'test-model' },
+    };
+
+    const tree = await mount(screen(cloud, true));
+
+    await waitForText(tree, 'via https://api.openai.com/v1');
+    expect(llama.initLlama).not.toHaveBeenCalled();
   });
 });

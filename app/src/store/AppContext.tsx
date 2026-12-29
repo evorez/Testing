@@ -325,9 +325,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const updateSettings = useCallback(
     async (patch: Partial<PersistedSettings>) => {
-      const next = { ...settingsRef.current, ...patch };
+      const previous = settingsRef.current;
+      const next = { ...previous, ...patch };
+      const nativeSettingsChanged =
+        next.contextSize !== previous.contextSize ||
+        next.threads !== previous.threads ||
+        next.gpuLayers !== previous.gpuLayers;
       settingsRef.current = next;
       setSettings(next);
+      if (nativeSettingsChanged) {
+        // The next local turn must pass through loadModel's configuration
+        // key instead of reusing a context built with the old values.
+        setSelectedModelReady(false);
+      }
       await saveSettings(next, failedIds => {
         if (!failedIds.length) return;
         const cloudProviders = { ...next.cloudProviders };
@@ -808,28 +818,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const ensureModelLoaded = useCallback(
     async (model: ModelEntry): Promise<boolean> => {
-      // The path a model actually has on this device: an imported model
-      // was copied in under its own name, not under the repo-and-file
-      // name a downloaded one gets.
-      const path = modelLocalPath(model);
       setEngineStatus({ state: 'loading', name: model.name });
 
-      // Never hand a path that is not there to llama.cpp: it does not always
-      // fail cleanly, and the chat would sit on "thinking…" with no way out.
-      if (!(await fs.exists(path))) {
-        setSelectedModelReady(false);
-        setEngineStatus({
-          state: 'error',
-          message:
-            `"${model.name}" is not on this device yet. ` +
-            'Download it from the Models tab first.',
-        });
-        return false;
-      }
-
-      // A cloud model is not on this device, so there is nothing to
-      // load — but there is something to check: that the provider has a
-      // key. Without one the turn would fail a long way from the cause.
+      // A cloud model is not a file on this device. Handle it before the
+      // local-path existence check: otherwise every valid cloud selection
+      // is rejected as "not downloaded" before its provider key is checked.
       if (model.cloud) {
         const provider =
           settingsRef.current.cloudProviders[model.cloud.providerId];
@@ -850,6 +843,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           detail: `via ${provider.baseUrl ?? 'the provider'}`,
         });
         return true;
+      }
+
+      // The path a model actually has on this device: an imported model
+      // was copied in under its own name, not under the repo-and-file
+      // name a downloaded one gets.
+      const path = modelLocalPath(model);
+
+      // Never hand a path that is not there to llama.cpp: it does not always
+      // fail cleanly, and the chat would sit on "thinking…" with no way out.
+      if (!(await fs.exists(path))) {
+        setSelectedModelReady(false);
+        setEngineStatus({
+          state: 'error',
+          message:
+            `"${model.name}" is not on this device yet. ` +
+            'Download it from the Models tab first.',
+        });
+        return false;
       }
 
       // A LoRA adapter is not a model. llama.cpp refuses it with a bare

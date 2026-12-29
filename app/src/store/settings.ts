@@ -26,11 +26,8 @@ export type ThemePreference =
   | 'midnight'
   | 'aurora';
 
-/**
- * The app uses opaque surfaces only. Legacy saved glass values are
- * normalized to this value when settings are loaded.
- */
-export type MaterialPreference = 'solid';
+/** Appearance and Material are independent persisted axes (V2 §22). */
+export type MaterialPreference = 'solid' | 'glass';
 
 export type PersistedSettings = ChatSettings & {
   /** Catalog id of the model the user last used. */
@@ -39,7 +36,7 @@ export type PersistedSettings = ChatSettings & {
   allowNetworkTools: boolean;
   /** Light / dark / follow the system. */
   theme: ThemePreference;
-  /** Opaque surfaces; legacy glass preferences are migrated on load. */
+  /** Solid or Liquid Glass chrome, independently of appearance. */
   material: MaterialPreference;
   /** Disable non-essential motion and use opaque chrome. */
   reduceMotion: boolean;
@@ -183,9 +180,10 @@ export async function loadSettings(): Promise<PersistedSettings> {
                 parsed.theme === 'aurora'
               ? parsed.theme
               : 'system',
-      // Glass was a legacy appearance option. New builds always use
-      // opaque surfaces, including when an older device has glass saved.
-      material: 'solid',
+      // Material is independent of the light/dark appearance. Keep a
+      // saved glass choice; low-performance/reduce-motion provides the
+      // opaque fallback without rewriting the user's preference.
+      material: parsed.material === 'glass' ? 'glass' : 'solid',
       reduceMotion: parsed.reduceMotion === true,
       lowPerformance: parsed.lowPerformance === true,
       customModels: Array.isArray(parsed.customModels)

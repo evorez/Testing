@@ -217,6 +217,7 @@ export function ModelsScreen({
         ...base,
         received: received ?? existing?.received ?? 0,
         total: total ?? existing?.total ?? base.total,
+        validator: existing?.validator,
         updatedAt: Date.now(),
       };
     },
@@ -540,6 +541,16 @@ export function ModelsScreen({
           {
             expectedSha256: model.sha256,
             expectedSizeBytes: size,
+            validator: existing?.validator,
+            onValidator: validator => {
+              if (cancelledRef.current.has(key) || removedRef.current.has(key)) {
+                return;
+              }
+              applyRecord({
+                ...makeQueueRecord(model, 'active', lastReceived, lastTotal),
+                validator,
+              });
+            },
             maxBytesPerSecond: settings.downloadSpeedLimitBps,
             onState: state => {
               if (cancelledRef.current.has(key) || removedRef.current.has(key)) return;

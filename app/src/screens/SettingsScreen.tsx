@@ -593,9 +593,25 @@ export function SettingsScreen({
               title={item.label}
               detail={item.hint}
               value={settings.theme === item.key ? 'Selected' : undefined}
-              onPress={() => updateSettings({ theme: item.key })}
+              onPress={() =>
+                updateSettings(
+                  item.key === 'aurora'
+                    ? { theme: item.key, material: 'glass' }
+                    : { theme: item.key },
+                )
+              }
             />
           ))}
+          <SwitchRow
+            title="Liquid Glass chrome"
+            detail="Translucent header, composer, drawer and sheets; content cards stay solid."
+            value={settings.material === 'glass'}
+            onValueChange={glass =>
+              updateSettings({ material: glass ? 'glass' : 'solid' })
+            }
+            icon="layers"
+            iconColor={theme.accent}
+          />
           <SwitchRow
             title="Reduce motion"
             detail="Disables Settings transitions and uses opaque chrome."

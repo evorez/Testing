@@ -80,6 +80,10 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
     private val finished = AtomicBoolean(false)
     private val runId = AtomicInteger(0)
     @Volatile private var maxBytesPerSecond = initialMaxBytesPerSecond
+    @Volatile private var validator: String? =
+        requestHeaders.entries.firstOrNull {
+          it.key.equals("If-Range", ignoreCase = true)
+        }?.value?.takeIf { it.isNotEmpty() }
 
     fun setMaxBytesPerSecond(value: Double) {
       maxBytesPerSecond = value.coerceAtLeast(0.0)
@@ -161,14 +165,26 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
     private fun download(expectedRun: Int) {
       if (expectedRun != runId.get()) return
       val destination = File(toFile)
-      var offset = if (destination.exists()) destination.length() else 0L
+      // Range is safe only when the partial file has a validator. Without
+      // one, restart at zero rather than appending an unknown file version.
+      var offset =
+          if (destination.exists() && validator != null) destination.length() else 0L
       var conn = openConnection(url, offset, expectedRun)
       var status = conn.responseCode
+      val responseValidator =
+          conn.getHeaderField("ETag")?.takeIf { it.isNotEmpty() }
+              ?: conn.getHeaderField("Last-Modified")?.takeIf { it.isNotEmpty() }
+      if (offset == 0L && responseValidator != null) validator = responseValidator
+      val validatorMismatch =
+          offset > 0 && validator != null && responseValidator != null &&
+              responseValidator != validator
+      val validatorMissing = offset > 0 && responseValidator == null
 
       // A server can ignore Range and return the whole object. Never append
       // that response to an existing partial file. A 206 with a mismatched
       // Content-Range is just as unsafe, so restart from byte zero instead.
       val restartFromZero = when {
+        validatorMismatch || validatorMissing -> true
         offset > 0 && status in 200..299 &&
             status != HttpURLConnection.HTTP_PARTIAL -> true
         offset > 0 && status == HttpURLConnection.HTTP_PARTIAL ->
@@ -183,10 +199,17 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
         else -> false
       }
       if (restartFromZero) {
+        // Do not carry an old validator into the replacement response. If
+        // this request fails, the next attempt will safely start at zero.
+        validator = null
         conn.disconnect()
         offset = 0
         conn = openConnection(url, 0, expectedRun)
         status = conn.responseCode
+        val restartedValidator =
+            conn.getHeaderField("ETag")?.takeIf { it.isNotEmpty() }
+                ?: conn.getHeaderField("Last-Modified")?.takeIf { it.isNotEmpty() }
+        if (restartedValidator != null) validator = restartedValidator
       }
 
       // A fresh request must not accept a partial response for a different
@@ -216,7 +239,14 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
         else -> 0L
       }
       total = totalBytes
-      emitBegin(expectedRun, status, totalBytes, offset)
+      emitBegin(
+          expectedRun,
+          status,
+          totalBytes,
+          offset,
+          conn.getHeaderField("ETag"),
+          conn.getHeaderField("Last-Modified"),
+      )
 
       val startedAt = System.currentTimeMillis()
       var bytesThisRun = 0L
@@ -284,7 +314,10 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
         conn.connectTimeout = 15_000
         conn.readTimeout = 30_000
         headers.forEach { (key, value) -> conn.setRequestProperty(key, value) }
-        if (offset > 0) conn.setRequestProperty("Range", "bytes=$offset-")
+        if (offset > 0) {
+          conn.setRequestProperty("Range", "bytes=$offset-")
+          validator?.let { conn.setRequestProperty("If-Range", it) }
+        }
         conn.connect()
         val status = conn.responseCode
         val stale = synchronized(this) { expectedRun != runId.get() }
@@ -385,7 +418,14 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
     }
 
     @Synchronized
-    private fun emitBegin(expectedRun: Int, status: Int, total: Long, written: Long) {
+    private fun emitBegin(
+        expectedRun: Int,
+        status: Int,
+        total: Long,
+        written: Long,
+        etag: String?,
+        lastModified: String?,
+    ) {
       if (expectedRun != runId.get() || state != State.RUNNING || finished.get()) return
       val body = Arguments.createMap()
       body.putInt("jobId", id)
@@ -393,6 +433,10 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
       body.putInt("statusCode", status)
       body.putDouble("contentLength", total.toDouble())
       body.putDouble("bytesWritten", written.toDouble())
+      if (!etag.isNullOrEmpty()) body.putString("etag", etag)
+      if (!lastModified.isNullOrEmpty()) {
+        body.putString("lastModified", lastModified)
+      }
       emit(id, body)
     }
 
