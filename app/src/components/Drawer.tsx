@@ -56,6 +56,7 @@ export function Drawer({
   onDeleteProject,
   onMoveToProject,
   onOpenImages,
+  onOpenModels,
   onOpenSettings,
   onQuickPrompt,
 }: {
@@ -77,8 +78,10 @@ export function Drawer({
   onMoveToProject?: (conversationId: string, projectId: string | null) => void;
   /** Open the image attachment picker from the reference drawer. */
   onOpenImages?: () => void;
-  /** Open the reference Settings home from the drawer. */
-  onOpenSettings?: () => void;
+  /** Open the Models section from the drawer. */
+  onOpenModels?: () => void;
+  /** Open Settings, optionally directly at Persona or Agents. */
+  onOpenSettings?: (focus?: 'persona' | 'agents') => void;
   /** Start a chat with a useful first prompt when history is empty. */
   onQuickPrompt?: (text: string) => void;
 }) {
@@ -189,6 +192,34 @@ export function Drawer({
           <Icon name="image" size={23} color={colors.ink} />
           <Text style={[styles.referenceRowText, { color: colors.ink }]}>
             Images
+          </Text>
+        </Pressable>
+      ) : null}
+
+      {onOpenModels ? (
+        <Pressable
+          onPress={onOpenModels}
+          style={styles.referenceRow}
+          accessibilityRole="button"
+          accessibilityLabel="Models"
+        >
+          <Icon name="layers" size={23} color={colors.ink} />
+          <Text style={[styles.referenceRowText, { color: colors.ink }]}>
+            Models
+          </Text>
+        </Pressable>
+      ) : null}
+
+      {onOpenSettings ? (
+        <Pressable
+          onPress={() => onOpenSettings('agents')}
+          style={styles.referenceRow}
+          accessibilityRole="button"
+          accessibilityLabel="Agents"
+        >
+          <Icon name="sparkle" size={23} color={colors.ink} />
+          <Text style={[styles.referenceRowText, { color: colors.ink }]}>
+            Agents
           </Text>
         </Pressable>
       ) : null}
@@ -508,7 +539,7 @@ export function Drawer({
       </ScrollView>
       {onOpenSettings ? (
         <Pressable
-          onPress={onOpenSettings}
+          onPress={() => onOpenSettings()}
           style={[styles.settingsRow, { borderTopColor: theme.border }]}
           accessibilityRole="button"
           accessibilityLabel="Settings"

@@ -14,13 +14,10 @@ const SETTINGS_KEY = 'phoneai.settings.v1';
 export type ThemePreference = 'system' | 'light' | 'dark';
 
 /**
- * Which material the chrome is made of.
- *
- * 'solid' is the plain surface. 'glass' is the iOS 26/27 material, where
- * the bar, the sheet and the composer float translucently over the
- * content.
+ * The app uses opaque surfaces only. Legacy saved glass values are
+ * normalized to this value when settings are loaded.
  */
-export type MaterialPreference = 'solid' | 'glass';
+export type MaterialPreference = 'solid';
 
 export type PersistedSettings = ChatSettings & {
   /** Catalog id of the model the user last used. */
@@ -29,7 +26,7 @@ export type PersistedSettings = ChatSettings & {
   allowNetworkTools: boolean;
   /** Light / dark / follow the system. */
   theme: ThemePreference;
-  /** Solid surfaces, or the translucent iOS material. */
+  /** Opaque surfaces; legacy glass preferences are migrated on load. */
   material: MaterialPreference;
   /** Models the user added themselves. */
   customModels: ModelEntry[];
@@ -149,10 +146,9 @@ export async function loadSettings(): Promise<PersistedSettings> {
         parsed.theme === 'light' || parsed.theme === 'dark'
           ? parsed.theme
           : 'system',
-      material:
-        parsed.material === 'glass' || parsed.material === 'solid'
-          ? parsed.material
-          : 'solid',
+      // Glass was a legacy appearance option. New builds always use
+      // opaque surfaces, including when an older device has glass saved.
+      material: 'solid',
       customModels: Array.isArray(parsed.customModels)
         ? parsed.customModels
         : [],

@@ -27,8 +27,6 @@ import { SettingsScreen } from '../../app/src/screens/SettingsScreen';
 import { CloudScreen } from '../../app/src/screens/CloudScreen';
 import { ModelPickerSheet } from '../../app/src/components/ModelPickerSheet';
 import { Drawer } from '../../app/src/components/Drawer';
-import { TabBar } from '../../app/src/components/TabBar';
-import type { IconName } from '../../app/src/components/Icon';
 import { DriveGallery } from './DriveGallery';
 import { CONVERSATIONS, DOWNLOADED_IDS, MODELS } from './data';
 
@@ -51,62 +49,52 @@ const SCREENS: Array<{ key: Screen; label: string }> = [
   { key: 'drive', label: 'Drive assets' },
 ];
 
-/** The tabs the app itself has. */
-const TABS: Array<{
-  key: 'chat' | 'models' | 'settings';
-  label: string;
-  icon: IconName;
-  accessibility: string;
-}> = [
-  { key: 'chat', label: 'Chat', icon: 'chat', accessibility: 'Chat' },
-  {
-    key: 'models',
-    label: 'Models',
-    icon: 'layers',
-    accessibility: 'Models — yours, and everything on HuggingFace',
-  },
-  { key: 'settings', label: 'Settings', icon: 'sliders', accessibility: 'Settings' },
-];
-
 export function Preview() {
   const [screen, setScreen] = useState<Screen>('chat');
   const [mode, setMode] = useState<'light' | 'dark'>('light');
-  const [material, setMaterial] = useState<'solid' | 'glass'>('solid');
+  const [cloudProviderId, setCloudProviderId] = useState<string>();
+  const openCloud = (providerId?: string) => {
+    setCloudProviderId(providerId);
+    setScreen('cloud');
+  };
+  const selectScreen = (next: Screen) => {
+    if (next === 'cloud') setCloudProviderId(undefined);
+    setScreen(next);
+  };
 
   return (
     <AppProvider>
-      <ThemeProvider override={mode} material={material}>
+      <ThemeProvider override={mode} material="solid">
         <Shell
           screen={screen}
-          setScreen={setScreen}
+          onSelectScreen={selectScreen}
           mode={mode}
           setMode={setMode}
-          material={material}
-          setMaterial={setMaterial}
         >
           <Phone>
             <View style={styles.fill}>
               {screen === 'models' ? (
                 <ModelsScreen />
               ) : screen === 'settings' ? (
-                <SettingsScreen onOpenCloud={() => setScreen('cloud')} />
+                <SettingsScreen onOpenCloud={() => openCloud()} />
               ) : screen === 'cloud' ? (
-                <CloudScreen onBack={() => setScreen('settings')} />
+                <CloudScreen
+                  key={cloudProviderId ?? 'all-providers'}
+                  initialProviderId={cloudProviderId}
+                  onBack={() => {
+                    setCloudProviderId(undefined);
+                    setScreen('settings');
+                  }}
+                />
               ) : screen === 'drive' ? (
                 <DriveGallery />
               ) : (
-                <ChatScreen onOpenModels={() => setScreen('models')} />
+                <ChatScreen
+                  onOpenModels={() => setScreen('models')}
+                  onOpenCloud={openCloud}
+                />
               )}
             </View>
-
-            {/* The app's own tab bar, with the glass material on it. */}
-            {screen === 'chat' || screen === 'models' || screen === 'settings' ? (
-              <TabBar
-                tabs={TABS}
-                value={screen === 'models' || screen === 'settings' ? screen : 'chat'}
-                onChange={key => setScreen(key)}
-              />
-            ) : null}
 
             {/* The sheet and the drawer are modals — they render over the
                 chat, exactly as they do on the phone. */}
@@ -143,19 +131,15 @@ export function Preview() {
 function Shell({
   children,
   screen,
-  setScreen,
+  onSelectScreen,
   mode,
   setMode,
-  material,
-  setMaterial,
 }: {
   children: React.ReactNode;
   screen: Screen;
-  setScreen: (s: Screen) => void;
+  onSelectScreen: (s: Screen) => void;
   mode: 'light' | 'dark';
   setMode: (m: 'light' | 'dark') => void;
-  material: 'solid' | 'glass';
-  setMaterial: (m: 'solid' | 'glass') => void;
 }) {
   const theme = useTheme();
 
@@ -193,23 +177,6 @@ function Shell({
             ))}
           </View>
 
-          <View style={[styles.segment, { backgroundColor: theme.surfaceSunken }]}>
-            {(['solid', 'glass'] as const).map(m => (
-              <Text
-                key={m}
-                onPress={() => setMaterial(m)}
-                style={[
-                  styles.segmentText,
-                  {
-                    color: material === m ? theme.ink : theme.inkFaint,
-                    fontWeight: material === m ? '700' : '500',
-                  },
-                ]}
-              >
-                {m === 'solid' ? 'Solid' : 'Glass'}
-              </Text>
-            ))}
-          </View>
         </View>
       </View>
 
@@ -217,7 +184,7 @@ function Shell({
         {SCREENS.map(s => (
           <Text
             key={s.key}
-            onPress={() => setScreen(s.key)}
+            onPress={() => onSelectScreen(s.key)}
             style={[
               styles.tab,
               { backgroundColor: screen === s.key ? theme.ink : theme.surface },

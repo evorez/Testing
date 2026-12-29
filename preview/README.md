@@ -16,19 +16,22 @@ npm run check    # renders the built bundle in a DOM and asserts on it
 
 | Screen | What it is |
 |---|---|
-| **Chat** | The header with its three controls, a conversation, and the composer |
+| **Chat** | Menu, centred model picker, Find in chat and Persona; existing provider shortcuts sit at the bottom |
 | **Model sheet** | The model picker — only the models that are on the device |
 | **Drawer** | The conversation sidebar |
 | **Models tab** | The list and the RAM sort control |
 | **Drive assets** | The owner's 14 Google Drive PNGs, as a gallery — click for full size |
 
-Light and dark are both there; the toggle is in the top right.
+Light and dark are both there; the toggle is in the top right. The app
+uses solid surfaces only—there is no glass toggle or extra in-phone tab
+bar. Bottom connector entries open the existing cloud-provider editors;
+they are provider shortcuts, not MCP servers.
 
 ## How it works
 
 `vite.config.ts` aliases `react-native` to `react-native-web` and points the
-native-only modules (`llama.rn`, the filesystem, the document picker) at small
-stubs in `src/shims/`. The components on display are presentational and take
+native-only modules (`llama.rn`, the filesystem, the document picker and the
+image picker) at small stubs in `src/shims/`. The components on display are presentational and take
 their data as props, so none of them touch the stubs.
 
 Two details worth knowing if you change it:

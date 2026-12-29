@@ -16,7 +16,8 @@ Unreleased V2 work is on the branch, not in any published tag.
 | Local GGUF inference (llama.rn) | 🟡 IMPLEMENTED | Jest suites pass; shipped in v0.5.0 | Owner-device chat with a downloaded/imported model after the v0.4.1 hardening (see download row) |
 | Download / import / load / delete | 🟡 IMPLEMENTED | downloader, download-failures, load-failures, gguf, imported-model suites pass | Device re-confirmation that a Hub download completes and loads (old build showed raw ENOENT) — KI-003 |
 | Unified Models + Hub discovery | 🟡 IMPLEMENTED | models-screen, discovery, hf, model-sort suites; preview assertions | Same device download confirmation; likes/sizes on live network |
-| Appearance/Material themes | 🟡 IMPLEMENTED | theme-contrast, rendered-contrast, glass-chrome tests; preview chrome assertion | Owner-device look in all four axis combinations |
+| Solid home UI + connector shortcuts | 🟡 IMPLEMENTED | home-redesign, App/chat-header/find-in-chat suites; preview solid-surface assertion | Device screenshots and actual 120/144 Hz/motion measurement; provider shortcuts are not MCP servers |
+| Appearance/Material themes | 🟡 IMPLEMENTED | Solid-only persisted material with legacy glass normalization; theme-contrast/rendered-contrast suites | Owner-device light/dark solid-surface review |
 | iOS controls + grouped Settings | 🟡 IMPLEMENTED | ios-controls suite (switch size/roles, slider steps/fill, segmented); preview: no steppers, 6 sliders, 4 switches | Device feel (drag, animation smoothness); left-chevron geometry review — KI-007 |
 | Chat composer + keyboard | 🟡 IMPLEMENTED | keyboard-inset tests; composer geometry in render tests. Keyboard layout was device-confirmed in an earlier build | Activity-exit behaviour unverified — KI-006; composer feel on device |
 | Scroll-indicator removal | 🟡 IMPLEMENTED | scroll-indicator suite asserts the indicator is off on Chat, Models, Settings | Owner-device screenshot confirming the grey bar is gone — KI-002 |

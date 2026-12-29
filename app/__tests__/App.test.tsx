@@ -56,8 +56,11 @@ test('renders the app shell without crashing', async () => {
   expect(texts).toContain('Evorez Ai');
   const labels = collectLabels(json);
   expect(labels).toContain('Open menu');
-  expect(labels).toContain('Chat controls');
-  expect(labels).toContain('Search models');
+  expect(labels).toContain('Find in this chat');
+  expect(labels).toContain('Persona settings');
+  expect(labels).toContain('OpenAI connector settings');
+  expect(labels).not.toContain('Chat controls');
+  expect(labels).not.toContain('Search models');
 });
 
 test('keeps Models and Discover as one section', async () => {

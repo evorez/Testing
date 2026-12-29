@@ -3,7 +3,6 @@ import {
   Alert,
   FlatList,
   KeyboardAvoidingView,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,6 +18,7 @@ import { MessageBubble } from '../components/MessageBubble';
 import { Composer } from '../components/Composer';
 import { Drawer } from '../components/Drawer';
 import { ChatHeader } from '../components/ChatHeader';
+import { ConnectorBar } from '../components/ConnectorBar';
 import { ModelPickerSheet } from '../components/ModelPickerSheet';
 import { ThinkingDots } from '../components/ThinkingIndicator';
 import { ChatIntro } from '../components/ChatIntro';
@@ -86,11 +86,14 @@ import type { QuoteRef } from '../types';
 export function ChatScreen({
   onOpenModels,
   onOpenSettings,
+  onOpenCloud,
 }: {
   /** Opens the Models section, where the Hub is browsed. */
   onOpenModels?: () => void;
   /** Opens Settings, optionally directly at Persona or Agents. */
   onOpenSettings?: (focus?: 'persona' | 'agents') => void;
+  /** Opens an existing cloud provider's settings, optionally one entry. */
+  onOpenCloud?: (providerId?: string) => void;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -180,7 +183,6 @@ export function ChatScreen({
   const [liveTool, setLiveTool] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [controlsOpen, setControlsOpen] = useState(false);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const abortRef = useRef(false);
   // The signal a cloud turn watches, so that Stop actually stops the
@@ -1185,6 +1187,31 @@ export function ChatScreen({
     await ensureModelLoaded(model);
   };
 
+  // Keep the memoized chrome from rerendering for unrelated composer or
+  // streaming updates. These handlers only change when their inputs do.
+  const handleOpenMenu = useCallback(() => setDrawerOpen(true), []);
+  const handleOpenModelPicker = useCallback(() => {
+    setPickerOpen(true);
+    // Cache first; Local Only peeks only.
+    void refreshCloudCatalogs();
+  }, [refreshCloudCatalogs]);
+  const handleToggleFind = useCallback(() => {
+    const next = !findOpen;
+    setFindOpen(next);
+    if (!next) {
+      setFindQuery('');
+      setFindIndex(0);
+    }
+  }, [findOpen]);
+  const handleOpenPersona = useCallback(
+    () => onOpenSettings?.('persona'),
+    [onOpenSettings],
+  );
+  const handleOpenCloudProvider = useCallback(
+    (providerId: string) => onOpenCloud?.(providerId),
+    [onOpenCloud],
+  );
+
   const drawer = (
     <Drawer
       visible={drawerOpen}
@@ -1215,10 +1242,22 @@ export function ChatScreen({
         setDrawerOpen(false);
         handlePressAttachImage();
       }}
-      onOpenSettings={() => {
-        setDrawerOpen(false);
-        onOpenSettings?.();
-      }}
+      onOpenModels={
+        onOpenModels
+          ? () => {
+              setDrawerOpen(false);
+              onOpenModels();
+            }
+          : undefined
+      }
+      onOpenSettings={
+        onOpenSettings
+          ? focus => {
+              setDrawerOpen(false);
+              onOpenSettings(focus);
+            }
+          : undefined
+      }
       onQuickPrompt={text => {
         setDrawerOpen(false);
         if (!activeConversationId) startConversation();
@@ -1256,85 +1295,6 @@ export function ChatScreen({
         onBrowse={onOpenModels}
       />
 
-      <Modal
-        visible={controlsOpen}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setControlsOpen(false)}
-      >
-        <View style={styles.controlsBackdrop}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setControlsOpen(false)}
-            accessibilityLabel="Close chat controls"
-          />
-          <View
-            style={[
-              styles.controlsPanel,
-              {
-                backgroundColor: theme.mode === 'dark' ? '#1C1C1E' : theme.surface,
-                borderColor: theme.border,
-                top: insets.top + 58,
-              },
-            ]}
-          >
-            {onOpenSettings ? (
-              <>
-                <Pressable
-                  style={styles.controlRow}
-                  onPress={() => {
-                    setControlsOpen(false);
-                    onOpenSettings('persona');
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Persona settings"
-                >
-                  <Icon name="person" size={18} color={theme.ink} />
-                  <Text style={[styles.controlLabel, { color: theme.ink }]}>Persona</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.controlRow}
-                  onPress={() => {
-                    setControlsOpen(false);
-                    onOpenSettings('agents');
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Agent settings"
-                >
-                  <Icon name="sparkle" size={18} color={theme.ink} />
-                  <Text style={[styles.controlLabel, { color: theme.ink }]}>Agents</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.controlRow}
-                  onPress={() => {
-                    setControlsOpen(false);
-                    onOpenSettings();
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel="Open settings"
-                >
-                  <Icon name="sliders" size={18} color={theme.ink} />
-                  <Text style={[styles.controlLabel, { color: theme.ink }]}>Settings</Text>
-                </Pressable>
-              </>
-            ) : null}
-            {onOpenModels ? (
-              <Pressable
-                style={styles.controlRow}
-                onPress={() => {
-                  setControlsOpen(false);
-                  onOpenModels();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="Browse models"
-              >
-                <Icon name="layers" size={18} color={theme.ink} />
-                <Text style={[styles.controlLabel, { color: theme.ink }]}>Models</Text>
-              </Pressable>
-            ) : null}
-          </View>
-        </View>
-      </Modal>
     </SafeAreaView>
   );
 
@@ -1345,22 +1305,10 @@ export function ChatScreen({
           title={headerTitle}
           titleLabel={`Model: ${selectedModel?.name ?? 'none'}. Change model`}
           showMenu={!wide}
-          onMenu={() => setDrawerOpen(true)}
-          onPressTitle={() => {
-            setPickerOpen(true);
-            // Opening the picker refreshes the provider catalogues
-            // (cache renders first; Local Only peeks only).
-            void refreshCloudCatalogs();
-          }}
-          onSearch={onOpenModels}
-          onOpenControls={() => setControlsOpen(true)}
-          onFindInChat={() => {
-            setFindOpen(open => !open);
-            if (findOpen) {
-              setFindQuery('');
-              setFindIndex(0);
-            }
-          }}
+          onMenu={handleOpenMenu}
+          onPressTitle={handleOpenModelPicker}
+          onPressPersona={onOpenSettings ? handleOpenPersona : undefined}
+          onFindInChat={handleToggleFind}
         />
 
         {findOpen ? (
@@ -1606,6 +1554,13 @@ export function ChatScreen({
             onPressQuote={() => quote && jumpToSource(quote)}
             inputRef={inputRef}
           />
+          {onOpenCloud ? (
+            <ConnectorBar
+              cloudProviders={cloudProviders}
+              onOpenProvider={handleOpenCloudProvider}
+              bottomInset={insets.bottom}
+            />
+          ) : null}
         </KeyboardAvoidingView>
 
         {quoteSource ? (
@@ -2004,24 +1959,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingBottom: spacing.xxl,
   },
-
-  controlsBackdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.28)' },
-  controlsPanel: {
-    position: 'absolute',
-    right: spacing.md,
-    width: 220,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.lg,
-    paddingVertical: spacing.xs,
-  },
-  controlRow: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-    paddingHorizontal: spacing.lg,
-  },
-  controlLabel: { fontSize: 16, fontWeight: '500' },
 
   emptyButton: {
     marginTop: spacing.lg,

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store/AppContext';
@@ -15,22 +15,27 @@ function Shell() {
   const theme = useTheme();
   const [screen, setScreen] = useState<Screen>('chat');
   const [cloudOpen, setCloudOpen] = useState(false);
+  const [cloudProviderId, setCloudProviderId] = useState<string>();
   const [settingsFocus, setSettingsFocus] = useState<SettingsFocus>();
   const [settingsVisit, setSettingsVisit] = useState(0);
   const [modelsMounted, setModelsMounted] = useState(false);
 
-  const openSettings = (focus?: SettingsFocus) => {
+  const openSettings = useCallback((focus?: SettingsFocus) => {
     setSettingsFocus(focus);
     setSettingsVisit(value => value + 1);
     setScreen('settings');
-  };
-  const openModels = () => {
+  }, []);
+  const openModels = useCallback(() => {
     // Once a download can be started here, keep this screen mounted while
     // another screen is visible. Its native handles and queue subscriptions
     // must survive navigation; hiding a view is not the same as unmounting.
     setModelsMounted(true);
     setScreen('models');
-  };
+  }, []);
+  const openCloud = useCallback((providerId?: string) => {
+    setCloudProviderId(providerId);
+    setCloudOpen(true);
+  }, []);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.canvas }]}>
@@ -39,6 +44,7 @@ function Shell() {
           <ChatScreen
             onOpenModels={openModels}
             onOpenSettings={openSettings}
+            onOpenCloud={openCloud}
           />
         ) : null}
         {modelsMounted ? (
@@ -46,7 +52,7 @@ function Shell() {
             <ModelsScreen
               onBack={() => setScreen('chat')}
               onOpenSettings={() => openSettings()}
-              onOpenCloud={() => setCloudOpen(true)}
+              onOpenCloud={() => openCloud()}
             />
           </View>
         ) : null}
@@ -55,7 +61,7 @@ function Shell() {
             key={`${settingsVisit}-${settingsFocus ?? 'all'}`}
             initialFocus={settingsFocus}
             onBack={() => setScreen('chat')}
-            onOpenCloud={() => setCloudOpen(true)}
+            onOpenCloud={() => openCloud()}
             onOpenModels={openModels}
           />
         ) : null}
@@ -67,7 +73,14 @@ function Shell() {
             { backgroundColor: theme.canvas },
           ]}
         >
-          <CloudScreen onBack={() => setCloudOpen(false)} />
+          <CloudScreen
+            key={cloudProviderId ?? 'all-providers'}
+            initialProviderId={cloudProviderId}
+            onBack={() => {
+              setCloudOpen(false);
+              setCloudProviderId(undefined);
+            }}
+          />
         </View>
       ) : null}
     </View>
@@ -79,7 +92,9 @@ function Themed() {
   return (
     <ThemeProvider
       override={settings.theme === 'system' ? null : settings.theme}
-      material={settings.material}
+      // Solid surfaces are the app's material. Older saved glass
+      // preferences are normalized by loadSettings and never re-enable blur.
+      material="solid"
     >
       <Shell />
     </ThemeProvider>

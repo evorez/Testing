@@ -161,3 +161,14 @@ close only with the evidence named here, recorded in
 - **Unblocker:** an authorized native-skeleton milestone verified
   through CI (debug APK job), after the RN P1 behaviours are proven
   on device. Deliberately not started inside the P1 slice.
+
+## KI-011 — Solid home redesign needs device motion/performance verification 🟡
+
+- **Missing evidence:** physical-device screenshots of the new header and
+  bottom provider shortcuts, plus measured 120/144 Hz interaction and
+  animation behaviour. Sandbox render/tests do not prove frame rate, touch
+  feel, reduced-motion behaviour, or iOS 27 compatibility.
+- **Scope:** the bottom entries open the existing cloud-provider editors;
+  they are provider shortcuts, not a new backend or a verified MCP server.
+- **Unblocker:** owner-device measurement and screenshots for the home
+  screen, Find in chat, Persona, drawer navigation, and connector editors.

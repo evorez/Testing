@@ -36,6 +36,10 @@ export default defineConfig({
       { find: /^react-native-safe-area-context$/, replacement: path.resolve(here, 'src/shims/safe-area-context.tsx') },
       { find: /^llama\.rn$/, replacement: path.resolve(here, 'src/shims/llama.ts') },
       {
+        find: /^react-native-image-picker$/,
+        replacement: path.resolve(here, 'src/shims/image-picker.ts'),
+      },
+      {
         find: /^@dr\.pogodin\/react-native-fs$/,
         replacement: path.resolve(here, 'src/shims/fs.ts'),
       },

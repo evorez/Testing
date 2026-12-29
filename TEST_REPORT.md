@@ -135,3 +135,18 @@ run, no release was triggered. Published release remains v0.5.0.
   verification report artifact before publishing language is used.
 - Engineering-system files: the validator and pipeline tests rows
   above, also enforced by pipeline CI on every pull request.
+
+## Solid home UI pass (2026-12-28)
+
+| Check | Outcome |
+|---|---|
+| `cd app && npm run typecheck` | PASS |
+| `cd app && npx eslint . --quiet` | PASS (0 errors) |
+| `cd app && npm test -- --runInBand --silent` | PASS — 57 suites / 429 tests |
+| `cd preview && npm run check` | PASS — seven screens and solid-surface assertion |
+
+The preview build retains the existing large-chunk and web
+`useNativeDriver` fallback warnings. No physical-device frame-rate,
+motion, reduced-motion, or iOS 27 measurement was available; see KI-011.
+The initial local verification pass did not perform a release; the subsequent
+`v0.5.1` GitHub release is tracked separately.

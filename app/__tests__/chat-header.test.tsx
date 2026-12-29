@@ -50,10 +50,28 @@ describe('the chat header', () => {
     expect(after).toContain('Your conversations will appear here.');
   });
 
-  it('has a search button that opens the model browser', async () => {
-    const onOpenModels = jest.fn();
+  it('opens Persona settings directly from the header', async () => {
+    const onOpenSettings = jest.fn();
 
     const { json } = await render(
+      <AppProvider>
+        <ThemeProvider>
+          <ChatScreen onOpenSettings={onOpenSettings} />
+        </ThemeProvider>
+      </AppProvider>,
+    );
+
+    const button = findByLabel(json, 'Persona settings');
+    expect(button).not.toBeNull();
+
+    await press(button);
+
+    expect(onOpenSettings).toHaveBeenCalledWith('persona');
+  });
+
+  it('keeps Models reachable from the conversation drawer', async () => {
+    const onOpenModels = jest.fn();
+    const { tree } = await render(
       <AppProvider>
         <ThemeProvider>
           <ChatScreen onOpenModels={onOpenModels} />
@@ -61,10 +79,8 @@ describe('the chat header', () => {
       </AppProvider>,
     );
 
-    const button = findByLabel(json, 'Search models');
-    expect(button).not.toBeNull();
-
-    await press(button);
+    await press(findByLabel(tree.toJSON(), 'Open menu'));
+    await press(findByLabel(tree.toJSON(), 'Models'));
 
     expect(onOpenModels).toHaveBeenCalled();
   });

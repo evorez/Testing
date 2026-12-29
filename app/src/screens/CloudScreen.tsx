@@ -35,13 +35,18 @@ import {
 
 export function CloudScreen({
   onBack,
+  initialProviderId,
 }: {
   /** Returns to the screen that pushed this one. */
   onBack: () => void;
+  /** Open one existing provider entry directly from a connector shortcut. */
+  initialProviderId?: string;
 }) {
   const theme = useTheme();
   const { cloudProviders, setCloudProvider } = useApp();
-  const [openProvider, setOpenProvider] = useState<CloudProvider | null>(null);
+  const [openProvider, setOpenProvider] = useState<CloudProvider | null>(() =>
+    CLOUD_PROVIDERS.find(provider => provider.id === initialProviderId) ?? null,
+  );
 
   if (openProvider) {
     return (

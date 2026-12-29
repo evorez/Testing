@@ -1,55 +1,67 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { glassBar, radius, spacing, typography } from '../theme';
+import { radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 
 /** A comfortable touch target without making the bar look bulky. */
 export const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
 /**
- * The compact chat bar.
+ * The home-screen toolbar.
  *
- * The model pill is the centre of attention. The menu stays on the left;
- * search/models and the settings controls stay together on the right so
- * there is no bottom navigation bar to compete with the conversation.
+ * There are deliberately only four destinations here: the conversation
+ * menu, the model picker, Find in chat, and Persona. Models, Agents and
+ * Settings remain reachable from the drawer; the old models/settings
+ * icons are not duplicated in this bar. The search glyph is the existing
+ * toolbar control for finding text in the current chat, not a new web
+ * action.
+ *
+ * The leading and trailing zones have the same width so the model pill
+ * stays centred on a phone instead of drifting towards the smaller menu.
  */
-export function ChatHeader({
+export const ChatHeader = memo(function ChatHeaderView({
   title,
   showMenu,
   onMenu,
   onPressTitle,
-  onSearch,
   onFindInChat,
-  onOpenControls,
+  onPressPersona,
   titleLabel,
 }: {
   title: string;
   showMenu: boolean;
   onMenu: () => void;
   onPressTitle: () => void;
-  onSearch?: () => void;
   onFindInChat?: () => void;
-  onOpenControls?: () => void;
+  onPressPersona?: () => void;
   titleLabel: string;
 }) {
   const theme = useTheme();
 
   return (
-    <View style={[styles.header, glassBar(theme, 'bottom')]}>
-      {showMenu ? (
-        <Pressable
-          onPress={onMenu}
-          hitSlop={TOUCH_SLOP}
-          style={[styles.circle, { backgroundColor: theme.surfaceSunken }]}
-          accessibilityRole="button"
-          accessibilityLabel="Open menu"
-        >
-          <Icon name="menu" size={20} color={theme.ink} />
-        </Pressable>
-      ) : (
-        <View style={styles.circle} />
-      )}
+    <View
+      style={[
+        styles.header,
+        {
+          backgroundColor: theme.canvas,
+          borderBottomColor: theme.border,
+        },
+      ]}
+    >
+      <View style={[styles.leading, !showMenu && styles.leadingWithoutMenu]}>
+        {showMenu ? (
+          <Pressable
+            onPress={onMenu}
+            hitSlop={TOUCH_SLOP}
+            style={[styles.circle, { backgroundColor: theme.surfaceSunken }]}
+            accessibilityRole="button"
+            accessibilityLabel="Open menu"
+          >
+            <Icon name="menu" size={20} color={theme.ink} />
+          </Pressable>
+        ) : null}
+      </View>
 
       <Pressable
         onPress={onPressTitle}
@@ -83,42 +95,36 @@ export function ChatHeader({
           </Pressable>
         ) : null}
 
-        {onSearch ? (
+        {onPressPersona ? (
           <Pressable
-            onPress={onSearch}
-            hitSlop={TOUCH_SLOP}
-            style={styles.control}
-            accessibilityRole="button"
-            accessibilityLabel="Search models"
-          >
-            <Icon name="layers" size={18} color={theme.inkSoft} />
-          </Pressable>
-        ) : null}
-
-        {onOpenControls ? (
-          <Pressable
-            onPress={onOpenControls}
+            onPress={onPressPersona}
             hitSlop={TOUCH_SLOP}
             style={[styles.circle, { backgroundColor: theme.surfaceSunken }]}
             accessibilityRole="button"
-            accessibilityLabel="Chat controls"
+            accessibilityLabel="Persona settings"
           >
-            <Icon name="sliders" size={18} color={theme.ink} />
+            <Icon name="person" size={18} color={theme.ink} />
           </Pressable>
         ) : null}
       </View>
     </View>
   );
-}
+});
 
 const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: spacing.sm,
-    minHeight: 52,
+    minHeight: 56,
     gap: spacing.xs,
+    borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  leading: {
+    width: 88,
+    alignItems: 'flex-start',
+  },
+  leadingWithoutMenu: { width: 44 },
   circle: {
     width: 44,
     height: 44,
@@ -133,8 +139,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: spacing.xs,
     minWidth: 0,
-    maxWidth: 300,
-    height: 36,
+    height: 38,
     paddingHorizontal: spacing.md,
     borderRadius: radius.pill,
     borderWidth: StyleSheet.hairlineWidth,
@@ -142,12 +147,13 @@ const styles = StyleSheet.create({
   },
   pillText: { ...typography.footnote, fontWeight: '500', flexShrink: 1 },
   controls: {
+    width: 88,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 0,
+    justifyContent: 'flex-end',
   },
   control: {
-    width: 36,
+    width: 44,
     height: 44,
     alignItems: 'center',
     justifyContent: 'center',

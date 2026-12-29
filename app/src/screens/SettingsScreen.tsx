@@ -15,7 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useApp } from '../store/AppContext';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme';
-import type { MaterialPreference, ThemePreference } from '../store/settings';
+import type { ThemePreference } from '../store/settings';
 import { ListRow, ListSection } from '../components/ListSection';
 import { IOSSegmented } from '../components/IOSSegmented';
 import { IOSSlider } from '../components/IOSSlider';
@@ -492,11 +492,6 @@ export function SettingsScreen({
     { key: 'dark', label: 'Dark', hint: 'AMOLED — true black' },
   ];
 
-  const materials: Array<{ key: MaterialPreference; label: string; hint: string }> = [
-    { key: 'solid', label: 'Solid', hint: 'Plain surfaces' },
-    { key: 'glass', label: 'Glass', hint: 'Translucent iOS material' },
-  ];
-
   const providerCount = Object.values(cloudProviders ?? {}).filter(p =>
     p.apiKey?.trim(),
   ).length;
@@ -624,18 +619,6 @@ export function SettingsScreen({
           />
         </ListSection>
         </View>
-
-        <ListSection header="Material">
-          <IOSSegmented
-            value={settings.material}
-            options={materials.map(m => ({
-              key: m.key,
-              label: m.label,
-              hint: m.hint,
-            }))}
-            onChange={key => updateSettings({ material: key as MaterialPreference })}
-          />
-        </ListSection>
 
         <ListSection header="Cloud models">
           <ListRow

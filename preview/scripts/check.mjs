@@ -54,11 +54,11 @@ if (errors.length) {
 
 const expected = [
   'Evorez Ai',
-  'Ask anything',
+  'Ask AI anything',
+  'What can I help with?',
   'Chat',
   'Models',
   'Settings',
-  'Evorez Ai can be wrong',
 ];
 
 const missing = expected.filter(text => !out.includes(text));
@@ -86,12 +86,12 @@ const click = text => {
 };
 
 for (const [label, expect] of [
-  ['Chat', 'How can I help you today?'],
-  ['Model sheet', 'Choose a model'],
+  ['Chat', 'What can I help with?'],
+  ['Model sheet', 'Local'],
   ['Drawer', 'Conversations'],
-  ['Models', 'Most liked'],
+  ['Models', 'Popular Models'],
   ['Settings', 'Appearance'],
-  ['Cloud models', 'Providers'],
+  ['Cloud models', 'API providers'],
   ['Drive assets', 'Drive assets'],
 ]) {
   if (!click(label)) {
@@ -219,25 +219,22 @@ if (modelsTab) {
   console.log('OK — the Models screen offers import');
 }
 
-// The glass material has to reach the chrome that floats — the tab bar,
-// the header, the composer. This is the assertion that it does: the
-// rendered style of the real TabBar, with the real theme, has to be
-// translucent.
+// The product direction is opaque surfaces. The preview must not expose
+// a glass switch or render the legacy translucent drawer colour.
 const segments = [...dom.window.document.querySelectorAll('div')];
-const glass = segments.find(el => (el.textContent ?? '').trim() === 'Glass');
-if (!glass) {
-  console.error('Could not find the "Glass" material toggle');
+const glassToggle = segments.find(el => (el.textContent ?? '').trim() === 'Glass');
+if (glassToggle) {
+  console.error('The preview still exposes the legacy Glass material toggle');
   process.exit(1);
 }
-glass.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
-await new Promise(resolve => setTimeout(resolve, 200));
-
-const glassBody = dom.window.document.body.innerHTML;
-if (!glassBody.includes('rgba(255, 255, 255, 0.78)')) {
-  console.error('The chrome did not go translucent under the glass material');
+const renderedStyles = [...dom.window.document.querySelectorAll('[style]')]
+  .map(el => el.getAttribute('style') ?? '')
+  .join('\n');
+if (renderedStyles.includes('rgba(255, 255, 255, 0.78)')) {
+  console.error('The preview is rendering the legacy translucent drawer');
   process.exit(1);
 }
-console.log('OK — the chrome is translucent under the glass material');
+console.log('OK — the preview uses solid surfaces without a glass toggle');
 
 // Close the window so a pending request cannot hold the process open.
 dom.window.close();

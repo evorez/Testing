@@ -1,7 +1,6 @@
 import React from 'react';
 import { Image, type ImageStyle, type StyleProp } from 'react-native';
-
-const evorezLogo = require('../assets/evorez-logo.png');
+import evorezLogo from '../assets/evorez-logo.png';
 
 /**
  * The supplied Evorez Ai logo.
