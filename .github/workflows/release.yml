@@ -233,6 +233,8 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 3650 \
             -dname "CN=Evorez AI Temporary Release, OU=CI, O=Evorez AI"
           # This file is changed only in the CI checkout and is never committed.
+          # The checked-in file may not have a trailing newline.
+          printf '\n' >> gradle.properties
           cat >> gradle.properties <<EOF
           PHONEAI_UPLOAD_STORE_FILE=$RELEASE_KEYSTORE
           PHONEAI_UPLOAD_STORE_PASSWORD=$password
