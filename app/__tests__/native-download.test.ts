@@ -102,9 +102,13 @@ describe('resumable native download adapter', () => {
 
   it('forwards response validators for persistent conditional retries', () => {
     const onValidator = jest.fn();
-    startNativeDownload('https://example.test/model', '/tmp/model.part', {}, 0, {
-      onValidator,
-    });
+    startNativeDownload(
+      'https://example.test/model',
+      '/tmp/model.part',
+      { 'If-Range': '"version-1"' },
+      0,
+      { onValidator },
+    );
 
     emit({
       jobId: 42,
@@ -115,10 +119,28 @@ describe('resumable native download adapter', () => {
       lastModified: 'yesterday',
     });
 
+    expect(NativeModules['EvorezDownloads'].start).toHaveBeenCalledWith(
+      'https://example.test/model',
+      '/tmp/model.part',
+      { 'If-Range': '"version-1"' },
+      0,
+    );
     expect(onValidator).toHaveBeenCalledWith({
       etag: '"version-1"',
       lastModified: 'yesterday',
     });
+  });
+
+  it('clears a saved validator when a response has none', () => {
+    const onValidator = jest.fn();
+    startNativeDownload('https://example.test/model', '/tmp/model.part', {}, 0, {
+      onValidator,
+    });
+
+    emit({ jobId: 42, type: 'begin', contentLength: 1000, etag: '"old"' });
+    emit({ jobId: 42, type: 'begin', contentLength: 1000 });
+
+    expect(onValidator).toHaveBeenLastCalledWith(undefined);
   });
 
   it('forwards a live speed-limit change to the native job', () => {

@@ -313,7 +313,15 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
         conn.instanceFollowRedirects = false
         conn.connectTimeout = 15_000
         conn.readTimeout = 30_000
-        headers.forEach { (key, value) -> conn.setRequestProperty(key, value) }
+        headers.forEach { (key, value) ->
+          val isRangeHeader =
+              key.equals("Range", ignoreCase = true) ||
+                  key.equals("If-Range", ignoreCase = true)
+          // Generate Range headers below from the validated offset and
+          // validator; never trust caller-supplied conditional headers.
+          if (isRangeHeader) return@forEach
+          conn.setRequestProperty(key, value)
+        }
         if (offset > 0) {
           conn.setRequestProperty("Range", "bytes=$offset-")
           validator?.let { conn.setRequestProperty("If-Range", it) }

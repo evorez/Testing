@@ -5,6 +5,7 @@ import type { ModelEntry } from '../types';
 import {
   ifRangeValue,
   type DownloadValidator,
+  type ValidatorUpdate,
 } from './downloadTypes';
 
 /**
@@ -174,6 +175,11 @@ function describeDownloadFailure(
   const reason = summariseBody(err.body);
 
   switch (err.statusCode) {
+    case 206:
+      return (
+        'The fallback download returned only part of the model. The unsafe ' +
+        'partial file was discarded; try the download again.'
+      );
     case 401:
     case 403:
       return (
@@ -226,8 +232,8 @@ export type DownloadOptions = {
   expectedSizeBytes?: number;
   /** Validator saved with an interrupted download for a safe If-Range retry. */
   validator?: DownloadValidator;
-  /** Receive response validators so the queue can persist them. */
-  onValidator?: (validator: DownloadValidator) => void;
+  /** Receive response validators; undefined clears an obsolete saved value. */
+  onValidator?: (validator: ValidatorUpdate) => void;
   /** 0 means unlimited; otherwise the native downloader throttles to this rate. */
   maxBytesPerSecond?: number;
   /** Pause/resume notifications drive the queue without settling the promise. */
@@ -323,12 +329,22 @@ export function downloadModel(
         url,
         partial,
         {
-          onBegin: (_total, received) => {
+          onBegin: (total, received) => {
             // A resumed response includes the bytes already on disk. Do not
-            // measure that old data as a new burst of network speed.
-            lastBytes = received ?? 0;
+            // measure that old data as a new burst of network speed. Publish
+            // the actual offset too: a restart from zero must not leave the
+            // queue showing the previous partial file's byte count.
+            const nextReceived = received ?? 0;
+            lastBytes = nextReceived;
             lastAt = 0;
+            lastTotal = total > 0 ? total : lastTotal;
             paused = false;
+            emit({
+              received: nextReceived,
+              total: lastTotal,
+              fraction: lastTotal > 0 ? nextReceived / lastTotal : 0,
+              speed: 0,
+            });
           },
           onProgress: (received, total) => {
             if (cancelled || paused) return;

@@ -1,5 +1,5 @@
 import { NativeEventEmitter, NativeModules } from 'react-native';
-import type { DownloadValidator } from './downloadTypes';
+import type { ValidatorUpdate } from './downloadTypes';
 
 export const NATIVE_DOWNLOAD_EVENT = 'EvorezDownloadEvent';
 
@@ -14,7 +14,7 @@ export type NativeDownloadCallbacks = {
   onProgress?: (received: number, total: number) => void;
   onPause?: (received: number, total: number) => void;
   onResume?: () => void;
-  onValidator?: (validator: DownloadValidator) => void;
+  onValidator?: (validator: ValidatorUpdate) => void;
 };
 
 export type NativeDownloadHandle = {
@@ -119,14 +119,16 @@ export function startNativeDownload(
           Number(event.contentLength) || 0,
           Number(event.bytesWritten) || 0,
         );
-        if (event.etag || event.lastModified) {
-          callbacks.onValidator?.({
-            ...(event.etag ? { etag: String(event.etag) } : {}),
-            ...(event.lastModified
-              ? { lastModified: String(event.lastModified) }
-              : {}),
-          });
-        }
+        callbacks.onValidator?.(
+          event.etag || event.lastModified
+            ? {
+                ...(event.etag ? { etag: String(event.etag) } : {}),
+                ...(event.lastModified
+                  ? { lastModified: String(event.lastModified) }
+                  : {}),
+              }
+            : undefined,
+        );
         if (wasPaused) callbacks.onResume?.();
         break;
       }

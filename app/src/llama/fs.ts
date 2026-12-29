@@ -9,7 +9,7 @@
  */
 import * as RNFSModule from '@dr.pogodin/react-native-fs';
 import { startNativeDownload } from './nativeDownload';
-import type { DownloadValidator } from './downloadTypes';
+import type { ValidatorUpdate } from './downloadTypes';
 
 /** Absolute path of the app's documents directory. */
 export const DocumentDirectoryPath: string = RNFSModule.DocumentDirectoryPath;
@@ -164,7 +164,7 @@ export type DownloadCallbacks = {
   onProgress?: (received: number, total: number) => void;
   onPause?: (received: number, total: number) => void;
   onResume?: () => void;
-  onValidator?: (validator: DownloadValidator) => void;
+  onValidator?: (validator: ValidatorUpdate) => void;
 };
 
 /**
@@ -229,8 +229,14 @@ export function downloadFile(
   const verify = (
     result: DownloadResult & { body?: string },
     preservePartial: boolean,
+    requireFullResponse = false,
   ) => {
     const statusCode = Number(result?.statusCode) || 0;
+    // RNFS has no native Range resume in this path. A 206 would contain
+    // only the remaining bytes, so never accept it as a complete model.
+    if (requireFullResponse && statusCode === 206) {
+      throw new DownloadStatusError(statusCode, String(result?.body ?? ''), false);
+    }
     if (statusCode < 200 || statusCode >= 300) {
       throw new DownloadStatusError(
         statusCode,
@@ -268,12 +274,21 @@ export function downloadFile(
   const unsupported = () => {
     throw new Error('Pause and resume need the Evorez native download bridge.');
   };
+  // RNFS overwrites rather than appending on Android. Do not send If-Range
+  // here: without our native Range request it could only produce a full
+  // response, and a conditional partial response is rejected below.
+  const fallbackHeaders = { ...headers };
+  for (const key of Object.keys(fallbackHeaders)) {
+    if (key.toLowerCase() === 'if-range' || key.toLowerCase() === 'range') {
+      delete fallbackHeaders[key];
+    }
+  }
   const { jobId, promise } = RNFSModule.downloadFile({
     fromUrl,
     toFile,
     background: false,
     discretionary: false,
-    headers,
+    headers: fallbackHeaders,
     progressDivider: 1,
     progressInterval: 250,
       begin: res => {
@@ -290,14 +305,16 @@ export function downloadFile(
         const lastModified =
           responseHeaders?.['last-modified'] ??
           responseHeaders?.['Last-Modified'];
-        if (etag || lastModified) {
-          callbacks.onValidator?.({
-            ...(etag ? { etag: String(etag) } : {}),
-            ...(lastModified
-              ? { lastModified: String(lastModified) }
-              : {}),
-          });
-        }
+        callbacks.onValidator?.(
+          etag || lastModified
+            ? {
+                ...(etag ? { etag: String(etag) } : {}),
+                ...(lastModified
+                  ? { lastModified: String(lastModified) }
+                  : {}),
+              }
+            : undefined,
+        );
       },
     progress: res => {
       callbacks.onProgress?.(
@@ -309,7 +326,7 @@ export function downloadFile(
 
   return {
     jobId,
-    promise: promise.then(result => verify(result, false)),
+    promise: promise.then(result => verify(result, false, true)),
     cancel: () => downloadFileCancel(jobId),
     pause: unsupported,
     resume: unsupported,

@@ -7,8 +7,8 @@ import type { ChatSettings, DeviceProfile } from '../types';
  *
  * Rules that keep this stable on a phone:
  *   1. ONE context at a time. Calling initLlama twice without releasing the
- *      first is a hard crash (SIGSEGV), not a JS exception. `loadPromise`
- *      guards against that race.
+ *      first is a hard crash (SIGSEGV), not a JS exception. The native
+ *      operation queue guards that race.
  *   2. `initLlama()` costs 2–5 s, so we cache the context and reuse it for
  *      every turn instead of reloading the model per request.
  *   3. The context lives outside the React lifecycle. Navigating away from the
@@ -18,16 +18,52 @@ import type { ChatSettings, DeviceProfile } from '../types';
 type LlamaContext = Awaited<ReturnType<typeof initLlama>>;
 
 let context: LlamaContext | null = null;
-let loadPromise: Promise<LlamaContext> | null = null;
 let loadedPath: string | null = null;
 let loadedConfig: string | null = null;
-let loadingConfig: string | null = null;
+
+// Native init and release must never overlap. Every load/unload operation is
+// appended to this queue; identical pending loads share one request instead
+// of starting duplicate native contexts.
+let operationTail: Promise<void> = Promise.resolve();
+let pendingOperations = 0;
+const pendingLoads = new Map<string, Promise<LlamaContext>>();
+
+function enqueueNativeOperation<T>(work: () => Promise<T>): Promise<T> {
+  pendingOperations += 1;
+  let result: Promise<T>;
+  if (pendingOperations === 1) {
+    // Start an idle native operation immediately. Besides avoiding needless
+    // latency, this preserves the existing loadModel call semantics.
+    try {
+      result = Promise.resolve(work());
+    } catch (error) {
+      result = Promise.reject(error);
+    }
+  } else {
+    result = operationTail.then(work);
+  }
+  operationTail = result.then(
+    () => {
+      pendingOperations -= 1;
+    },
+    () => {
+      pendingOperations -= 1;
+    },
+  );
+  return result;
+}
 
 /** Native context options that require a new llama.cpp context. */
 function inferenceConfig(path: string, settings: ChatSettings): string {
-  const threads = Math.max(1, Math.min(settings.threads, 8));
-  const gpuLayers = Platform.OS === 'ios' ? settings.gpuLayers : 0;
-  return JSON.stringify([path, settings.contextSize, threads, gpuLayers]);
+  // Keep the requested values in the key, not only their clamped/platform
+  // effective values. A preference change must never silently reuse a context
+  // built for a different settings snapshot (notably on CPU-only Android).
+  return JSON.stringify([
+    path,
+    settings.contextSize,
+    settings.threads,
+    settings.gpuLayers,
+  ]);
 }
 
 /** Fired when a model finishes loading. */
@@ -100,14 +136,16 @@ export function isModelLoaded(
   path?: string,
   settings?: ChatSettings,
 ): boolean {
-  if (!context) return false;
+  if (pendingOperations > 0 || !context) return false;
   if (!path) return true;
   if (loadedPath !== path) return false;
   return settings ? loadedConfig === inferenceConfig(path, settings) : true;
 }
 
 export function getContext(): LlamaContext | null {
-  return context;
+  // A queued replacement or unload may release the current context next.
+  // Do not hand it to a chat turn during that transition.
+  return pendingOperations === 0 ? context : null;
 }
 
 /**
@@ -121,43 +159,50 @@ export const LOAD_TIMEOUT_MS = 120_000;
 
 /**
  * Load (or reuse) the model at `path`.
- * Safe to call concurrently — the second caller awaits the same promise.
+ *
+ * Calls with the same configuration share a request. Different configurations
+ * are queued behind the current native operation, so a late result can never
+ * start a second initLlama or be returned as though it used the new settings.
  */
-export async function loadModel(
+export function loadModel(
   path: string,
   settings: ChatSettings,
   onProgress?: (p: { loaded: number; total: number }) => void,
 ): Promise<LlamaContext> {
   const config = inferenceConfig(path, settings);
-  if (context && loadedPath === path && loadedConfig === config) {
-    return context;
-  }
-  if (loadPromise) {
-    if (loadingConfig === config) {
-      return withTimeout(loadPromise, path);
-    }
-    // A different model or native configuration was requested while a load
-    // was running. Wait for that native call to settle, then re-enter the
-    // loader; returning the old promise would silently reuse wrong settings.
-    const previous = loadPromise;
-    await previous.catch(() => undefined);
-    return loadModel(path, settings, onProgress);
+  if (
+    pendingOperations === 0 &&
+    context &&
+    loadedPath === path &&
+    loadedConfig === config
+  ) {
+    return Promise.resolve(context);
   }
 
-  const pending = (async () => {
+  const existing = pendingLoads.get(config);
+  if (existing) return withTimeout(existing, path);
+
+  const request = enqueueNativeOperation(async () => {
+    // Another queued request may have loaded this exact configuration. Reuse
+    // it only inside the serialized operation, never during a transition.
+    if (context && loadedPath === path && loadedConfig === config) {
+      return context;
+    }
+
     if (context) {
-      try {
-        await context.release();
-      } catch {
-        // ignore — we're about to release everything anyway
-      }
+      const previous = context;
       context = null;
       loadedPath = null;
       loadedConfig = null;
+      try {
+        await previous.release();
+      } catch {
+        // The native context is being replaced; a release failure must not
+        // leave two contexts alive or prevent the next load from running.
+      }
     }
 
     const nThreads = Math.max(1, Math.min(settings.threads, 8));
-
     const ctx = await initLlama({
       model: path,
       n_ctx: settings.contextSize,
@@ -188,23 +233,17 @@ export async function loadModel(
     );
 
     return ctx;
-  })();
+  });
 
-  loadingConfig = config;
-  loadPromise = pending;
-
-  // The guard is released only when the native call really settled. Clearing
-  // it on a timeout would let a second `initLlama` start while the first is
-  // still running, which is a hard crash rather than an exception.
-  const release = () => {
-    if (loadPromise === pending) {
-      loadPromise = null;
-      loadingConfig = null;
-    }
+  pendingLoads.set(config, request);
+  const clear = () => {
+    if (pendingLoads.get(config) === request) pendingLoads.delete(config);
   };
-  pending.then(release, release);
+  request.then(clear, clear);
 
-  return withTimeout(pending, path);
+  // A timeout only stops the caller waiting. The operation remains in the
+  // queue until native settles, so a retry cannot overlap the native call.
+  return withTimeout(request, path);
 }
 
 /**
@@ -236,32 +275,41 @@ async function withTimeout<T>(promise: Promise<T>, path: string): Promise<T> {
   }
 }
 
-export async function unloadModel(): Promise<void> {
-  if (!context) {
-    loadedConfig = null;
-    return;
-  }
-  try {
-    await context.release();
-  } catch {
-    // ignore
-  }
+async function releaseCurrentContext(): Promise<void> {
+  const current = context;
   context = null;
   loadedPath = null;
   loadedConfig = null;
-}
-
-export async function releaseEverything(): Promise<void> {
-  await unloadModel();
+  if (!current) return;
   try {
-    await releaseAllLlama();
+    await current.release();
   } catch {
-    // ignore
+    // Unload is best-effort at the native boundary; the JS reference is
+    // already cleared so no caller can reuse this context.
   }
 }
 
+export function unloadModel(): Promise<void> {
+  // A load requested before this unload may finish first, but a new load
+  // requested after it must queue behind the unload rather than join it.
+  pendingLoads.clear();
+  return enqueueNativeOperation(releaseCurrentContext);
+}
+
+export function releaseEverything(): Promise<void> {
+  pendingLoads.clear();
+  return enqueueNativeOperation(async () => {
+    await releaseCurrentContext();
+    try {
+      await releaseAllLlama();
+    } catch {
+      // ignore
+    }
+  });
+}
+
 export async function stopGeneration(): Promise<void> {
-  if (!context) return;
+  if (pendingOperations > 0 || !context) return;
   try {
     await context.stopCompletion();
   } catch {

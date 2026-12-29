@@ -231,7 +231,7 @@ describe('download target', () => {
     expect(RNFS.unlink).not.toHaveBeenCalledWith(partial);
   });
 
-  it('uses If-Range only for a partial file with a saved validator', async () => {
+  it('does not send a conditional Range header through the RNFS fallback', async () => {
     const partial = `${fs.DocumentDirectoryPath}/.owner__repo__model.gguf.part`;
     files.set(partial, 400);
 
@@ -239,9 +239,9 @@ describe('download target', () => {
       validator: { etag: '"version-1"' },
     }).promise;
 
-    expect(RNFS.downloadFile.mock.calls[0][0].headers).toEqual({
-      'If-Range': '"version-1"',
-    });
+    // The fallback overwrites and does not implement native Range resume.
+    // It must make a full request rather than receive a partial response.
+    expect(RNFS.downloadFile.mock.calls[0][0].headers).toEqual({});
   });
 
   it('does not invent a validator for an unversioned partial file', async () => {
@@ -280,6 +280,18 @@ describe('download target', () => {
       etag: '"version-2"',
       lastModified: 'today',
     });
+  });
+
+  it('rejects an unexpected partial response from the fallback', async () => {
+    RNFS.downloadFile.mockReturnValue({
+      jobId: 1,
+      promise: Promise.resolve({ statusCode: 206, bytesWritten: 400 }),
+    });
+
+    await expect(
+      downloadModel('owner/repo', 'model.gguf').promise,
+    ).rejects.toThrow(/only part of the model/);
+    expect(files.has(localPathFor('owner/repo', 'model.gguf'))).toBe(false);
   });
 
   it('discards the partial file when the user cancels', async () => {
