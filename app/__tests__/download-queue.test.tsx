@@ -91,6 +91,22 @@ describe('queue recovery', () => {
     expect(loaded.validator).toEqual(interrupted.validator);
   });
 
+  it('clears a persisted validator when the retry reports undefined', async () => {
+    await saveQueue([
+      {
+        ...record('failed'),
+        validator: { etag: '"version-1"', lastModified: 'yesterday' },
+      },
+    ]);
+    await saveQueue([{ ...record('failed'), validator: undefined }]);
+
+    const persisted = JSON.parse(
+      store.get('phoneai.downloadQueue.v1') ?? '[]',
+    ) as QueueRecord[];
+    expect(persisted[0]).not.toHaveProperty('validator');
+    expect((await loadQueue())[0].validator).toBeUndefined();
+  });
+
   it('loads corrupt storage as an empty queue', async () => {
     store.set('phoneai.downloadQueue.v1', '{broken');
     expect(await loadQueue()).toEqual([]);
