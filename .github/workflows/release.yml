@@ -306,6 +306,34 @@ jobs:
           mv -f ./*.apk "Evorez Ai.apk"
           ls -la
 
+      # Both supported ABIs are 64-bit. Reject any other native ABI before
+      # uploading the artifact so a release cannot silently contain 32-bit code.
+      - name: Verify APK uses only 64-bit ABIs
+        if: success()
+        run: |
+          set -euo pipefail
+          APK=$(find app/android/app/build/outputs/apk/release -type f -name '*.apk' | head -1)
+          if [ -z "$APK" ]; then
+            echo "::error::No APK was found for ABI verification"
+            exit 1
+          fi
+          LIBRARIES=$(unzip -l "$APK" | awk '{print $4}' | grep '^lib/' | sort -u || true)
+          if [ -z "$LIBRARIES" ]; then
+            echo "::error::The APK contains no native libraries to verify"
+            exit 1
+          fi
+          ABIS=$(printf '%s\n' "$LIBRARIES" | awk -F/ 'NF >= 3 {print $2}' | sort -u)
+          if [ -z "$ABIS" ]; then
+            echo "::error::Could not determine the APK native ABIs"
+            exit 1
+          fi
+          INVALID=$(printf '%s\n' "$ABIS" | grep -Ev '^(arm64-v8a|x86_64)$' || true)
+          if [ -n "$INVALID" ]; then
+            echo "::error::APK contains non-64-bit native ABIs: $INVALID"
+            exit 1
+          fi
+          echo "::notice::APK native ABIs: $(printf '%s\n' "$ABIS" | tr '\n' ' ')"
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:

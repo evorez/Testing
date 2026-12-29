@@ -96,9 +96,11 @@ npm install
 | `librnllama_jni*.so` (JNI + JSI wrapper) | always compiled locally |
 
 `app/android/gradle.properties` narrows the build down to two ABIs
-(`arm64-v8a,x86_64` — llama.rn only supports 64-bit) and three CPU variants
-(`rnllama`, `rnllama_v8_2_dotprod_i8mm`, `rnllama_x86_64`). Every extra
-variant is another full copy of llama.cpp and costs about four minutes.
+(`arm64-v8a,x86_64` — llama.rn only supports 64-bit), and
+`app/android/app/build.gradle` applies the same `abiFilters`. The release
+workflow also rejects any APK containing another native ABI. Three CPU variants
+(`rnllama`, `rnllama_v8_2_dotprod_i8mm`, `rnllama_x86_64`) are built; every
+extra variant is another full copy of llama.cpp and costs about four minutes.
 
 To build all of them — including the OpenCL/Hexagon variants, which need the
 Hexagon SDK — override the list:
