@@ -77,11 +77,6 @@ android {
     buildToolsVersion rootProject.ext.buildToolsVersion
     compileSdk rootProject.ext.compileSdkVersion
 
-    ndk {
-        // Keep the APK limited to the two 64-bit ABIs supported by llama.rn.
-        abiFilters 'arm64-v8a', 'x86_64'
-    }
-
     namespace "in.evorez.ai"
     defaultConfig {
         applicationId "in.evorez.ai"
@@ -89,6 +84,11 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0"
+
+        ndk {
+            // Keep the APK limited to the two 64-bit ABIs supported by llama.rn.
+            abiFilters 'arm64-v8a', 'x86_64'
+        }
     }
     signingConfigs {
         debug {
