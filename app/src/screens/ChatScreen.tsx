@@ -231,9 +231,15 @@ export function ChatScreen({
    * temperature (when set) overrides the chat setting — for local
    * and cloud turns alike, and visible in the cloud preflight.
    */
+  const allowNetworkTools =
+    activeAgent?.allowNetworkTools ?? settings.allowNetworkTools;
+  const voiceLocale = activeAgent?.voiceLocale ?? settings.voiceLocale;
+  const voiceId = activeAgent?.voiceId ?? settings.ttsVoiceId;
+
   const turnSettings = useMemo(() => {
     const withAgent = applyAgent(settings, activeAgent);
-    if (!settings.memoryEnabled) return withAgent;
+    const memoryEnabled = activeAgent?.memoryEnabled ?? settings.memoryEnabled;
+    if (!memoryEnabled) return withAgent;
     const block = memoryBlock(turnMemories);
     if (!block) return withAgent;
     return {
@@ -335,6 +341,33 @@ export function ChatScreen({
     () => [...cloudModels, ...customModels, ...CATALOG],
     [cloudModels, customModels],
   );
+
+  const agentModelId = activeAgent?.modelId?.trim() || '';
+  const agentModel = useMemo(() => {
+    if (!agentModelId) return null;
+    const q = agentModelId.toLowerCase();
+    return (
+      allModels.find(
+        model =>
+          model.id.toLowerCase() === q ||
+          model.name.toLowerCase() === q ||
+          model.repo.toLowerCase() === q,
+      ) ?? null
+    );
+  }, [agentModelId, allModels]);
+
+  // An assistant with a model override is pinned to that model. Resolve it
+  // through the existing selector; never silently substitute another model.
+  useEffect(() => {
+    if (!agentModelId) return;
+    if (!agentModel) {
+      setJumpNotice(
+        `The assistant's configured model “${agentModelId}” is not available. Choose it in Model Hub or clear the override in Agents.`,
+      );
+      return;
+    }
+    if (selectedModel?.id !== agentModel.id) void selectModel(agentModel);
+  }, [agentModelId, agentModel, selectedModel?.id, selectModel]);
 
   // Which models are already on the device. Checked lazily so we don't
   // stat every file on every render.
@@ -563,6 +596,15 @@ export function ChatScreen({
       image?: AttachedImage | null,
     ) => {
     if (!selectedModel || isBusy) return;
+    if (
+      agentModelId &&
+      (!agentModel || selectedModel.id !== agentModel.id)
+    ) {
+      setJumpNotice(
+        `This assistant is pinned to “${agentModelId}”. Resolve that model in Model Hub before sending; no different model was used.`,
+      );
+      return;
+    }
 
     // Capability guard, again at the wire: a model that cannot read
     // images refuses here rather than silently dropping the
@@ -793,7 +835,7 @@ export function ChatScreen({
         settings: effectiveSettings,
         toolCtx: {
           sandboxRoot: fs.DocumentDirectoryPath,
-          allowNetwork: settings.allowNetworkTools,
+          allowNetwork: allowNetworkTools,
         },
         events: {
           onDelta: piece => {
@@ -865,6 +907,9 @@ export function ChatScreen({
     cloudCatalogs,
     activeConversationId,
     spliceReplaceMessage,
+    agentModelId,
+    agentModel,
+    allowNetworkTools,
   ]);
 
   /**
@@ -917,6 +962,12 @@ export function ChatScreen({
   const send = useCallback(() => {
     const text = input.trim();
     if (!text || !selectedModel || isBusy) return;
+    if (agentModelId && (!agentModel || selectedModel.id !== agentModel.id)) {
+      setJumpNotice(
+        `This assistant is pinned to “${agentModelId}”. Resolve that model in Model Hub before sending; no different model was used.`,
+      );
+      return;
+    }
     // Dictation/read-aloud never overlap a new turn.
     void stopDictation();
     setListening(false);
@@ -978,6 +1029,8 @@ export function ChatScreen({
     editingId,
     activeConversationId,
     editMessage,
+    agentModelId,
+    agentModel,
   ]);
 
   const stop = useCallback(async () => {
@@ -1036,14 +1089,14 @@ export function ChatScreen({
       try {
         await speakText(message.content, {
           rate: settings.ttsRate ?? 1,
-          voiceId: settings.ttsVoiceId,
+          voiceId,
         });
         setSpeakingId(message.id);
       } catch (err) {
         setJumpNotice((err as Error).message);
       }
     },
-    [speakingId, settings.ttsRate, settings.ttsVoiceId],
+    [speakingId, settings.ttsRate, voiceId],
   );
 
   const handleToggleDictation = useCallback(async () => {
@@ -1055,7 +1108,7 @@ export function ChatScreen({
     // 036.8: the device recogniser may send audio over the network,
     // so dictation waits behind the same network consent as the
     // agent tools. Local-only means local-only.
-    if (!settings.allowNetworkTools) {
+    if (!allowNetworkTools) {
       setJumpNotice(
         'Dictation uses your device\'s speech recogniser, which may ' +
           'send audio over the network, so it stays off while network ' +
@@ -1066,7 +1119,7 @@ export function ChatScreen({
     }
     try {
       setListening(true);
-      await startDictation(settings.voiceLocale ?? 'en-IN', {
+      await startDictation(voiceLocale ?? 'en-IN', {
         onText: text =>
           setInput(prev => (prev.trim() ? `${prev} ${text}` : text)),
         onError: message => setJumpNotice(message),
@@ -1076,7 +1129,7 @@ export function ChatScreen({
       setListening(false);
       setJumpNotice((err as Error).message);
     }
-  }, [listening, settings.voiceLocale, settings.allowNetworkTools]);
+  }, [listening, voiceLocale, allowNetworkTools]);
 
   const handleAttachFrom = useCallback(
     async (source: 'camera' | 'library') => {

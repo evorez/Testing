@@ -83,8 +83,8 @@ describe('Evorez Ai reference screens', () => {
     expect(texts).toEqual(
       expect.arrayContaining([
         'Personal',
-        'Models',
-        'Tools',
+        'AI & Models',
+        'Intelligence',
         'Persona',
         'Agents',
         'Agent mode',

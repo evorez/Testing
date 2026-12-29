@@ -1,206 +1,248 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeProvider';
-import { radius, spacing, typography } from '../theme';
+import { glassPanel, radius, spacing, typography } from '../theme';
 import type { AgentPreset } from '../store/agents';
 import { Icon } from './Icon';
+import { AssistantAvatar } from './AssistantAvatar';
 
 /**
- * The compact homepage Persona / Agents card.
+ * A compact assistant selector for the empty chat state.
  *
- * Persona instructions can be edited here without opening a long settings
- * page. Agents stay as collapsed, directly selectable cards; the full editor
- * remains a separate destination.
+ * The old card was a second persona editor: it exposed the raw system
+ * prompt and made the homepage needlessly tall. This control only chooses
+ * an assistant. Persona and agent editing stay in their dedicated Settings
+ * destinations, and no instruction text is rendered here.
  */
 export function PersonaAgentsCard({
   agents,
   activeAgent,
-  systemPrompt,
-  onChangeSystemPrompt,
   onOpenPersona,
   onOpenAgents,
   onSelectAgent,
 }: {
   agents: AgentPreset[];
   activeAgent: AgentPreset | null;
-  systemPrompt: string;
-  onChangeSystemPrompt: (text: string) => void;
+  /** Retained for callers from the previous editor API. Instructions are
+   * deliberately not displayed or edited by this compact selector. */
+  systemPrompt?: string;
+  onChangeSystemPrompt?: (text: string) => void;
   onOpenPersona?: () => void;
   onOpenAgents?: () => void;
   onSelectAgent?: (id: string | null) => void;
 }) {
   const theme = useTheme();
-  const [tab, setTab] = useState<'persona' | 'agents'>('persona');
+  const insets = useSafeAreaInsets();
+  const [open, setOpen] = useState(false);
+  const selectedName = activeAgent?.name ?? 'Default assistant';
+  const selectedDescription =
+    activeAgent?.description ?? 'Plain chat with your current settings';
 
-  const tabButton = (key: 'persona' | 'agents', label: string) => {
-    const selected = tab === key;
-    return (
-      <Pressable
-        key={key}
-        onPress={() => setTab(key)}
-        accessibilityRole="button"
-        accessibilityLabel={`${label} tab`}
-        accessibilityState={{ selected }}
-        style={({ pressed }) => [
-          styles.tab,
-          {
-            backgroundColor: selected ? theme.accentWash : 'transparent',
-            opacity: pressed ? 0.65 : 1,
-          },
-        ]}
-      >
-        <Text
-          style={[
-            styles.tabText,
-            { color: selected ? theme.accent : theme.inkSoft },
-          ]}
-        >
-          {label}
-        </Text>
-      </Pressable>
-    );
+  const choose = (id: string | null) => {
+    if (onSelectAgent) onSelectAgent(id);
+    else if (id === null) onOpenAgents?.();
+    else onOpenAgents?.();
+    setOpen(false);
   };
 
   return (
-    <View
-      style={[
-        styles.card,
-        { backgroundColor: theme.surface, borderColor: theme.border },
-      ]}
-      accessibilityLabel="Persona and Agents"
-    >
-      <View style={styles.headingRow}>
-        <View style={styles.headingText}>
-          <Text style={[styles.heading, { color: theme.ink }]}>
-            Persona & Agents
+    <>
+      <Pressable
+        onPress={() => setOpen(true)}
+        accessibilityRole="button"
+        accessibilityLabel="Choose assistant"
+        style={({ pressed }) => [
+          styles.card,
+          {
+            backgroundColor: theme.surface,
+            borderColor: theme.border,
+            opacity: pressed ? 0.72 : 1,
+          },
+          theme.glass ? glassPanel(theme, radius.lg) : null,
+        ]}
+      >
+        <AssistantAvatar
+          agent={activeAgent}
+          size={42}
+          backgroundColor={theme.surfaceSunken}
+          color={theme.accent}
+        />
+        <View style={styles.cardText}>
+          <Text style={[styles.eyebrow, { color: theme.inkFaint }]}>
+            ASSISTANT
           </Text>
-          <Text style={[styles.subheading, { color: theme.inkFaint }]}>
-            {tab === 'persona' ? 'System instructions' : 'Choose an agent'}
+          <Text style={[styles.name, { color: theme.ink }]} numberOfLines={1}>
+            {selectedName}
+          </Text>
+          <Text
+            style={[styles.description, { color: theme.inkSoft }]}
+            numberOfLines={1}
+          >
+            {selectedDescription}
           </Text>
         </View>
-        <Icon name="person" size={20} color={theme.inkSoft} />
-      </View>
+        <Icon name="chevronDown" size={17} color={theme.inkSoft} />
+      </Pressable>
 
-      <View style={styles.tabs}>
-        {tabButton('persona', 'Persona')}
-        {tabButton('agents', 'Agents')}
-      </View>
-
-      {tab === 'persona' ? (
-        <View style={styles.tabContent}>
-          <TextInput
-            value={systemPrompt}
-            onChangeText={onChangeSystemPrompt}
-            multiline
-            numberOfLines={2}
-            placeholder="System instructions"
-            placeholderTextColor={theme.inkFaint}
-            accessibilityLabel="Homepage system instructions"
-            style={[
-              styles.instructions,
-              {
-                color: theme.ink,
-                backgroundColor: theme.surfaceSunken,
-                borderColor: theme.border,
-              },
-            ]}
+      <Modal
+        visible={open}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setOpen(false)}
+      >
+        <View style={styles.backdrop}>
+          <Pressable
+            style={styles.backdropFill}
+            onPress={() => setOpen(false)}
+            accessibilityLabel="Close assistant selector"
           />
-          {onOpenPersona ? (
-            <Pressable
-              onPress={onOpenPersona}
-              accessibilityRole="button"
-              accessibilityLabel="Open Persona settings"
-              style={({ pressed }) => [
-                styles.manageRow,
-                { opacity: pressed ? 0.65 : 1 },
-              ]}
+          <View
+            style={[
+              styles.sheet,
+              {
+                backgroundColor: theme.surfaceRaised,
+                paddingBottom: insets.bottom + spacing.md,
+              },
+              theme.glass ? glassPanel(theme, radius.xxl) : null,
+            ]}
+          >
+            <View style={styles.grabber}>
+              <View style={[styles.grabberBar, { backgroundColor: theme.inkFaint }]} />
+            </View>
+            <View style={styles.sheetHeader}>
+              <View>
+                <Text style={[styles.sheetTitle, { color: theme.ink }]}>
+                  Choose an assistant
+                </Text>
+                <Text style={[styles.sheetSubtitle, { color: theme.inkSoft }]}>
+                  Each assistant keeps its own instructions and settings.
+                </Text>
+              </View>
+              <Pressable
+                onPress={() => setOpen(false)}
+                hitSlop={12}
+                accessibilityRole="button"
+                accessibilityLabel="Close assistant selector"
+                style={styles.close}
+              >
+                <Icon name="close" size={22} color={theme.inkSoft} />
+              </Pressable>
+            </View>
+
+            <ScrollView
+              style={styles.choices}
+              showsVerticalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
             >
-              <Text style={[styles.manageText, { color: theme.accent }]}>
-                Open full editor
-              </Text>
-              <Icon name="chevronRight" size={15} color={theme.accent} />
-            </Pressable>
-          ) : null}
-        </View>
-      ) : (
-        <View style={styles.tabContent}>
-          <View style={styles.agentChoices}>
-            <Pressable
-              onPress={() =>
-                onSelectAgent ? onSelectAgent(null) : onOpenAgents?.()
-              }
-              accessibilityRole="button"
-              accessibilityLabel="No agent"
-              accessibilityState={{ selected: !activeAgent }}
-              style={({ pressed }) => [
-                styles.agentChoice,
-                {
-                  backgroundColor: !activeAgent
-                    ? theme.accentWash
-                    : theme.surfaceSunken,
-                  borderColor: theme.border,
-                  opacity: pressed ? 0.65 : 1,
-                },
-              ]}
-            >
-              <Text style={[styles.agentChoiceText, { color: theme.ink }]}>
-                No agent
-              </Text>
-            </Pressable>
-            {agents.map(agent => {
-              const selected = activeAgent?.id === agent.id;
-              return (
-                <Pressable
+              <AssistantChoice
+                agent={null}
+                selected={!activeAgent}
+                onPress={() => choose(null)}
+              />
+              {agents.map(agent => (
+                <AssistantChoice
                   key={agent.id}
-                  onPress={() =>
-                    onSelectAgent ? onSelectAgent(agent.id) : onOpenAgents?.()
-                  }
+                  agent={agent}
+                  selected={activeAgent?.id === agent.id}
+                  onPress={() => choose(agent.id)}
+                />
+              ))}
+            </ScrollView>
+
+            <View style={styles.manageRow}>
+              {onOpenPersona ? (
+                <Pressable
+                  onPress={() => {
+                    setOpen(false);
+                    onOpenPersona();
+                  }}
                   accessibilityRole="button"
-                  accessibilityLabel={agent.name}
-                  accessibilityState={{ selected }}
-                  style={({ pressed }) => [
-                    styles.agentChoice,
-                    {
-                      backgroundColor: selected
-                        ? theme.accentWash
-                        : theme.surfaceSunken,
-                      borderColor: selected ? theme.accentBorder : theme.border,
-                      opacity: pressed ? 0.65 : 1,
-                    },
-                  ]}
+                  accessibilityLabel="Open Persona settings"
+                  style={styles.manageButton}
                 >
-                  <Text
-                    style={[styles.agentChoiceText, { color: theme.ink }]}
-                    numberOfLines={1}
-                  >
-                    {agent.name}
+                  <Text style={[styles.manageText, { color: theme.accent }]}>
+                    Persona settings
                   </Text>
-                  {selected ? (
-                    <Icon name="check" size={13} color={theme.accent} />
-                  ) : null}
+                  <Icon name="chevronRight" size={15} color={theme.accent} />
                 </Pressable>
-              );
-            })}
+              ) : null}
+              {onOpenAgents ? (
+                <Pressable
+                  onPress={() => {
+                    setOpen(false);
+                    onOpenAgents();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="Manage agents"
+                  style={styles.manageButton}
+                >
+                  <Text style={[styles.manageText, { color: theme.accent }]}>
+                    Manage agents
+                  </Text>
+                  <Icon name="chevronRight" size={15} color={theme.accent} />
+                </Pressable>
+              ) : null}
+            </View>
           </View>
-          {onOpenAgents ? (
-            <Pressable
-              onPress={onOpenAgents}
-              accessibilityRole="button"
-              accessibilityLabel="Manage agents"
-              style={({ pressed }) => [
-                styles.manageRow,
-                { opacity: pressed ? 0.65 : 1 },
-              ]}
-            >
-              <Text style={[styles.manageText, { color: theme.accent }]}>
-                Manage agents
-              </Text>
-              <Icon name="chevronRight" size={15} color={theme.accent} />
-            </Pressable>
-          ) : null}
         </View>
-      )}
-    </View>
+      </Modal>
+    </>
+  );
+}
+
+function AssistantChoice({
+  agent,
+  selected,
+  onPress,
+}: {
+  agent: AgentPreset | null;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+  const name = agent?.name ?? 'Default';
+  const description =
+    agent?.description ?? 'Use the current persona and chat settings';
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={agent ? agent.name : 'No agent'}
+      accessibilityState={{ selected }}
+      style={({ pressed }) => [
+        styles.choice,
+        {
+          backgroundColor: selected ? theme.accentWash : 'transparent',
+          borderColor: selected ? theme.accentBorder : theme.border,
+          opacity: pressed ? 0.65 : 1,
+        },
+      ]}
+    >
+      <AssistantAvatar
+        agent={agent}
+        size={38}
+        backgroundColor={theme.surfaceSunken}
+        color={theme.accent}
+      />
+      <View style={styles.choiceText}>
+        <Text style={[styles.choiceName, { color: theme.ink }]}>{name}</Text>
+        <Text
+          style={[styles.choiceDescription, { color: theme.inkSoft }]}
+          numberOfLines={2}
+        >
+          {description}
+        </Text>
+      </View>
+      {selected ? <Icon name="check" size={18} color={theme.accent} /> : null}
+    </Pressable>
   );
 }
 
@@ -211,65 +253,47 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     borderWidth: StyleSheet.hairlineWidth,
     borderRadius: radius.lg,
-  },
-  headingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.sm,
+    gap: spacing.md,
+    minHeight: 76,
   },
-  headingText: { flex: 1, minWidth: 0 },
-  heading: { ...typography.headline },
-  subheading: { ...typography.caption, marginTop: 1 },
-  tabs: {
-    flexDirection: 'row',
-    gap: spacing.xs,
-    marginTop: spacing.sm,
-  },
-  tab: {
-    flex: 1,
-    minHeight: 44,
-    borderRadius: radius.sm,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tabText: { ...typography.bodySm, fontWeight: '600' },
-  tabContent: { marginTop: spacing.sm },
-  instructions: {
-    minHeight: 48,
-    maxHeight: 76,
+  cardText: { flex: 1, minWidth: 0 },
+  eyebrow: { ...typography.caption2, letterSpacing: 0.8, fontWeight: '600' },
+  name: { ...typography.headline, marginTop: 1 },
+  description: { ...typography.caption, marginTop: 1 },
+  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.42)' },
+  backdropFill: { ...StyleSheet.absoluteFill },
+  sheet: {
+    maxHeight: '82%',
+    borderTopLeftRadius: radius.xxl,
+    borderTopRightRadius: radius.xxl,
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    fontSize: 14,
-    lineHeight: 19,
-    textAlignVertical: 'top',
+    borderColor: 'transparent',
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
   },
-  manageRow: {
-    minHeight: 44,
+  grabber: { alignItems: 'center', paddingVertical: spacing.xs },
+  grabberBar: { width: 38, height: 4, borderRadius: 2, opacity: 0.45 },
+  sheetHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: spacing.md, paddingVertical: spacing.sm },
+  sheetTitle: { ...typography.title2 },
+  sheetSubtitle: { ...typography.caption, marginTop: 3, maxWidth: 290 },
+  close: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  choices: { flexGrow: 0 },
+  choice: {
+    minHeight: 64,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'flex-end',
-    gap: spacing.xs,
+    gap: spacing.md,
+    padding: spacing.sm,
+    marginBottom: spacing.xs,
+    borderRadius: radius.md,
+    borderWidth: StyleSheet.hairlineWidth,
   },
+  choiceText: { flex: 1, minWidth: 0 },
+  choiceName: { ...typography.body, fontWeight: '600' },
+  choiceDescription: { ...typography.caption, marginTop: 2 },
+  manageRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, paddingTop: spacing.sm },
+  manageButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   manageText: { ...typography.bodySm, fontWeight: '600' },
-  agentChoices: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs,
-  },
-  agentChoice: {
-    flexGrow: 1,
-    flexBasis: '30%',
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: spacing.xs,
-    paddingHorizontal: spacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sm,
-  },
-  agentChoiceText: { ...typography.bodySm, flexShrink: 1 },
 });

@@ -15,12 +15,23 @@ import { StyleSheet } from 'react-native';
 
 export type ThemeMode = 'light' | 'dark';
 
+/** Named appearances offered by Settings. */
+export type AppearancePreset =
+  | 'porcelain'
+  | 'amoled'
+  | 'midnight'
+  | 'aurora';
+
 /** Which material the chrome is made of. */
 export type ThemeMaterial = 'solid' | 'glass';
 
 export type Theme = {
   mode: ThemeMode;
   material: ThemeMaterial;
+  /** Named appearance, when one was explicitly selected. */
+  preset?: AppearancePreset;
+  /** True when translucent chrome was disabled for performance/accessibility. */
+  lowPerformance?: boolean;
   /** True when the chrome is translucent. */
   glass: boolean;
 
@@ -290,6 +301,67 @@ export function themeFor(mode: ThemeMode, material: ThemeMaterial): Theme {
   return material === 'glass' ? glassTheme(base) : base;
 }
 
+/**
+ * Named appearance presets. `systemMode` is used only by Aurora; the
+ * other presets have a deliberate fixed appearance. Low-performance
+ * mode always returns opaque surfaces, including for Aurora.
+ */
+export function themeForPreset(
+  preset: AppearancePreset,
+  systemMode: ThemeMode,
+  material: ThemeMaterial = 'solid',
+  lowPerformance = false,
+): Theme {
+  if (preset === 'porcelain') {
+    return {
+      ...lightTheme,
+      preset,
+      material: 'solid',
+      glass: false,
+      lowPerformance,
+      canvas: '#F7F7F9',
+      grouped: '#FFFFFF',
+      drawer: '#F1F1F4',
+    };
+  }
+  if (preset === 'amoled') {
+    return { ...darkTheme, preset, material: 'solid', glass: false, lowPerformance };
+  }
+  if (preset === 'midnight') {
+    return {
+      ...darkTheme,
+      preset,
+      material: 'solid',
+      glass: false,
+      lowPerformance,
+      canvas: '#0B0D12',
+      grouped: '#11141B',
+      surface: '#171B24',
+      surfaceRaised: '#202631',
+      surfaceSunken: '#252B36',
+      drawer: '#0B0D12',
+      ink: '#F3F4F6',
+      inkSoft: '#C4CBD6',
+      inkFaint: '#A9B2C1',
+      border: 'rgba(196, 203, 214, 0.18)',
+      borderStrong: 'rgba(196, 203, 214, 0.32)',
+      toolSurface: '#171B24',
+      toolBorder: 'rgba(196, 203, 214, 0.18)',
+    };
+  }
+
+  const base = systemMode === 'light' ? lightTheme : darkTheme;
+  const glass = !lowPerformance && material === 'glass';
+  const themed = glass ? glassTheme(base) : base;
+  return {
+    ...themed,
+    preset,
+    material: glass ? 'glass' : 'solid',
+    glass,
+    lowPerformance,
+  };
+}
+
 /** Spacing scale (4pt grid). */
 export const spacing = {
   xs: 4,
@@ -391,6 +463,39 @@ export const motion = {
   fast: 140,
   base: 220,
   slow: 320,
+};
+
+/** Central dimensions and elevation tokens for new native controls. */
+export const dimensions = {
+  touchTarget: 44,
+  compactTouchTarget: 36,
+  headerHeight: 64,
+  composerMinHeight: 52,
+  avatarSmall: 32,
+  avatarMedium: 40,
+  avatarLarge: 48,
+};
+
+export const elevation = {
+  none: 0,
+  card: 2,
+  floating: 10,
+  modal: 16,
+};
+
+export const transparency = {
+  opaque: 1,
+  glassLight: 0.82,
+  glassDark: 0.13,
+  scrim: 0.42,
+};
+
+/** Icon sizes are tokens too, so controls do not invent competing scales. */
+export const iconSizes = {
+  small: 16,
+  medium: 20,
+  large: 24,
+  avatar: 22,
 };
 
 /**

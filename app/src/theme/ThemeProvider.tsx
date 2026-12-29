@@ -3,6 +3,8 @@ import { useColorScheme } from 'react-native';
 import {
   darkTheme,
   themeFor,
+  themeForPreset,
+  type AppearancePreset,
   type Theme,
   type ThemeMaterial,
   type ThemeMode,
@@ -14,29 +16,38 @@ export function useTheme(): Theme {
   return useContext(ThemeContext);
 }
 
-/**
- * Follows the system appearance, but the user can force a mode from
- * Settings. `override` of null means "follow the system".
- *
- * The material is separate from the mode: iOS treats appearance and
- * material as two axes, and so does this — a user can want the dark
- * AMOLED appearance with the glass material, or the light one with
- * either.
- */
+/** Appearance and material are independent, with an opaque performance fallback. */
 export function ThemeProvider({
   override,
   material = 'solid',
+  preset,
+  lowPerformance = false,
   children,
 }: {
   override?: ThemeMode | null;
   material?: ThemeMaterial;
+  preset?: AppearancePreset;
+  lowPerformance?: boolean;
   children: React.ReactNode;
 }) {
   const system = useColorScheme();
+  const systemMode: ThemeMode = system === 'light' ? 'light' : 'dark';
   const theme = useMemo(() => {
-    const mode = override ?? (system === 'light' ? 'light' : 'dark');
+    if (preset) {
+      // Aurora is the glass preset; lowPerformance is its explicit opaque
+      // fallback. Other named presets are intentionally solid.
+      const effectiveMaterial: ThemeMaterial =
+        preset === 'aurora' && !lowPerformance ? 'glass' : 'solid';
+      return themeForPreset(
+        preset,
+        systemMode,
+        effectiveMaterial,
+        lowPerformance,
+      );
+    }
+    const mode = override ?? systemMode;
     return themeFor(mode, material);
-  }, [override, material, system]);
+  }, [override, material, preset, lowPerformance, systemMode]);
 
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;
 }

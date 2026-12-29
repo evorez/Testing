@@ -106,14 +106,26 @@ export function CloudScreen({
   );
   const connected = ordered.filter(provider => {
     const saved = cloudProviders[provider.id];
-    return provider.id !== 'custom' && !!saved?.apiKey?.trim();
+    return (
+      provider.id !== 'custom' &&
+      !!(saved?.apiKey?.trim() || saved?.apiKeyEncrypted || saved?.apiKeyError)
+    );
   });
   const available = ordered.filter(provider => {
     const saved = cloudProviders[provider.id];
-    return provider.id !== 'custom' && !saved?.apiKey?.trim();
+    return (
+      provider.id !== 'custom' &&
+      !saved?.apiKey?.trim() &&
+      !saved?.apiKeyEncrypted &&
+      !saved?.apiKeyError
+    );
   });
   const custom = CLOUD_PROVIDERS.find(provider => provider.id === 'custom')!;
-  const customSaved = !!cloudProviders.custom?.apiKey?.trim();
+  const customSaved = !!(
+    cloudProviders.custom?.apiKey?.trim() ||
+    cloudProviders.custom?.apiKeyEncrypted ||
+    cloudProviders.custom?.apiKeyError
+  );
 
   return (
     <SafeAreaView
@@ -137,7 +149,13 @@ export function CloudScreen({
                 <EvorezRow
                   key={provider.id}
                   title={provider.name}
-                  detail={saved.model ? 'Connected' : 'Needs attention'}
+                  detail={
+                    saved?.apiKeyError
+                      ? 'Key needs attention — re-enter the API key'
+                      : saved.model
+                        ? 'Connected'
+                        : 'Needs attention'
+                  }
                   iconLabel={providerMarks[provider.id]}
                   onPress={() => setOpenProvider(provider)}
                   last={index === connected.length - 1}
@@ -195,7 +213,13 @@ function ProviderDetail({
   onRemove,
 }: {
   provider: CloudProvider;
-  saved?: { apiKey?: string; baseUrl?: string; model?: string };
+  saved?: {
+    apiKey?: string;
+    apiKeyEncrypted?: string;
+    apiKeyError?: boolean;
+    baseUrl?: string;
+    model?: string;
+  };
   onBack: () => void;
   onSave: (patch: { apiKey?: string; baseUrl?: string; model?: string }) => void;
   onRemove: () => void;
@@ -272,7 +296,14 @@ function ProviderDetail({
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <ListSection header="API key" >
+        <ListSection header="API key">
+          {saved?.apiKeyError ? (
+            <ListRow
+              title="Saved key needs attention"
+              detail="The saved key could not be decrypted. Re-enter it below; no plaintext fallback was used."
+              destructive
+            />
+          ) : null}
           <View style={styles.field}>
             <TextInput
               style={[

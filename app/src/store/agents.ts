@@ -21,6 +21,17 @@ export type AgentPreset = {
   instructions: string;
   /** null = use the chat temperature setting. */
   temperature: number | null;
+  /** Exact catalogue id/name; absent inherits the chat model. */
+  modelId?: string;
+  /** Absent inherits the chat network-tool permission. */
+  allowNetworkTools?: boolean;
+  /** Absent inherits the chat read-aloud/dictation voice. */
+  voiceLocale?: string;
+  voiceId?: string;
+  /** Absent inherits the global memory permission. */
+  memoryEnabled?: boolean;
+  /** When true, only memories scoped to this agent are injected. */
+  isolateMemory?: boolean;
   builtin: boolean;
 };
 
@@ -107,7 +118,13 @@ function isValidPreset(p: unknown): p is AgentPreset {
     typeof a.instructions === 'string' &&
     (a.temperature === null ||
       (typeof a.temperature === 'number' && a.temperature >= 0 && a.temperature <= 2)) &&
-    typeof a.builtin === 'boolean'
+    typeof a.builtin === 'boolean' &&
+    (a.modelId === undefined || typeof a.modelId === 'string') &&
+    (a.allowNetworkTools === undefined || typeof a.allowNetworkTools === 'boolean') &&
+    (a.voiceLocale === undefined || typeof a.voiceLocale === 'string') &&
+    (a.voiceId === undefined || typeof a.voiceId === 'string') &&
+    (a.memoryEnabled === undefined || typeof a.memoryEnabled === 'boolean') &&
+    (a.isolateMemory === undefined || typeof a.isolateMemory === 'boolean')
   );
 }
 
@@ -154,7 +171,7 @@ export function duplicateAgent(
 export function updateAgent(
   agents: AgentPreset[],
   id: string,
-  patch: Partial<Pick<AgentPreset, 'name' | 'description' | 'personality' | 'instructions' | 'temperature'>>,
+  patch: Partial<Pick<AgentPreset, 'name' | 'description' | 'personality' | 'instructions' | 'temperature' | 'modelId' | 'allowNetworkTools' | 'voiceLocale' | 'voiceId' | 'memoryEnabled' | 'isolateMemory'>>,
 ): AgentPreset[] {
   return agents.map(a => {
     if (a.id !== id) return a;
@@ -173,6 +190,24 @@ export function updateAgent(
           : patch.temperature === null
             ? null
             : Math.min(2, Math.max(0, patch.temperature)),
+      ...(patch.modelId !== undefined
+        ? { modelId: patch.modelId.trim() || undefined }
+        : {}),
+      ...(patch.allowNetworkTools !== undefined
+        ? { allowNetworkTools: patch.allowNetworkTools }
+        : {}),
+      ...(patch.voiceLocale !== undefined
+        ? { voiceLocale: patch.voiceLocale.trim() || undefined }
+        : {}),
+      ...(patch.voiceId !== undefined
+        ? { voiceId: patch.voiceId.trim() || undefined }
+        : {}),
+      ...(patch.memoryEnabled !== undefined
+        ? { memoryEnabled: patch.memoryEnabled }
+        : {}),
+      ...(patch.isolateMemory !== undefined
+        ? { isolateMemory: patch.isolateMemory }
+        : {}),
     };
   });
 }

@@ -8,10 +8,23 @@ import {
   isPerfProfileId,
   type PerfProfileId,
 } from '../llama/perfProfiles';
+import {
+  decryptSecret,
+  encryptSecret,
+  isAndroidPlatform,
+  isSecureStorageAvailable,
+} from './secureStorage';
 
 const SETTINGS_KEY = 'phoneai.settings.v1';
 
-export type ThemePreference = 'system' | 'light' | 'dark';
+export type ThemePreference =
+  | 'system'
+  | 'light'
+  | 'dark'
+  | 'porcelain'
+  | 'amoled'
+  | 'midnight'
+  | 'aurora';
 
 /**
  * The app uses opaque surfaces only. Legacy saved glass values are
@@ -28,6 +41,10 @@ export type PersistedSettings = ChatSettings & {
   theme: ThemePreference;
   /** Opaque surfaces; legacy glass preferences are migrated on load. */
   material: MaterialPreference;
+  /** Disable non-essential motion and use opaque chrome. */
+  reduceMotion: boolean;
+  /** Force the low-performance opaque fallback, including Aurora. */
+  lowPerformance: boolean;
   /** Models the user added themselves. */
   customModels: ModelEntry[];
   /**
@@ -89,8 +106,12 @@ export type PersistedSettings = ChatSettings & {
 };
 
 export type CloudProviderSettings = {
-  /** The API key. */
+  /** Decrypted key for the current session. Never persist it on Android. */
   apiKey: string;
+  /** Keystore-encrypted value persisted alongside the provider record. */
+  apiKeyEncrypted?: string;
+  /** The saved cipher could not be decrypted; re-enter the key. */
+  apiKeyError?: boolean;
   /** The base URL, when it has been changed from the default. */
   baseUrl?: string;
   /** The model the user picked on this provider. */
@@ -103,6 +124,8 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   allowNetworkTools: false,
   theme: 'system',
   material: 'solid',
+  reduceMotion: false,
+  lowPerformance: false,
   customModels: [],
   cloudProviders: {},
   allowCloudModels: true,
@@ -126,7 +149,7 @@ export async function loadSettings(): Promise<PersistedSettings> {
     const raw = await AsyncStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_PERSISTED };
     const parsed = JSON.parse(raw) as Partial<PersistedSettings>;
-    return {
+    const next: PersistedSettings = {
       ...DEFAULT_PERSISTED,
       ...parsed,
       // Clamp anything that may have been hand-edited or corrupted.
@@ -143,16 +166,25 @@ export async function loadSettings(): Promise<PersistedSettings> {
         clamp(parsed.gpuLayers ?? DEFAULT_PERSISTED.gpuLayers, 0, 99),
       ),
       theme:
-        parsed.theme === 'light' || parsed.theme === 'dark'
-          ? parsed.theme
-          : 'system',
+        parsed.theme === 'light'
+          ? 'porcelain'
+          : parsed.theme === 'dark'
+            ? 'amoled'
+            : parsed.theme === 'porcelain' ||
+                parsed.theme === 'amoled' ||
+                parsed.theme === 'midnight' ||
+                parsed.theme === 'aurora'
+              ? parsed.theme
+              : 'system',
       // Glass was a legacy appearance option. New builds always use
       // opaque surfaces, including when an older device has glass saved.
       material: 'solid',
+      reduceMotion: parsed.reduceMotion === true,
+      lowPerformance: parsed.lowPerformance === true,
       customModels: Array.isArray(parsed.customModels)
         ? parsed.customModels
         : [],
-      cloudProviders: readCloudProviders(parsed.cloudProviders),
+      cloudProviders: await readCloudProviders(parsed.cloudProviders),
       // Anything saved before this setting existed counts as "on".
       allowCloudModels: parsed.allowCloudModels !== false,
       favoriteModelIds: Array.isArray(parsed.favoriteModelIds)
@@ -227,16 +259,83 @@ export async function loadSettings(): Promise<PersistedSettings> {
         ),
       ),
     };
+    if (isAndroidPlatform) {
+      // Persist a decrypted/migrated record immediately so legacy
+      // plaintext does not remain in AsyncStorage after startup.
+      await saveSettings(next);
+    }
+    return next;
   } catch {
     return { ...DEFAULT_PERSISTED };
   }
 }
 
-export async function saveSettings(settings: PersistedSettings): Promise<void> {
+export async function saveSettings(
+  settings: PersistedSettings,
+  onEncryptionErrors?: (providerIds: string[]) => void,
+): Promise<void> {
+  const encryptionErrors: string[] = [];
   try {
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    const secure = isSecureStorageAvailable;
+    const secureRequired = isAndroidPlatform;
+    const cloudProviders: Record<string, CloudProviderSettings> = {};
+
+    for (const [id, provider] of Object.entries(settings.cloudProviders ?? {})) {
+      const apiKey = typeof provider.apiKey === 'string' ? provider.apiKey : '';
+      let encrypted = provider.apiKeyEncrypted;
+      let apiKeyError = provider.apiKeyError === true;
+
+      if (apiKey) {
+        if (secureRequired) {
+          const nextEncrypted = secure ? await encryptSecret(apiKey) : null;
+          if (nextEncrypted) {
+            encrypted = nextEncrypted;
+            apiKeyError = false;
+          } else {
+            // Never write a plaintext key when Keystore is unavailable.
+            // Keep an explicit error so the provider needs attention.
+            encrypted = undefined;
+            apiKeyError = true;
+            encryptionErrors.push(id);
+          }
+        } else {
+          // The JS/test fallback preserves compatibility on platforms
+          // without the native Keystore bridge.
+          encrypted = undefined;
+          apiKeyError = false;
+        }
+      } else if (encrypted && secureRequired) {
+        // Do not discard an unreadable saved cipher during an unrelated
+        // settings write. The UI will ask for the key to be re-entered.
+        apiKeyError = true;
+      } else if (!apiKeyError) {
+        // An empty, healthy key means the person cleared the provider.
+        encrypted = undefined;
+      }
+
+      cloudProviders[id] = {
+        // Android never persists apiKey, even when encryption fails.
+        apiKey: secureRequired ? '' : apiKey,
+        ...(encrypted ? { apiKeyEncrypted: encrypted } : {}),
+        ...(apiKeyError ? { apiKeyError: true } : {}),
+        ...(typeof provider.baseUrl === 'string' && provider.baseUrl
+          ? { baseUrl: provider.baseUrl }
+          : {}),
+        ...(typeof provider.model === 'string' && provider.model
+          ? { model: provider.model }
+          : {}),
+      };
+    }
+
+    await AsyncStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({ ...settings, cloudProviders }),
+    );
+    if (encryptionErrors.length) onEncryptionErrors?.(encryptionErrors);
   } catch {
     // Persistence is best-effort; losing it should never crash the app.
+    // In particular, do not retry by writing the original plaintext record.
+    if (encryptionErrors.length) onEncryptionErrors?.(encryptionErrors);
   }
 }
 
@@ -246,20 +345,70 @@ export async function saveSettings(settings: PersistedSettings): Promise<void> {
  * Anything else in the stored object is ignored: it may have been
  * hand-edited, or written by a version of the app that had more fields.
  */
-function readCloudProviders(
+async function readCloudProviders(
   value: unknown,
-): Record<string, CloudProviderSettings> {
+): Promise<Record<string, CloudProviderSettings>> {
   if (!value || typeof value !== 'object') return {};
 
   const out: Record<string, CloudProviderSettings> = {};
+  const secure = isSecureStorageAvailable;
+  const secureRequired = isAndroidPlatform;
 
   for (const [id, raw] of Object.entries(value as Record<string, unknown>)) {
     if (!raw || typeof raw !== 'object') continue;
     const entry = raw as Partial<CloudProviderSettings>;
-    const apiKey = typeof entry.apiKey === 'string' ? entry.apiKey : '';
-    if (!apiKey) continue;
+    const savedPlaintext = typeof entry.apiKey === 'string' ? entry.apiKey : '';
+    let encrypted =
+      typeof entry.apiKeyEncrypted === 'string' ? entry.apiKeyEncrypted : '';
+    let decrypted = '';
+    let apiKeyError = entry.apiKeyError === true;
+
+    // On Android an encrypted value is authoritative. A plaintext value
+    // beside it is legacy data and must never be used as a fallback.
+    if (encrypted) {
+      const decoded = secure ? await decryptSecret(encrypted) : null;
+      if (decoded) {
+        decrypted = decoded;
+        apiKeyError = false;
+      } else if (secureRequired) {
+        decrypted = '';
+        apiKeyError = true;
+      } else if (savedPlaintext) {
+        // Non-Android/test builds retain the legacy plaintext fallback.
+        decrypted = savedPlaintext;
+        apiKeyError = false;
+      } else {
+        apiKeyError = true;
+      }
+    } else if (savedPlaintext) {
+      if (secureRequired) {
+        // Migrate a legacy plaintext key immediately. If encryption is
+        // unavailable, do not keep using or persisting it as a fallback.
+        const migrated = secure ? await encryptSecret(savedPlaintext) : null;
+        if (migrated) {
+          decrypted = savedPlaintext;
+          encrypted = migrated;
+          apiKeyError = false;
+        } else {
+          decrypted = '';
+          apiKeyError = true;
+        }
+      } else {
+        decrypted = savedPlaintext;
+        apiKeyError = false;
+      }
+    } else if (apiKeyError) {
+      // Preserve an explicit error record even without a usable key.
+      decrypted = '';
+    } else {
+      continue;
+    }
+
+    if (!decrypted && !encrypted && !apiKeyError) continue;
     out[id] = {
-      apiKey,
+      apiKey: decrypted,
+      ...(encrypted ? { apiKeyEncrypted: encrypted } : {}),
+      ...(apiKeyError ? { apiKeyError: true } : {}),
       ...(typeof entry.baseUrl === 'string' && entry.baseUrl
         ? { baseUrl: entry.baseUrl }
         : {}),

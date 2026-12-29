@@ -112,11 +112,22 @@ function Shell() {
 
 function Themed() {
   const { settings } = useApp();
+  const preset =
+    settings.theme === 'porcelain' ||
+    settings.theme === 'amoled' ||
+    settings.theme === 'midnight' ||
+    settings.theme === 'aurora'
+      ? settings.theme
+      : undefined;
+  const override =
+    settings.theme === 'light' || settings.theme === 'dark'
+      ? settings.theme
+      : null;
   return (
     <ThemeProvider
-      override={settings.theme === 'system' ? null : settings.theme}
-      // Solid surfaces are the app's material. Older saved glass
-      // preferences are normalized by loadSettings and never re-enable blur.
+      override={override}
+      preset={preset}
+      lowPerformance={settings.lowPerformance || settings.reduceMotion}
       material="solid"
     >
       <Shell />

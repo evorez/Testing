@@ -16,7 +16,6 @@ import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme';
 import type { ThemePreference } from '../store/settings';
 import { ListRow, ListSection } from '../components/ListSection';
-import { IOSSegmented } from '../components/IOSSegmented';
 import { IOSSlider } from '../components/IOSSlider';
 import { IOSSwitch } from '../components/IOSSwitch';
 import { Icon, type IconName } from '../components/Icon';
@@ -53,6 +52,13 @@ import {
   type BenchmarkResult,
 } from '../store/benchmarks';
 import { AgentSettings } from './AgentSettings';
+import {
+  APP_PACKAGE,
+  APP_VERSION,
+  APP_VERSION_CODE,
+  getAppInfo,
+  type AppInfo,
+} from '../llama/appInfo';
 import { SettingsHome } from './SettingsHome';
 import { SettingsSections } from './SettingsSections';
 import {
@@ -144,10 +150,12 @@ export function SettingsScreen({
   initialFocus?: 'persona' | 'agents';
 }) {
   const theme = useTheme();
+  const { settings } = useApp();
   const [internalCategory, setInternalCategory] = useState<SettingsCategory>(
     category ?? initialFocus ?? 'home',
   );
   const activeCategory = category ?? internalCategory;
+  const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   const transition = useRef(new Animated.Value(1)).current;
   // null means the platform preference has not arrived yet. Do not start
   // an animation until we know whether reduced motion was requested.
@@ -168,6 +176,16 @@ export function SettingsScreen({
     }
     onBack?.();
   }, [activeCategory, navigate, onBack]);
+
+  useEffect(() => {
+    let alive = true;
+    getAppInfo().then(info => {
+      if (alive) setAppInfo(info);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -192,7 +210,7 @@ export function SettingsScreen({
 
   useEffect(() => {
     transition.stopAnimation();
-    if (reduceMotion.current !== false) {
+    if (settings.reduceMotion || reduceMotion.current !== false) {
       transition.setValue(1);
       return;
     }
@@ -204,10 +222,9 @@ export function SettingsScreen({
     });
     animation.start();
     return () => animation.stop();
-  }, [activeCategory, transition]);
+  }, [activeCategory, transition, settings.reduceMotion]);
 
   const {
-    settings,
     updateSettings,
     device,
     releaseModel,
@@ -496,9 +513,11 @@ export function SettingsScreen({
   };
 
   const themes: Array<{ key: ThemePreference; label: string; hint: string }> = [
-    { key: 'system', label: 'System', hint: 'Follow the phone' },
-    { key: 'light', label: 'Light', hint: 'Paper' },
-    { key: 'dark', label: 'Dark', hint: 'AMOLED — true black' },
+    { key: 'system', label: 'System', hint: 'Follow the device appearance' },
+    { key: 'porcelain', label: 'Porcelain Light', hint: 'Clean, cool light surfaces' },
+    { key: 'amoled', label: 'Obsidian AMOLED', hint: 'True-black dark appearance' },
+    { key: 'midnight', label: 'Midnight Graphite', hint: 'Graphite surfaces with soft contrast' },
+    { key: 'aurora', label: 'Aurora Glass', hint: 'Translucent chrome; opaque when reduced' },
   ];
 
   const providerCount = Object.values(cloudProviders ?? {}).filter(p =>
@@ -550,7 +569,7 @@ export function SettingsScreen({
           <EvorezRow
             title="Theme"
             icon="sparkle"
-            value={settings.theme === 'system' ? 'System' : settings.theme === 'dark' ? 'Dark' : 'Light'}
+            value={themes.find(item => item.key === settings.theme)?.label}
             onPress={() => navigate('appearance')}
           />
           <EvorezRow
@@ -568,14 +587,31 @@ export function SettingsScreen({
         </EvorezSection>
 
         <ListSection header="Appearance">
-          <IOSSegmented
-            value={settings.theme}
-            options={themes.map(t => ({
-              key: t.key,
-              label: t.label,
-              hint: t.hint,
-            }))}
-            onChange={key => updateSettings({ theme: key as ThemePreference })}
+          {themes.map(item => (
+            <ListRow
+              key={item.key}
+              title={item.label}
+              detail={item.hint}
+              value={settings.theme === item.key ? 'Selected' : undefined}
+              onPress={() => updateSettings({ theme: item.key })}
+            />
+          ))}
+          <SwitchRow
+            title="Reduce motion"
+            detail="Disables Settings transitions and uses opaque chrome."
+            value={settings.reduceMotion}
+            onValueChange={reduceMotion => updateSettings({ reduceMotion })}
+            icon="bolt"
+            iconColor={theme.accent}
+          />
+          <SwitchRow
+            title="Opaque low-performance mode"
+            detail="Disables translucent chrome for slower devices or battery saving."
+            value={settings.lowPerformance}
+            onValueChange={lowPerformance => updateSettings({ lowPerformance })}
+            icon="cpu"
+            iconColor={theme.accent}
+            last
           />
         </ListSection>
 
@@ -1532,7 +1568,24 @@ export function SettingsScreen({
         </ListSection>
 
         <ListSection header="About">
-          <ListRow title="Version" value="0.5.2" last />
+          <ListRow
+            title="Version"
+            value={appInfo?.versionName ?? APP_VERSION}
+          />
+          <ListRow
+            title="Build"
+            value={String(appInfo?.versionCode ?? APP_VERSION_CODE)}
+          />
+          <ListRow
+            title="Package"
+            detail={
+              appInfo?.source === 'device'
+                ? 'Installed Android package'
+                : 'Source metadata'
+            }
+            value={appInfo?.packageName ?? APP_PACKAGE}
+            last
+          />
         </ListSection>
             </SettingsSections>
           ) : null}

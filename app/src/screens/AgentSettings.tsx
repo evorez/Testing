@@ -14,8 +14,9 @@ import { radius, spacing, typography } from '../theme';
 import { IOSSlider } from '../components/IOSSlider';
 import { IOSSwitch } from '../components/IOSSwitch';
 import { ListRow, ListSection } from '../components/ListSection';
+import { AssistantAvatar } from '../components/AssistantAvatar';
 
-/** Collapsed agent cards with an explicit, safe editor and delete flow. */
+/** Collapsed agent cards with an explicit, small-screen-safe editor. */
 export function AgentSettings() {
   const theme = useTheme();
   const {
@@ -34,6 +35,12 @@ export function AgentSettings() {
     instructions: '',
     tempOn: false,
     temp: 0.7,
+    modelId: '',
+    voiceLocale: '',
+    voiceId: '',
+    toolsOn: false,
+    memoryOn: false,
+    isolateMemory: false,
   });
 
   const startEditing = (id: string) => {
@@ -46,6 +53,12 @@ export function AgentSettings() {
       instructions: agent.instructions,
       tempOn: agent.temperature != null,
       temp: agent.temperature ?? settings.temperature,
+      modelId: agent.modelId ?? '',
+      voiceLocale: agent.voiceLocale ?? '',
+      voiceId: agent.voiceId ?? '',
+      toolsOn: agent.allowNetworkTools ?? settings.allowNetworkTools,
+      memoryOn: agent.memoryEnabled ?? settings.memoryEnabled,
+      isolateMemory: agent.isolateMemory ?? false,
     });
   };
 
@@ -60,6 +73,12 @@ export function AgentSettings() {
       personality: draft.personality,
       instructions: draft.instructions,
       temperature: draft.tempOn ? draft.temp : null,
+      modelId: draft.modelId.trim(),
+      voiceLocale: draft.voiceLocale.trim(),
+      voiceId: draft.voiceId.trim(),
+      allowNetworkTools: draft.toolsOn,
+      memoryEnabled: draft.memoryOn,
+      isolateMemory: draft.isolateMemory,
     });
     setEditingAgentId(null);
   };
@@ -118,197 +137,178 @@ export function AgentSettings() {
               ],
             ]}
           >
-            <View style={styles.collapsedRow}>
-              <Pressable
-                onPress={() =>
-                  isEditing ? setEditingAgentId(null) : startEditing(agent.id)
-                }
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isEditing
-                    ? `Close editing ${agent.name}`
-                    : `Edit ${agent.name}`
-                }
-                accessibilityState={{ selected: isActive }}
-                style={({ pressed }) => [
-                  styles.selectButton,
-                  { opacity: pressed ? 0.65 : 1 },
-                ]}
-              >
-                <Text style={[styles.agentName, { color: theme.ink }]}>
-                  {agent.name}
-                </Text>
-                {isActive ? (
-                  <Text style={[styles.active, { color: theme.accent }]}>
-                    Active
+            <Pressable
+              onPress={() => (isEditing ? setEditingAgentId(null) : startEditing(agent.id))}
+              accessibilityRole="button"
+              accessibilityLabel={isEditing ? `Close editing ${agent.name}` : `Edit ${agent.name}`}
+              accessibilityState={{ selected: isActive }}
+              style={({ pressed }) => [styles.selectButton, { opacity: pressed ? 0.65 : 1 }]}
+            >
+              <AssistantAvatar
+                agent={agent}
+                size={40}
+                backgroundColor={theme.surfaceSunken}
+                color={theme.accent}
+              />
+              <View style={styles.agentSummary}>
+                <View style={styles.nameRow}>
+                  <Text style={[styles.agentName, { color: theme.ink }]} numberOfLines={1}>
+                    {agent.name}
                   </Text>
-                ) : null}
-              </Pressable>
-              <Pressable
-                onPress={() => updateSettings({ activeAgentId: agent.id })}
-                accessibilityRole="button"
-                accessibilityLabel={`Use ${agent.name}`}
-                accessibilityState={{ selected: isActive }}
-                style={({ pressed }) => [
-                  styles.actionButton,
-                  {
-                    borderColor: theme.border,
-                    opacity: pressed ? 0.65 : 1,
-                  },
-                ]}
-              >
-                <Text style={[styles.actionText, { color: theme.accent }]}>
-                  Use
+                  {isActive ? <Text style={[styles.active, { color: theme.accent }]}>Active</Text> : null}
+                </View>
+                <Text style={[styles.agentDescription, { color: theme.inkFaint }]} numberOfLines={2}>
+                  {agent.description || agent.personality}
                 </Text>
-              </Pressable>
-              <Pressable
-                onPress={() => confirmDelete(agent.id, agent.name)}
-                accessibilityRole="button"
-                accessibilityLabel={`Delete ${agent.name}`}
-                style={({ pressed }) => [
-                  styles.actionButton,
-                  {
-                    borderColor: theme.danger,
-                    opacity: pressed ? 0.65 : 1,
-                  },
-                ]}
-              >
-                <Text style={[styles.actionText, { color: theme.danger }]}>
-                  Delete
-                </Text>
-              </Pressable>
-            </View>
+              </View>
+              <Text style={[styles.editHint, { color: theme.accent }]}>Edit</Text>
+            </Pressable>
+
+            {!isEditing ? (
+              <View style={styles.cardActions}>
+                <Pressable
+                  onPress={() => updateSettings({ activeAgentId: agent.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Use ${agent.name}`}
+                  accessibilityState={{ selected: isActive }}
+                  style={[styles.actionButton, { borderColor: theme.border }]}
+                >
+                  <Text style={[styles.actionText, { color: theme.accent }]}>{isActive ? 'Active' : 'Use'}</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => duplicateAgentAction(agent.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Duplicate ${agent.name}`}
+                  style={[styles.actionButton, { borderColor: theme.border }]}
+                >
+                  <Text style={[styles.actionText, { color: theme.accent }]}>Duplicate</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => confirmDelete(agent.id, agent.name)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete ${agent.name}`}
+                  style={[styles.actionButton, { borderColor: theme.danger }]}
+                >
+                  <Text style={[styles.actionText, { color: theme.danger }]}>Delete</Text>
+                </Pressable>
+              </View>
+            ) : null}
 
             {isEditing ? (
               <View style={styles.editor}>
-                <Text style={[styles.fieldLabel, { color: theme.inkFaint }]}>
-                  Name
-                </Text>
-                <TextInput
-                  value={draft.name}
-                  onChangeText={name =>
-                    setDraft(current => ({ ...current, name }))
-                  }
-                  accessibilityLabel="Agent name"
-                  autoCorrect={false}
-                  style={[
-                    styles.input,
-                    { color: theme.ink, borderColor: theme.border },
-                  ]}
-                />
-                <Text style={[styles.fieldLabel, { color: theme.inkFaint }]}>
-                  Personality
-                </Text>
-                <TextInput
-                  value={draft.personality}
-                  onChangeText={personality =>
-                    setDraft(current => ({ ...current, personality }))
-                  }
-                  accessibilityLabel="Agent personality"
-                  autoCorrect={false}
-                  style={[
-                    styles.input,
-                    { color: theme.ink, borderColor: theme.border },
-                  ]}
-                />
-                <Text style={[styles.fieldLabel, { color: theme.inkFaint }]}>
-                  Instructions
-                </Text>
-                <TextInput
-                  value={draft.instructions}
-                  onChangeText={instructions =>
-                    setDraft(current => ({ ...current, instructions }))
-                  }
-                  accessibilityLabel="Agent instructions"
-                  multiline
-                  autoCorrect={false}
-                  style={[
-                    styles.input,
-                    styles.multilineInput,
-                    { color: theme.ink, borderColor: theme.border },
-                  ]}
-                />
+                <Field label="Name" theme={theme}>
+                  <TextInput
+                    value={draft.name}
+                    onChangeText={name => setDraft(current => ({ ...current, name }))}
+                    accessibilityLabel="Agent name"
+                    autoCorrect={false}
+                    style={[styles.input, { color: theme.ink, borderColor: theme.border }]}
+                  />
+                </Field>
+                <Field label="Personality" theme={theme}>
+                  <TextInput
+                    value={draft.personality}
+                    onChangeText={personality => setDraft(current => ({ ...current, personality }))}
+                    accessibilityLabel="Agent personality"
+                    multiline
+                    style={[styles.input, styles.multilineInput, { color: theme.ink, borderColor: theme.border }]}
+                  />
+                </Field>
+                <Field label="Instructions" theme={theme}>
+                  <TextInput
+                    value={draft.instructions}
+                    onChangeText={instructions => setDraft(current => ({ ...current, instructions }))}
+                    accessibilityLabel="Agent instructions"
+                    multiline
+                    autoCorrect={false}
+                    style={[styles.input, styles.multilineInput, { color: theme.ink, borderColor: theme.border }]}
+                  />
+                </Field>
+                <Field label="Model ID (optional)" theme={theme} hint="Leave blank to inherit the chat model. Use an exact catalogue ID.">
+                  <TextInput
+                    value={draft.modelId}
+                    onChangeText={modelId => setDraft(current => ({ ...current, modelId }))}
+                    accessibilityLabel="Agent model ID"
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                    placeholder="Inherit chat model"
+                    placeholderTextColor={theme.inkFaint}
+                    style={[styles.input, { color: theme.ink, borderColor: theme.border }]}
+                  />
+                </Field>
+                <View style={styles.twoFields}>
+                  <Field label="Voice locale (optional)" theme={theme}>
+                    <TextInput
+                      value={draft.voiceLocale}
+                      onChangeText={voiceLocale => setDraft(current => ({ ...current, voiceLocale }))}
+                      accessibilityLabel="Agent voice locale"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      placeholder={settings.voiceLocale}
+                      placeholderTextColor={theme.inkFaint}
+                      style={[styles.input, { color: theme.ink, borderColor: theme.border }]}
+                    />
+                  </Field>
+                  <Field label="Voice ID (optional)" theme={theme}>
+                    <TextInput
+                      value={draft.voiceId}
+                      onChangeText={voiceId => setDraft(current => ({ ...current, voiceId }))}
+                      accessibilityLabel="Agent voice ID"
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                      placeholder="Device default"
+                      placeholderTextColor={theme.inkFaint}
+                      style={[styles.input, { color: theme.ink, borderColor: theme.border }]}
+                    />
+                  </Field>
+                </View>
+
                 <View style={styles.temperatureRow}>
                   <View style={styles.temperatureText}>
-                    <Text style={[styles.rowTitle, { color: theme.ink }]}>
-                      Override temperature
-                    </Text>
-                    {!draft.tempOn ? (
-                      <Text style={[styles.detail, { color: theme.inkFaint }]}>
-                        Off uses the chat temperature setting.
-                      </Text>
-                    ) : null}
+                    <Text style={[styles.rowTitle, { color: theme.ink }]}>Override temperature</Text>
+                    {!draft.tempOn ? <Text style={[styles.detail, { color: theme.inkFaint }]}>Off uses the chat temperature setting.</Text> : null}
                   </View>
                   <IOSSwitch
                     value={draft.tempOn}
-                    onValueChange={tempOn =>
-                      setDraft(current => ({ ...current, tempOn }))
-                    }
+                    onValueChange={tempOn => setDraft(current => ({ ...current, tempOn }))}
                     accessibilityLabel="Override temperature"
                   />
                 </View>
                 {draft.tempOn ? (
-                  <IOSSlider
-                    label="Agent temperature"
-                    value={draft.temp}
-                    min={0}
-                    max={2}
-                    step={0.1}
-                    format={value => value.toFixed(1)}
-                    onChange={temp =>
-                      setDraft(current => ({ ...current, temp }))
-                    }
-                  />
+                  <IOSSlider label="Agent temperature" value={draft.temp} min={0} max={2} step={0.1} format={value => value.toFixed(1)} onChange={temp => setDraft(current => ({ ...current, temp }))} />
                 ) : null}
+
+                <OptionSwitch
+                  title="Allow network tools"
+                  detail="Only affects local agent tools. Cloud turns never execute these local tools."
+                  value={draft.toolsOn}
+                  onValueChange={toolsOn => setDraft(current => ({ ...current, toolsOn }))}
+                  label="Agent network tools"
+                />
+                <OptionSwitch
+                  title="Use memory"
+                  detail="When off, this assistant receives no stored memories."
+                  value={draft.memoryOn}
+                  onValueChange={memoryOn => setDraft(current => ({ ...current, memoryOn }))}
+                  label="Agent memory"
+                />
+                <OptionSwitch
+                  title="Isolate memory"
+                  detail="Use only memories scoped to this assistant, not global or project memories."
+                  value={draft.isolateMemory}
+                  onValueChange={isolateMemory => setDraft(current => ({ ...current, isolateMemory }))}
+                  label="Isolate agent memory"
+                />
+
                 <View style={styles.editorActions}>
-                  <Pressable
-                    onPress={save}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Save ${agent.name}`}
-                    style={({ pressed }) => [
-                      styles.editorButton,
-                      {
-                        backgroundColor: theme.accentWash,
-                        borderColor: theme.border,
-                        opacity: pressed ? 0.65 : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.actionText, { color: theme.accent }]}>
-                      Save agent
-                    </Text>
+                  <Pressable onPress={save} accessibilityRole="button" accessibilityLabel={`Save ${agent.name}`} style={[styles.editorButton, { backgroundColor: theme.accentWash, borderColor: theme.border }]}>
+                    <Text style={[styles.actionText, { color: theme.accent }]}>Save agent</Text>
                   </Pressable>
-                  <Pressable
-                    onPress={() => setEditingAgentId(null)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Cancel editing ${agent.name}`}
-                    style={({ pressed }) => [
-                      styles.editorButton,
-                      {
-                        borderColor: theme.border,
-                        opacity: pressed ? 0.65 : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.actionText, { color: theme.inkSoft }]}>
-                      Cancel
-                    </Text>
+                  <Pressable onPress={() => setEditingAgentId(null)} accessibilityRole="button" accessibilityLabel={`Cancel editing ${agent.name}`} style={[styles.editorButton, { borderColor: theme.border }]}>
+                    <Text style={[styles.actionText, { color: theme.inkSoft }]}>Cancel</Text>
                   </Pressable>
-                  <Pressable
-                    onPress={() => duplicateAgentAction(agent.id)}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Duplicate ${agent.name}`}
-                    style={({ pressed }) => [
-                      styles.editorButton,
-                      {
-                        borderColor: theme.border,
-                        opacity: pressed ? 0.65 : 1,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.actionText, { color: theme.accent }]}>
-                      Duplicate
-                    </Text>
+                  <Pressable onPress={() => duplicateAgentAction(agent.id)} accessibilityRole="button" accessibilityLabel={`Duplicate ${agent.name}`} style={[styles.editorButton, { borderColor: theme.border }]}>
+                    <Text style={[styles.actionText, { color: theme.accent }]}>Duplicate</Text>
                   </Pressable>
                 </View>
               </View>
@@ -320,68 +320,54 @@ export function AgentSettings() {
   );
 }
 
+function Field({ label, hint, theme, children }: { label: string; hint?: string; theme: ReturnType<typeof useTheme>; children: React.ReactNode }) {
+  return (
+    <View style={styles.field}>
+      <Text style={[styles.fieldLabel, { color: theme.inkFaint }]}>{label}</Text>
+      {hint ? <Text style={[styles.detail, { color: theme.inkFaint }]}>{hint}</Text> : null}
+      {children}
+    </View>
+  );
+}
+
+function OptionSwitch({ title, detail, value, onValueChange, label }: { title: string; detail: string; value: boolean; onValueChange: (value: boolean) => void; label: string }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.optionRow}>
+      <View style={styles.optionText}>
+        <Text style={[styles.rowTitle, { color: theme.ink }]}>{title}</Text>
+        <Text style={[styles.detail, { color: theme.inkFaint }]}>{detail}</Text>
+      </View>
+      <IOSSwitch value={value} onValueChange={onValueChange} accessibilityLabel={label} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  agentCard: { minWidth: 0 },
+  agentCard: { minWidth: 0, width: '100%' },
   separator: { borderBottomWidth: StyleSheet.hairlineWidth },
-  collapsedRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    minHeight: 64,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-  },
-  selectButton: {
-    flex: 1,
-    minWidth: 0,
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-  },
-  agentName: { ...typography.body, flexShrink: 1 },
+  selectButton: { width: '100%', minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },
+  agentSummary: { flex: 1, minWidth: 0 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, flexWrap: 'wrap' },
+  agentName: { ...typography.body, fontWeight: '600', flexShrink: 1 },
   active: { ...typography.caption, fontWeight: '600' },
-  actionButton: {
-    minWidth: 48,
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.xs,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.pill,
-  },
+  agentDescription: { ...typography.caption, marginTop: 2 },
+  editHint: { ...typography.caption, fontWeight: '600' },
+  cardActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, paddingHorizontal: spacing.md, paddingBottom: spacing.sm },
+  actionButton: { minWidth: 64, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.pill },
   actionText: { ...typography.caption, fontWeight: '600' },
-  editor: {
-    gap: spacing.xs,
-    paddingHorizontal: spacing.md,
-    paddingBottom: spacing.md,
-  },
+  editor: { gap: spacing.sm, paddingHorizontal: spacing.md, paddingBottom: spacing.md, width: '100%', minWidth: 0 },
+  field: { width: '100%', minWidth: 0, gap: spacing.xs },
   fieldLabel: { ...typography.caption, fontWeight: '600' },
-  input: {
-    minHeight: 44,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.sm,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    fontSize: 15,
-  },
+  input: { width: '100%', minHeight: 44, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.sm, paddingHorizontal: spacing.sm, paddingVertical: spacing.xs, fontSize: 15 },
   multilineInput: { minHeight: 76, textAlignVertical: 'top' },
-  temperatureRow: {
-    minHeight: 52,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.md,
-  },
-  temperatureText: { flex: 1 },
+  twoFields: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, width: '100%' },
+  temperatureRow: { minHeight: 52, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: spacing.md },
+  temperatureText: { flex: 1, minWidth: 180 },
   rowTitle: { ...typography.body },
   detail: { ...typography.caption, marginTop: 2 },
-  editorActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
-  editorButton: {
-    minHeight: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: spacing.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: radius.pill,
-  },
+  optionRow: { minHeight: 58, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingVertical: spacing.xs },
+  optionText: { flex: 1, minWidth: 0 },
+  editorActions: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, width: '100%' },
+  editorButton: { minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.sm, borderWidth: StyleSheet.hairlineWidth, borderRadius: radius.pill },
 });

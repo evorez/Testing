@@ -105,7 +105,17 @@ type AppContextValue = {
     patch: Partial<
       Pick<
         AgentPreset,
-        'name' | 'description' | 'personality' | 'instructions' | 'temperature'
+        | 'name'
+        | 'description'
+        | 'personality'
+        | 'instructions'
+        | 'temperature'
+        | 'modelId'
+        | 'allowNetworkTools'
+        | 'voiceLocale'
+        | 'voiceId'
+        | 'memoryEnabled'
+        | 'isolateMemory'
       >
     >,
   ) => void;
@@ -318,7 +328,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const next = { ...settingsRef.current, ...patch };
       settingsRef.current = next;
       setSettings(next);
-      await saveSettings(next);
+      await saveSettings(next, failedIds => {
+        if (!failedIds.length) return;
+        const cloudProviders = { ...next.cloudProviders };
+        for (const id of failedIds) {
+          const provider = cloudProviders[id];
+          if (!provider) continue;
+          cloudProviders[id] = {
+            ...provider,
+            apiKey: '',
+            apiKeyEncrypted: undefined,
+            apiKeyError: true,
+          };
+        }
+        const settled = { ...next, cloudProviders };
+        settingsRef.current = settled;
+        setSettings(settled);
+      });
     },
     [],
   );
@@ -334,10 +360,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (patch === null) {
         delete next[providerId];
       } else {
-        next[providerId] = {
-          ...next[providerId],
+        const previous = next[providerId];
+        const updated = {
+          ...previous,
           ...patch,
+          apiKey: patch.apiKey ?? previous?.apiKey ?? '',
         } as CloudProviderSettings;
+        if (patch.apiKey !== undefined) {
+          if (patch.apiKey.trim()) {
+            updated.apiKeyError = false;
+          } else {
+            // Explicitly clearing a key also clears any unreadable
+            // ciphertext; saving an unrelated field must not do that.
+            updated.apiKeyEncrypted = undefined;
+            updated.apiKeyError = false;
+          }
+        }
+        next[providerId] = updated;
       }
 
       await updateSettings({ cloudProviders: next });
@@ -379,14 +418,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const turnMemories = useMemo(() => {
-    if (!settings.memoryEnabled) return [];
+    const agentForTurn = agents.find(a => a.id === settings.activeAgentId) ?? null;
+    if (!(agentForTurn?.memoryEnabled ?? settings.memoryEnabled)) return [];
     return memoriesForTurn(memories, {
       projectId: activeConversationForMemory?.projectId,
       agentId: settings.activeAgentId ?? undefined,
+      agentOnly: agentForTurn?.isolateMemory ?? false,
     }).included;
   }, [
     settings.memoryEnabled,
     settings.activeAgentId,
+    agents,
     memories,
     activeConversationForMemory,
   ]);
@@ -491,7 +533,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       patch: Partial<
         Pick<
           AgentPreset,
-          'name' | 'description' | 'personality' | 'instructions' | 'temperature'
+          | 'name'
+          | 'description'
+          | 'personality'
+          | 'instructions'
+          | 'temperature'
+          | 'modelId'
+          | 'allowNetworkTools'
+          | 'voiceLocale'
+          | 'voiceId'
+          | 'memoryEnabled'
+          | 'isolateMemory'
         >
       >,
     ) => {

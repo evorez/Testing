@@ -82,8 +82,8 @@ android {
         applicationId "in.evorez.ai"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 600
+        versionName "0.6.0"
 
         ndk {
             // Keep the APK limited to the two 64-bit ABIs supported by llama.rn.

@@ -48,6 +48,23 @@ class DeviceMemoryModule(reactContext: ReactApplicationContext) :
     }
   }
 
+  /** The installed application's actual version identity for About. */
+  @ReactMethod
+  fun getAppInfo(promise: Promise) {
+    try {
+      val info = reactApplicationContext.packageManager.getPackageInfo(
+          reactApplicationContext.packageName,
+          0
+      )
+      val result = Arguments.createMap()
+      result.putString("versionName", info.versionName)
+      result.putInt("versionCode", info.versionCode)
+      promise.resolve(result)
+    } catch (e: Exception) {
+      promise.reject("APP_INFO_ERROR", e.message, e)
+    }
+  }
+
   /** Best-effort chipset name, e.g. "SM8750" or "Tensor G3". */
   private fun readSoc(): String {
     val sb = StringBuilder()

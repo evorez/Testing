@@ -1,11 +1,11 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { I18nManager, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme/ThemeProvider';
-import { spacing } from '../theme';
+import { spacing, typography } from '../theme';
 import { Icon } from './Icon';
 import { evorezColors } from './EvorezUI';
 
-/** Header variants used by the Models, API providers and Settings screens. */
+/** Shared header for Models, API providers and Settings. */
 export function EvorezHeader({
   title,
   onBack,
@@ -29,16 +29,19 @@ export function EvorezHeader({
     <Pressable
       onPress={onBack}
       hitSlop={8}
-      style={[
-        styles.button,
-        backCircle && { backgroundColor: colors.iconWell },
-      ]}
+      style={[styles.button, backCircle && { backgroundColor: colors.iconWell }]}
       accessibilityRole="button"
       accessibilityLabel={backLabel}
     >
-      <Icon name="chevronLeft" size={25} color={colors.ink} />
+      <Icon
+        name={I18nManager.isRTL ? 'chevronRight' : 'chevronLeft'}
+        size={25}
+        color={colors.ink}
+      />
     </Pressable>
-  ) : null;
+  ) : (
+    <View style={styles.spacer} />
+  );
   const add = onAdd ? (
     <Pressable
       onPress={onAdd}
@@ -49,39 +52,42 @@ export function EvorezHeader({
     >
       <Icon name="plus" size={27} color={colors.ink} />
     </Pressable>
-  ) : null;
-
-  if (layout === 'stacked') {
-    return (
-      <View style={[styles.stacked, { backgroundColor: colors.canvas }]}>
-        {back}
-        <Text style={[styles.stackedTitle, { color: colors.ink }]}>{title}</Text>
-      </View>
-    );
-  }
+  ) : (
+    <View style={styles.spacer} />
+  );
 
   return (
-    <View style={[styles.header, { backgroundColor: colors.canvas }]}>
-      {back ?? <View style={styles.spacer} />}
-      <Text
-        style={[styles.title, { color: colors.ink }]}
-        numberOfLines={1}
-      >
+    <View
+      style={[
+        layout === 'stacked' ? styles.stacked : styles.header,
+        { backgroundColor: colors.canvas },
+      ]}
+    >
+      {back}
+      <Text style={[styles.title, { color: colors.ink }]} numberOfLines={1}>
         {title}
       </Text>
-      {add ?? <View style={styles.spacer} />}
+      {add}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   header: {
-    minHeight: 76,
+    minHeight: 64,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
+    gap: spacing.sm,
+  },
+  stacked: {
+    minHeight: 64,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
   button: {
     width: 44,
@@ -94,22 +100,12 @@ const styles = StyleSheet.create({
   spacer: { width: 44, height: 44, flexShrink: 0 },
   title: {
     flex: 1,
-    fontSize: 32,
-    lineHeight: 38,
+    minWidth: 0,
+    textAlign: 'center',
+    ...typography.title2,
+    fontSize: 25,
+    lineHeight: 31,
     fontWeight: '700',
-    letterSpacing: -1,
-  },
-  stacked: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    paddingBottom: spacing.lg,
-    backgroundColor: 'transparent',
-  },
-  stackedTitle: {
-    fontSize: 34,
-    lineHeight: 40,
-    fontWeight: '700',
-    letterSpacing: -1.2,
-    marginTop: spacing.xl,
+    letterSpacing: -0.6,
   },
 });

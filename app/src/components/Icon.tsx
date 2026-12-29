@@ -161,35 +161,15 @@ export function Icon({
     }
 
     case 'chevronLeft': {
-      // The back chevron: two strokes meeting at a point.
-      const stroke = t * 1.6;
+      // Reuse the known-good right chevron; hand-positioned left bars
+      // rendered as a forward arrow on Android.
       return (
         <View style={[styles.box, { width: size, height: size }, style]}>
-          <View
-            style={{
-              width: size * 0.42,
-              height: stroke,
-              borderRadius: stroke,
-              backgroundColor: color,
-              transform: [
-                { rotate: '45deg' },
-                { translateX: -size * 0.02 },
-                { translateY: -size * 0.11 },
-              ],
-            }}
-          />
-          <View
-            style={{
-              width: size * 0.42,
-              height: stroke,
-              borderRadius: stroke,
-              backgroundColor: color,
-              transform: [
-                { rotate: '-45deg' },
-                { translateX: -size * 0.02 },
-                { translateY: size * 0.11 },
-              ],
-            }}
+          <Icon
+            name="chevronRight"
+            size={size}
+            color={color}
+            style={{ transform: [{ rotate: '180deg' }] }}
           />
         </View>
       );

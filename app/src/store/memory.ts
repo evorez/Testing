@@ -123,9 +123,10 @@ export function searchMemories(entries: MemoryEntry[], query: string): MemoryEnt
  */
 export function memoriesForTurn(
   entries: MemoryEntry[],
-  ctx: { projectId?: string; agentId?: string },
+  ctx: { projectId?: string; agentId?: string; agentOnly?: boolean },
 ): { included: MemoryEntry[]; withheld: number } {
   const applicable = entries.filter(e => {
+    if (ctx.agentOnly) return e.scope === 'agent' && e.scopeId === ctx.agentId;
     if (e.scope === 'global') return true;
     if (e.scope === 'project') return e.scopeId === ctx.projectId;
     return e.scopeId === ctx.agentId;
