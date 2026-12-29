@@ -81,7 +81,7 @@ class EvorezDownloadsModule(reactContext: ReactApplicationContext) :
     private val runId = AtomicInteger(0)
     @Volatile private var maxBytesPerSecond = initialMaxBytesPerSecond
     @Volatile private var validator: String? =
-        requestHeaders.entries.firstOrNull {
+        headers.entries.firstOrNull {
           it.key.equals("If-Range", ignoreCase = true)
         }?.value?.takeIf { it.isNotEmpty() }
 
