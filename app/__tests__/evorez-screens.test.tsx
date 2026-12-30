@@ -76,24 +76,25 @@ describe('Evorez Ai reference screens', () => {
     );
   });
 
-  it('shows a dedicated Settings index without removed support sections', async () => {
+  it('groups assistant and model settings without removed support sections', async () => {
     const { json } = await render(withProviders(<SettingsScreen />));
     const texts = collectText(json);
 
     expect(texts).toEqual(
       expect.arrayContaining([
+        'Assistant',
+        'Assistant settings',
+        'Agent mode · Agents · Persona · Personal memory',
+        'Model & Performance',
+        'Model settings',
+        'Generation · Performance · Benchmarks · Context · Model Doctor',
         'Personal',
         'AI & Models',
         'Intelligence',
-        'Persona',
-        'Agents',
-        'Agent mode',
         'App preferences',
         'Appearance',
         'Local models',
         'Cloud models',
-        'Generation',
-        'Performance',
         'About Evorez Ai',
       ]),
     );
@@ -102,9 +103,9 @@ describe('Evorez Ai reference screens', () => {
     expect(texts).not.toContain('Share the app');
   });
 
-  it('offers Kya haal hai as a real empty-history quick prompt', async () => {
+  it('keeps empty drawer history free of quick prompts and chat tools', async () => {
     const onQuickPrompt = jest.fn();
-    const { tree, json } = await render(
+    const { json } = await render(
       <ThemeProvider override="dark" material="solid">
         <Drawer
           visible
@@ -122,16 +123,70 @@ describe('Evorez Ai reference screens', () => {
     expect(texts).toEqual(
       expect.arrayContaining([
         'Evorez Ai',
+        'New chat',
         'History',
+        'Your conversations will appear here.',
         'Settings',
-        'Kya haal hai',
       ]),
     );
+    expect(texts).not.toContain('Kya haal hai');
+    expect(texts).not.toContain('Chat tools');
     expect(texts).not.toContain('Images');
     expect(texts).not.toContain('Models');
     expect(texts).not.toContain('Agents');
+    expect(onQuickPrompt).not.toHaveBeenCalled();
+  });
 
-    await press(findByLabel(tree.toJSON(), 'Start chat: Kya haal hai'));
-    expect(onQuickPrompt).toHaveBeenCalledWith('Kya haal hai');
+  it('shows the requested assistant sections together', async () => {
+    const { json } = await render(
+      withProviders(<SettingsScreen category="assistant" />),
+    );
+    const texts = collectText(json);
+
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        'Agent mode',
+        'Agents',
+        'Persona',
+        'Personal memory',
+      ]),
+    );
+    expect(texts).not.toContain('Generation');
+  });
+
+  it('shows generation, performance, benchmarks, context, and doctor together', async () => {
+    const { json } = await render(
+      withProviders(<SettingsScreen category="modelPerformance" />),
+    );
+    const texts = collectText(json);
+
+    expect(texts).toEqual(
+      expect.arrayContaining([
+        'Generation',
+        'Performance',
+        'Benchmark',
+        'Context',
+        'Model Doctor',
+      ]),
+    );
+    expect(texts).not.toContain('Persona');
+  });
+
+  it('offers only System, Light, and Dark in Appearance', async () => {
+    const { json } = await render(
+      withProviders(<SettingsScreen category="appearance" />),
+    );
+    const texts = collectText(json);
+
+    expect(texts).toEqual(
+      expect.arrayContaining(['System', 'Light', 'Dark']),
+    );
+    expect(texts).not.toContain('Porcelain Light');
+    expect(texts).not.toContain('Obsidian AMOLED');
+    expect(texts).not.toContain('Midnight Graphite');
+    expect(texts).not.toContain('Aurora Glass');
+    expect(texts).not.toContain('Liquid Glass chrome');
+    expect(texts).not.toContain('Reduce motion');
+    expect(texts).not.toContain('Opaque low-performance mode');
   });
 });

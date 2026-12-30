@@ -55,8 +55,7 @@ if (errors.length) {
 const expected = [
   'Evorez Ai',
   'Ask AI anything',
-  'What can I help with?',
-  'Persona & Agents',
+  'YOUR AI. YOUR MODELS. YOUR RULES.',
   'Chat',
   'Models',
   'Settings',
@@ -99,11 +98,11 @@ const clickAccessibility = label => {
 };
 
 for (const [label, expect] of [
-  ['Chat', 'What can I help with?'],
+  ['Chat', 'YOUR AI. YOUR MODELS. YOUR RULES.'],
   ['Model sheet', 'Local'],
   ['Drawer', 'Conversations'],
   ['Models', 'Popular Models'],
-  ['Settings', 'Persona'],
+  ['Settings', 'Assistant'],
   ['Cloud models', 'API providers'],
   ['Drive assets', 'Drive assets'],
 ]) {
@@ -122,8 +121,8 @@ for (const [label, expect] of [
   await new Promise(resolve => setTimeout(resolve, 80));
 }
 
-// Settings is an index of separate category screens. Check the removed
-// sections are gone, then open each kind of real control through its row.
+// Settings groups the requested controls into two consolidated cards.
+// Check the removed sections are gone, then open each kind of real control.
 click('Settings');
 await new Promise(resolve => setTimeout(resolve, 200));
 let settingsBody = renderedText();
@@ -133,16 +132,20 @@ for (const removed of ['Support & Legal', 'Community', 'Share the app']) {
     process.exit(1);
   }
 }
-if (!settingsBody.includes('Persona') || !settingsBody.includes('Agents')) {
-  console.error('The Settings index is missing Persona or Agents');
+if (
+  !settingsBody.includes('Assistant settings') ||
+  !settingsBody.includes('Model settings') ||
+  !settingsBody.includes('Agent mode') ||
+  !settingsBody.includes('Model Doctor')
+) {
+  console.error('The Settings index is missing a consolidated settings card');
   process.exit(1);
 }
-console.log('OK — Settings opens a dedicated index without removed sections');
+console.log('OK — Settings opens grouped cards without removed sections');
 
 for (const [category, role, minimum] of [
-  ['Generation', 'slider', 3],
-  ['Performance', 'slider', 3],
-  ['Agent mode', 'switch', 2],
+  ['Assistant settings', 'switch', 2],
+  ['Model settings', 'slider', 3],
   ['Cloud models', 'switch', 1],
   ['Cloud spending', 'switch', 1],
 ]) {
@@ -174,7 +177,10 @@ if (!clickAccessibility('Back to Settings')) {
 }
 await new Promise(resolve => setTimeout(resolve, 120));
 settingsBody = renderedText();
-if (!settingsBody.includes('Persona') || !settingsBody.includes('Agent mode')) {
+if (
+  !settingsBody.includes('Assistant settings') ||
+  !settingsBody.includes('Model settings')
+) {
   console.error('Back to Settings did not restore the Settings index');
   process.exit(1);
 }

@@ -3,8 +3,15 @@
  */
 
 import React from 'react';
+import ReactTestRenderer from 'react-test-renderer';
+import { BackHandler } from 'react-native';
 import App from '../App';
-import { mount, waitFor } from '../test-utils/render';
+import {
+  findByLabel,
+  mount,
+  press,
+  waitFor,
+} from '../test-utils/render';
 
 /** Collect every string rendered anywhere in the tree. */
 function collectText(node: any): string[] {
@@ -42,7 +49,9 @@ async function renderApp() {
   // machine a fixed wait ends before the bootstrap has, and the test
   // then asserts against a tree that is not ready.
   await waitFor(() =>
-    collectText(tree.toJSON()).includes('What can I help with?'),
+    collectText(tree.toJSON()).includes(
+      'YOUR AI. YOUR MODELS. YOUR RULES.',
+    ),
   );
 
   return tree.toJSON();
@@ -52,7 +61,7 @@ test('renders the app shell without crashing', async () => {
   const json = await renderApp();
   const texts = collectText(json);
 
-  expect(texts).toContain('What can I help with?');
+  expect(texts).toContain('YOUR AI. YOUR MODELS. YOUR RULES.');
   expect(texts).toContain('Evorez Ai');
   const labels = collectLabels(json);
   expect(labels).toContain('Open menu');
@@ -77,7 +86,7 @@ test('renders without a model selected and without crashing', async () => {
 
   // With no model loaded the header falls back to the app name.
   expect(texts).toContain('Evorez Ai');
-  expect(texts).toContain('What can I help with?');
+  expect(texts).toContain('YOUR AI. YOUR MODELS. YOUR RULES.');
 });
 
 test('the conversation drawer is mounted on a phone, not only on a tablet', async () => {
@@ -88,4 +97,111 @@ test('the conversation drawer is mounted on a phone, not only on a tablet', asyn
   // its content is only mounted once it is visible — but the button that
   // opens it has to be there and it has to have a label.
   expect(labels).toContain('Open menu');
+});
+
+test('Back moves one step through focused Settings', async () => {
+  const tree = await mount(<App />);
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes(
+      'YOUR AI. YOUR MODELS. YOUR RULES.',
+    ),
+  );
+
+  await press(findByLabel(tree.toJSON(), 'Persona settings')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Back to Settings'),
+  );
+
+  await press(findByLabel(tree.toJSON(), 'Back to Settings')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Back to chat'),
+  );
+  expect(collectText(tree.toJSON())).toContain('Assistant');
+
+  await press(findByLabel(tree.toJSON(), 'Back to chat')!);
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes(
+      'YOUR AI. YOUR MODELS. YOUR RULES.',
+    ),
+  );
+  expect(collectLabels(tree.toJSON())).not.toContain('Back to chat');
+});
+
+test('Back returns from provider detail to the provider list first', async () => {
+  const tree = await mount(<App />);
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes(
+      'YOUR AI. YOUR MODELS. YOUR RULES.',
+    ),
+  );
+
+  // Open Settings home, then the cloud-provider overlay.
+  await press(findByLabel(tree.toJSON(), 'Persona settings')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Back to Settings'),
+  );
+  await press(findByLabel(tree.toJSON(), 'Back to Settings')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Back to chat'),
+  );
+  await press(findByLabel(tree.toJSON(), 'API providers')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Back to Settings'),
+  );
+
+  await press(findByLabel(tree.toJSON(), 'OpenAI')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Back to API providers'),
+  );
+  await press(findByLabel(tree.toJSON(), 'Back to API providers')!);
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes('Connected providers'),
+  );
+
+  // The next Back returns to Settings, not directly to chat.
+  await press(findByLabel(tree.toJSON(), 'Back to Settings')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Back to chat'),
+  );
+  expect(collectText(tree.toJSON())).toContain('Assistant');
+});
+
+test('Android hardware Back consumes one navigation step', async () => {
+  const addListener = jest.spyOn(BackHandler, 'addEventListener');
+  const tree = await mount(<App />);
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes(
+      'YOUR AI. YOUR MODELS. YOUR RULES.',
+    ),
+  );
+  await press(findByLabel(tree.toJSON(), 'Persona settings')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Back to Settings'),
+  );
+
+  const back = addListener.mock.calls
+    .filter(call => call[0] === 'hardwareBackPress')
+    .at(-1)?.[1] as (() => boolean) | undefined;
+  expect(back).toBeDefined();
+
+  await ReactTestRenderer.act(async () => {
+    back!();
+  });
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Back to chat'),
+  );
+  expect(collectText(tree.toJSON())).toContain('Assistant');
+
+  const nextBack = addListener.mock.calls
+    .filter(call => call[0] === 'hardwareBackPress')
+    .at(-1)?.[1] as (() => boolean) | undefined;
+  await ReactTestRenderer.act(async () => {
+    nextBack!();
+  });
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes(
+      'YOUR AI. YOUR MODELS. YOUR RULES.',
+    ),
+  );
+  addListener.mockRestore();
 });

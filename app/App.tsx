@@ -9,81 +9,143 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { CloudScreen } from './src/screens/CloudScreen';
 import type { SettingsCategory } from './src/screens/settingsCategories';
 
-type Screen = 'chat' | 'models' | 'settings';
 type SettingsFocus = 'persona' | 'agents' | undefined;
+type Route =
+  | { screen: 'chat' }
+  | { screen: 'models' }
+  | { screen: 'settings'; category: SettingsCategory }
+  | { screen: 'cloud'; providerId?: string };
 
 function Shell() {
   const theme = useTheme();
-  const [screen, setScreen] = useState<Screen>('chat');
-  const [cloudOpen, setCloudOpen] = useState(false);
-  const [cloudProviderId, setCloudProviderId] = useState<string>();
-  const [settingsCategory, setSettingsCategory] =
-    useState<SettingsCategory>('home');
-  const [settingsVisit, setSettingsVisit] = useState(0);
+  const [routes, setRoutes] = useState<Route[]>([{ screen: 'chat' }]);
+  // Keep the Models screen mounted after its first visit so native download
+  // handles and queue subscriptions survive navigation to another screen.
   const [modelsMounted, setModelsMounted] = useState(false);
+  const route = routes[routes.length - 1] ?? { screen: 'chat' as const };
+  // Cloud is an overlay. Keep the route below it mounted behind the overlay,
+  // just as it was before the navigation stack was introduced.
+  const bodyRoute =
+    route.screen === 'cloud' && routes.length > 1
+      ? routes[routes.length - 2]
+      : route;
+  const cloudOpen = route.screen === 'cloud';
+  const cloudProviderId =
+    route.screen === 'cloud' ? route.providerId : undefined;
+  const modelsBackLabel =
+    route.screen === 'models' &&
+    routes.length > 1 &&
+    routes[routes.length - 2].screen === 'settings'
+      ? 'Back to Settings'
+      : 'Back to Chat';
+  const cloudBackLabel =
+    bodyRoute.screen === 'models'
+      ? 'Back to Models'
+      : bodyRoute.screen === 'chat'
+        ? 'Back to Chat'
+        : 'Back to Settings';
+
+  const pop = useCallback(() => {
+    setRoutes(current =>
+      current.length > 1 ? current.slice(0, -1) : current,
+    );
+  }, []);
 
   const openSettings = useCallback((focus?: SettingsFocus) => {
-    setSettingsCategory(focus ?? 'home');
-    setSettingsVisit(value => value + 1);
-    setScreen('settings');
+    setRoutes(current => {
+      const next: Route[] = [
+        ...current,
+        { screen: 'settings', category: 'home' },
+      ];
+      // A focused Settings shortcut has Settings home as its previous step.
+      if (focus) next.push({ screen: 'settings', category: focus });
+      return next;
+    });
   }, []);
+
   const openModels = useCallback(() => {
-    // Once a download can be started here, keep this screen mounted while
-    // another screen is visible. Its native handles and queue subscriptions
-    // must survive navigation; hiding a view is not the same as unmounting.
     setModelsMounted(true);
-    setScreen('models');
+    setRoutes(current =>
+      current[current.length - 1]?.screen === 'models'
+        ? current
+        : [...current, { screen: 'models' }],
+    );
   }, []);
+
   const openCloud = useCallback((providerId?: string) => {
-    setCloudProviderId(providerId);
-    setCloudOpen(true);
+    setRoutes(current => [...current, { screen: 'cloud', providerId }]);
+  }, []);
+
+  const openCategory = useCallback((category: SettingsCategory) => {
+    setRoutes(current => [...current, { screen: 'settings', category }]);
+  }, []);
+
+  const changeCloudProvider = useCallback((providerId: string | null) => {
+    setRoutes(current => {
+      const currentRoute = current[current.length - 1];
+      if (currentRoute.screen !== 'cloud') return current;
+      const nextRoute: Route = {
+        screen: 'cloud',
+        providerId: providerId ?? undefined,
+      };
+      return [...current.slice(0, -1), nextRoute];
+    });
   }, []);
 
   useEffect(() => {
-    if (screen !== 'settings' && !cloudOpen) return;
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
       () => {
-        if (cloudOpen) {
-          setCloudOpen(false);
-          setCloudProviderId(undefined);
+        const current = routes[routes.length - 1];
+        // Let Android exit only when there is genuinely nowhere to go back
+        // to. Every other visible step consumes one Back event.
+        if (
+          !current ||
+          (current.screen === 'chat' && routes.length === 1)
+        ) {
+          return false;
+        }
+        if (current.screen === 'cloud' && current.providerId) {
+          // Provider detail is one step above the provider list.
+          changeCloudProvider(null);
           return true;
         }
-        if (settingsCategory !== 'home') {
-          setSettingsCategory('home');
-          return true;
-        }
-        setScreen('chat');
+        pop();
         return true;
       },
     );
     return () => subscription.remove();
-  }, [screen, settingsCategory, cloudOpen]);
+  }, [routes, changeCloudProvider, pop]);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.canvas }]}>
       <View style={styles.body}>
-        {screen === 'chat' ? (
+        {bodyRoute.screen === 'chat' ? (
           <ChatScreen
             onOpenModels={openModels}
             onOpenSettings={openSettings}
           />
         ) : null}
         {modelsMounted ? (
-          <View style={[styles.models, screen !== 'models' && styles.hidden]}>
+          <View
+            style={[
+              styles.models,
+              bodyRoute.screen !== 'models' && styles.hidden,
+            ]}
+          >
             <ModelsScreen
-              onBack={() => setScreen('chat')}
+              onBack={pop}
+              backLabel={modelsBackLabel}
               onOpenSettings={() => openSettings()}
               onOpenCloud={() => openCloud()}
             />
           </View>
         ) : null}
-        {screen === 'settings' ? (
+        {bodyRoute.screen === 'settings' ? (
           <SettingsScreen
-            key={settingsVisit}
-            category={settingsCategory}
-            onOpenCategory={setSettingsCategory}
-            onBack={() => setScreen('chat')}
+            category={bodyRoute.category}
+            onOpenCategory={openCategory}
+            onBack={pop}
             onOpenCloud={() => openCloud()}
             onOpenModels={openModels}
           />
@@ -91,18 +153,13 @@ function Shell() {
       </View>
       {cloudOpen ? (
         <View
-          style={[
-            StyleSheet.absoluteFill,
-            { backgroundColor: theme.canvas },
-          ]}
+          style={[StyleSheet.absoluteFill, { backgroundColor: theme.canvas }]}
         >
           <CloudScreen
-            key={cloudProviderId ?? 'all-providers'}
-            initialProviderId={cloudProviderId}
-            onBack={() => {
-              setCloudOpen(false);
-              setCloudProviderId(undefined);
-            }}
+            providerId={cloudProviderId}
+            onProviderChange={changeCloudProvider}
+            backLabel={cloudBackLabel}
+            onBack={pop}
           />
         </View>
       ) : null}
@@ -112,13 +169,6 @@ function Shell() {
 
 function Themed() {
   const { settings } = useApp();
-  const preset =
-    settings.theme === 'porcelain' ||
-    settings.theme === 'amoled' ||
-    settings.theme === 'midnight' ||
-    settings.theme === 'aurora'
-      ? settings.theme
-      : undefined;
   const override =
     settings.theme === 'light' || settings.theme === 'dark'
       ? settings.theme
@@ -126,7 +176,6 @@ function Themed() {
   return (
     <ThemeProvider
       override={override}
-      preset={preset}
       lowPerformance={settings.lowPerformance || settings.reduceMotion}
       material={settings.material}
     >

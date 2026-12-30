@@ -24,7 +24,6 @@ import { ThinkingDots } from '../components/ThinkingIndicator';
 import { AgentRecoveryPanel } from '../components/AgentRecoveryPanel';
 import { AgentApprovalSheet } from '../components/AgentApprovalSheet';
 import { ChatIntro } from '../components/ChatIntro';
-import { SuggestionChips } from '../components/SuggestionChips';
 import { Icon } from '../components/Icon';
 import { radius, spacing } from '../theme';
 import {
@@ -103,9 +102,7 @@ import {
   type DisclosureScope,
 } from '../agent/quotes';
 import { loadDraft, saveDraft } from '../store/drafts';
-import { starterOfferFor } from '../llama/starter';
 import { indexModelCatalogue } from '../llama/modelFilters';
-import type { WelcomeChoice } from '../store/settings';
 import { exportConversation } from '../store/exportChat';
 import type { QuoteRef } from '../types';
 
@@ -156,7 +153,6 @@ export function ChatScreen({
     activeMessages,
     activeConversationId,
     conversations,
-    device,
     projects,
     agents,
     activeAgent,
@@ -590,16 +586,6 @@ export function ChatScreen({
     }
     return ids;
   }, [conversations, allModels]);
-
-  const starterOffer = useMemo(
-    () =>
-      starterOfferFor(
-        CATALOG,
-        device ? device.usableRamMb * 1024 * 1024 : undefined,
-        settings.contextSize,
-      ),
-    [device, settings.contextSize],
-  );
 
   const configuredModelId = settings.pinnedModelId ?? settings.selectedModelId;
   const configuredModel = useMemo(
@@ -1859,21 +1845,6 @@ export function ChatScreen({
     // Cache first; Local Only peeks only.
     void refreshCloudCatalogs();
   }, [refreshCloudCatalogs]);
-  const handleWelcomeChoice = useCallback(
-    (choice: WelcomeChoice) => {
-      void updateSettings({
-        welcomeChoice: choice,
-        welcomeCompleted: true,
-        // "Local first" is an explicit privacy choice. API and hybrid
-        // choices retain the existing per-send cloud consent gate.
-        allowCloudModels: choice === 'local' ? false : true,
-      });
-    },
-    [updateSettings],
-  );
-  const handleSkipWelcome = useCallback(() => {
-    void updateSettings({ welcomeCompleted: true });
-  }, [updateSettings]);
   const handleToggleFind = useCallback(() => {
     const next = !findOpen;
     setFindOpen(next);
@@ -1933,11 +1904,6 @@ export function ChatScreen({
             }
           : undefined
       }
-      onQuickPrompt={text => {
-        setDrawerOpen(false);
-        if (!activeConversationId) startConversation();
-        setInput(text);
-      }}
     />
   );
 
@@ -2097,9 +2063,10 @@ export function ChatScreen({
 
         {activeMessages.length > 0 ? renderAgentCard() : null}
 
-        {resolveMode(settings) !== 'chat' ||
-        savedAgentCheckpoints.length > 0 ||
-        recoveryOpen ? (
+        {(data.length > 0 || recoveryOpen) &&
+        (resolveMode(settings) !== 'chat' ||
+          savedAgentCheckpoints.length > 0 ||
+          recoveryOpen) ? (
           <AgentRecoveryPanel
             plan={agentPlan}
             actions={agentActions}
@@ -2196,16 +2163,7 @@ export function ChatScreen({
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <ChatIntro
-                onChooseModel={handleOpenModelPicker}
-                onBrowseModels={onOpenModels}
-                onChooseWelcome={handleWelcomeChoice}
-                onSkipWelcome={handleSkipWelcome}
-                welcomeChoice={settings.welcomeChoice}
-                welcomeCompleted={settings.welcomeCompleted}
-                starter={starterOffer}
-              />
-              {renderAgentCard()}
+              <ChatIntro />
             </View>
           }
           ListFooterComponent={
@@ -2239,15 +2197,6 @@ export function ChatScreen({
               </Text>
             </Pressable>
           </View>
-        ) : null}
-
-        {data.length === 0 ? (
-          <SuggestionChips
-            onChoose={text => {
-              setInput(text);
-              inputRef.current?.focus();
-            }}
-          />
         ) : null}
 
         {/*

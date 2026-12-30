@@ -108,10 +108,12 @@ export function ModelsScreen({
   onBack,
   onOpenSettings,
   onOpenCloud,
+  backLabel = 'Back to Chat',
 }: {
   onBack?: () => void;
   onOpenSettings?: () => void;
   onOpenCloud?: () => void;
+  backLabel?: string;
 }) {
   const theme = useTheme();
   const colors = evorezColors(theme);
@@ -1014,7 +1016,7 @@ export function ModelsScreen({
       <EvorezHeader
         title="Models"
         onBack={onBack}
-        backLabel="Back to Chat"
+        backLabel={backLabel}
         onAdd={handleImport}
         addLabel="Import a .gguf"
       />
@@ -1695,7 +1697,7 @@ function ModelCard({
           {model.family.includes('Gemma') ? (
             <Text style={styles.gemmaMark}>G</Text>
           ) : (
-            <BrandMark size={29} color={logoColor} />
+            <BrandMark size={40} color={logoColor} />
           )}
         </View>
         <View style={styles.modelTitleBlock}>

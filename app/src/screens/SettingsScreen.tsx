@@ -171,7 +171,9 @@ export function SettingsScreen({
   );
 
   const goBack = useCallback(() => {
-    if (activeCategory !== 'home') {
+    // A parent navigation stack owns Back when one is supplied. Standalone
+    // Settings screens retain their old category-to-index behavior.
+    if (activeCategory !== 'home' && !onBack) {
       navigate('home');
       return;
     }
@@ -543,10 +545,8 @@ export function SettingsScreen({
 
   const themes: Array<{ key: ThemePreference; label: string; hint: string }> = [
     { key: 'system', label: 'System', hint: 'Follow the device appearance' },
-    { key: 'porcelain', label: 'Porcelain Light', hint: 'Clean, cool light surfaces' },
-    { key: 'amoled', label: 'Obsidian AMOLED', hint: 'True-black dark appearance' },
-    { key: 'midnight', label: 'Midnight Graphite', hint: 'Graphite surfaces with soft contrast' },
-    { key: 'aurora', label: 'Aurora Glass', hint: 'Translucent chrome; opaque when reduced' },
+    { key: 'light', label: 'Light', hint: 'Use the light appearance' },
+    { key: 'dark', label: 'Dark', hint: 'Use the dark appearance' },
   ];
 
   const providerCount = Object.values(cloudProviders ?? {}).filter(p =>
@@ -596,12 +596,6 @@ export function SettingsScreen({
             <SettingsSections category={activeCategory}>
         <EvorezSection title="App">
           <EvorezRow
-            title="Theme"
-            icon="sparkle"
-            value={themes.find(item => item.key === settings.theme)?.label}
-            onPress={() => navigate('appearance')}
-          />
-          <EvorezRow
             title="Notifications"
             icon="bell"
             onPress={() => Alert.alert('Notifications', 'Notification preferences are managed by your device.')}
@@ -616,48 +610,16 @@ export function SettingsScreen({
         </EvorezSection>
 
         <ListSection header="Appearance">
-          {themes.map(item => (
+          {themes.map((item, index) => (
             <ListRow
               key={item.key}
               title={item.label}
               detail={item.hint}
               value={settings.theme === item.key ? 'Selected' : undefined}
-              onPress={() =>
-                updateSettings(
-                  item.key === 'aurora'
-                    ? { theme: item.key, material: 'glass' }
-                    : { theme: item.key },
-                )
-              }
+              onPress={() => updateSettings({ theme: item.key })}
+              last={index === themes.length - 1}
             />
           ))}
-          <SwitchRow
-            title="Liquid Glass chrome"
-            detail="Translucent header, composer, drawer and sheets; content cards stay solid."
-            value={settings.material === 'glass'}
-            onValueChange={glass =>
-              updateSettings({ material: glass ? 'glass' : 'solid' })
-            }
-            icon="layers"
-            iconColor={theme.accent}
-          />
-          <SwitchRow
-            title="Reduce motion"
-            detail="Disables Settings transitions and uses opaque chrome."
-            value={settings.reduceMotion}
-            onValueChange={reduceMotion => updateSettings({ reduceMotion })}
-            icon="bolt"
-            iconColor={theme.accent}
-          />
-          <SwitchRow
-            title="Opaque low-performance mode"
-            detail="Disables translucent chrome for slower devices or battery saving."
-            value={settings.lowPerformance}
-            onValueChange={lowPerformance => updateSettings({ lowPerformance })}
-            icon="cpu"
-            iconColor={theme.accent}
-            last
-          />
         </ListSection>
 
         <ListSection header="Cloud models">
@@ -1064,7 +1026,7 @@ export function SettingsScreen({
           ))}
         </ListSection>
 
-        <ListSection header="Agent">
+        <ListSection header="Agent mode">
           <View style={styles.profileRow}>
             {CHAT_MODES.map(m => {
               const selected = resolveMode(settings) === m.mode;

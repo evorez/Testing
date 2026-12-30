@@ -36,17 +36,36 @@ import {
 export function CloudScreen({
   onBack,
   initialProviderId,
+  providerId,
+  onProviderChange,
+  backLabel = 'Back to Settings',
 }: {
   /** Returns to the screen that pushed this one. */
   onBack: () => void;
   /** Open one existing provider entry directly from a connector shortcut. */
   initialProviderId?: string;
+  /** Controlled provider detail, used by the app's navigation stack. */
+  providerId?: string | null;
+  /** Open or close provider detail without losing the provider list step. */
+  onProviderChange?: (providerId: string | null) => void;
+  /** Label for the provider-list Back action. */
+  backLabel?: string;
 }) {
   const theme = useTheme();
   const { cloudProviders, setCloudProvider } = useApp();
-  const [openProvider, setOpenProvider] = useState<CloudProvider | null>(() =>
-    CLOUD_PROVIDERS.find(provider => provider.id === initialProviderId) ?? null,
-  );
+  const [internalProviderId, setInternalProviderId] = useState<
+    string | null
+  >(initialProviderId ?? null);
+  const controlled = onProviderChange !== undefined;
+  const openProviderId = controlled
+    ? providerId ?? null
+    : internalProviderId;
+  const openProvider =
+    CLOUD_PROVIDERS.find(provider => provider.id === openProviderId) ?? null;
+  const showProvider = (provider: CloudProvider | null) => {
+    if (controlled) onProviderChange?.(provider?.id ?? null);
+    else setInternalProviderId(provider?.id ?? null);
+  };
 
   if (openProvider) {
     return (
@@ -56,7 +75,7 @@ export function CloudScreen({
         // and one provider's key would appear under another's name.
         key={openProvider.id}
         provider={openProvider}
-        onBack={() => setOpenProvider(null)}
+        onBack={() => showProvider(null)}
         onSave={(patch) => setCloudProvider(openProvider.id, patch)}
         onRemove={() => setCloudProvider(openProvider.id, null)}
         saved={cloudProviders[openProvider.id]}
@@ -135,7 +154,7 @@ export function CloudScreen({
       <EvorezHeader
         title="API providers"
         onBack={onBack}
-        backLabel="Back to Settings"
+        backLabel={backLabel}
       />
       <ScrollView
         contentContainerStyle={styles.content}
@@ -157,7 +176,7 @@ export function CloudScreen({
                         : 'Needs attention'
                   }
                   iconLabel={providerMarks[provider.id]}
-                  onPress={() => setOpenProvider(provider)}
+                  onPress={() => showProvider(provider)}
                   last={index === connected.length - 1}
                 />
               );
@@ -177,7 +196,7 @@ export function CloudScreen({
               key={provider.id}
               title={provider.name}
               iconLabel={providerMarks[provider.id]}
-              onPress={() => setOpenProvider(provider)}
+              onPress={() => showProvider(provider)}
               last={index === available.length - 1}
             />
           ))}
@@ -189,7 +208,7 @@ export function CloudScreen({
             detail="Connect an OpenAI-compatible server."
             value={customSaved ? 'Connected' : undefined}
             icon="sliders"
-            onPress={() => setOpenProvider(custom)}
+            onPress={() => showProvider(custom)}
             last
           />
         </EvorezSection>

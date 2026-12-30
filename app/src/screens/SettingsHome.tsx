@@ -14,6 +14,7 @@ import { type SettingsCategory } from './settingsCategories';
 
 type HomeItem = {
   title: string;
+  detail?: string;
   icon: IconName;
   category?: SettingsCategory;
   action?: () => void;
@@ -41,11 +42,30 @@ export function SettingsHome({
   const groups = useMemo<HomeGroup[]>(() => {
     const result: HomeGroup[] = [
       {
+        title: 'Assistant',
+        items: [
+          {
+            title: 'Assistant settings',
+            detail: 'Agent mode · Agents · Persona · Personal memory',
+            icon: 'person',
+            category: 'assistant',
+          },
+        ],
+      },
+      {
+        title: 'Model & Performance',
+        items: [
+          {
+            title: 'Model settings',
+            detail: 'Generation · Performance · Benchmarks · Context · Model Doctor',
+            icon: 'cpu',
+            category: 'modelPerformance',
+          },
+        ],
+      },
+      {
         title: 'Personal',
         items: [
-          { title: 'Persona', icon: 'person', category: 'persona' },
-          { title: 'Agents', icon: 'sparkle', category: 'agents' },
-          { title: 'Agent mode', icon: 'sliders', category: 'agentMode' },
           { title: 'Appearance', icon: 'sparkle', category: 'appearance' },
         ],
       },
@@ -57,20 +77,14 @@ export function SettingsHome({
           ...(onOpenCloud
             ? [{ title: 'API providers', icon: 'key' as const, action: onOpenCloud }]
             : []),
-          { title: 'Generation', icon: 'bolt', category: 'generation' },
-          { title: 'Performance', icon: 'cpu', category: 'performance' },
           { title: 'Cloud spending', icon: 'cloud', category: 'spending' },
         ],
       },
       {
         title: 'Intelligence',
         items: [
-          { title: 'Benchmark', icon: 'refresh', category: 'benchmark' },
-          { title: 'Model Doctor', icon: 'shield', category: 'doctor' },
           { title: 'Voice', icon: 'speaker', category: 'voice' },
           { title: 'Knowledge', icon: 'document', category: 'knowledge' },
-          { title: 'Personal memory', icon: 'heart', category: 'memory' },
-          { title: 'Context', icon: 'sliders', category: 'context' },
           { title: 'Model memory', icon: 'cpu', category: 'modelMemory' },
         ],
       },
@@ -149,6 +163,7 @@ export function SettingsHome({
             <EvorezRow
               key={item.title}
               title={item.title}
+              detail={item.detail}
               icon={item.icon}
               onPress={
                 item.action ?? (item.category ? open(item.category) : undefined)

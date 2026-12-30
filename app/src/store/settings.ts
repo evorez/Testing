@@ -19,14 +19,18 @@ const SETTINGS_KEY = 'phoneai.settings.v1';
 
 export type WelcomeChoice = 'local' | 'api' | 'both';
 
-export type ThemePreference =
-  | 'system'
-  | 'light'
-  | 'dark'
-  | 'porcelain'
-  | 'amoled'
-  | 'midnight'
-  | 'aurora';
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+/** Normalize preferences saved by older versions of the app. */
+function normalizeThemePreference(value: unknown): ThemePreference {
+  if (value === 'light' || value === 'porcelain') return 'light';
+  if (value === 'dark' || value === 'amoled' || value === 'midnight') {
+    return 'dark';
+  }
+  // Aurora followed the system appearance; keep that behavior without
+  // exposing the removed preset in Settings.
+  return 'system';
+}
 
 /** Appearance and Material are independent persisted axes (V2 §22). */
 export type MaterialPreference = 'solid' | 'glass';
@@ -205,17 +209,7 @@ export async function loadSettings(): Promise<PersistedSettings> {
       gpuLayers: Math.round(
         clamp(parsed.gpuLayers ?? DEFAULT_PERSISTED.gpuLayers, 0, 99),
       ),
-      theme:
-        parsed.theme === 'light'
-          ? 'porcelain'
-          : parsed.theme === 'dark'
-            ? 'amoled'
-            : parsed.theme === 'porcelain' ||
-                parsed.theme === 'amoled' ||
-                parsed.theme === 'midnight' ||
-                parsed.theme === 'aurora'
-              ? parsed.theme
-              : 'system',
+      theme: normalizeThemePreference(parsed.theme),
       // Material is independent of the light/dark appearance. Keep a
       // saved glass choice; low-performance/reduce-motion provides the
       // opaque fallback without rewriting the user's preference.

@@ -87,7 +87,13 @@ export function Preview() {
                 <SettingsScreen
                   category={settingsCategory}
                   onOpenCategory={setSettingsCategory}
-                  onBack={() => setScreen('chat')}
+                  onBack={() => {
+                    if (settingsCategory !== 'home') {
+                      setSettingsCategory('home');
+                    } else {
+                      setScreen('chat');
+                    }
+                  }}
                   onOpenCloud={() => openCloud()}
                   onOpenModels={() => setScreen('models')}
                 />
@@ -97,7 +103,6 @@ export function Preview() {
                   initialProviderId={cloudProviderId}
                   onBack={() => {
                     setCloudProviderId(undefined);
-                    setSettingsCategory('home');
                     setScreen('settings');
                   }}
                 />

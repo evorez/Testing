@@ -4,6 +4,7 @@ import { EvorezSection } from '../components/EvorezUI';
 import { ListSection } from '../components/ListSection';
 import { AgentSettings } from './AgentSettings';
 import {
+  SETTINGS_CATEGORY_SECTIONS,
   SETTINGS_SECTION_ROUTES,
   type SettingsCategory,
 } from './settingsCategories';
@@ -47,11 +48,17 @@ export function SettingsSections({
   category: SettingsCategory;
   children: React.ReactNode;
 }) {
+  const groupedRoutes = SETTINGS_CATEGORY_SECTIONS[category] ?? [];
+
   return (
     <>
-      {React.Children.map(children, child =>
-        routeFor(child) === category ? child : null,
-      )}
+      {React.Children.map(children, child => {
+        const route = routeFor(child);
+        return route === category ||
+          (route !== null && groupedRoutes.includes(route))
+          ? child
+          : null;
+      })}
     </>
   );
 }

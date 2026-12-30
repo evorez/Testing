@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -56,7 +56,6 @@ export function Drawer({
   onDeleteProject,
   onMoveToProject,
   onOpenSettings,
-  onQuickPrompt,
 }: {
   visible: boolean;
   conversations: Conversation[];
@@ -76,7 +75,7 @@ export function Drawer({
   onMoveToProject?: (conversationId: string, projectId: string | null) => void;
   /** Open Settings, optionally directly at Persona or Agents. */
   onOpenSettings?: (focus?: 'persona' | 'agents') => void;
-  /** Start a chat with a useful first prompt when history is empty. */
+  /** @deprecated Empty history no longer creates a quick-prompt row. */
   onQuickPrompt?: (text: string) => void;
 }) {
   const theme = useTheme();
@@ -92,11 +91,7 @@ export function Drawer({
   const [projectFilter, setProjectFilter] = useState<string | null>(null);
   const [creatingProject, setCreatingProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
-  const [toolsOpen, setToolsOpen] = useState(false);
   const colors = evorezColors(theme);
-  useEffect(() => {
-    if (!visible) setToolsOpen(false);
-  }, [visible]);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return conversations.filter(c => {
@@ -147,46 +142,19 @@ export function Drawer({
     >
       <View style={styles.headerRow}>
         <View style={styles.brandRow}>
-          <BrandMark size={30} color={colors.ink} />
+          <BrandMark size={38} color={colors.ink} />
           <Text style={[styles.brand, { color: colors.ink }, typography.title3]}>
             Evorez Ai
           </Text>
         </View>
-        <View style={styles.headerActions}>
-          <Pressable
-            onPress={() => setToolsOpen(true)}
-            hitSlop={12}
-            style={styles.closeButton}
-            accessibilityRole="button"
-            accessibilityLabel="Chat tools"
-          >
-            <Icon name="sliders" size={19} color={colors.secondary} />
-          </Pressable>
-        </View>
       </View>
 
-      <View
-        style={[
-          styles.advancedTools,
-          { backgroundColor: colors.field },
-          !toolsOpen && styles.advancedToolsHidden,
-        ]}
-      >
-        <Pressable
-          onPress={() => setToolsOpen(false)}
-          accessibilityRole="button"
-          accessibilityLabel="Close chat tools"
-          style={styles.closeTools}
-        >
-          <Text style={[styles.closeToolsText, { color: colors.ink }]}>
-            Close chat tools
-          </Text>
-        </Pressable>
+      <View>
         <Text style={[styles.sectionLabel, { color: colors.secondary }]}>
           Conversations
         </Text>
-      <Pressable
-        onPress={onNewChat}
+        <Pressable
+          onPress={onNewChat}
         style={[styles.newChat, { backgroundColor: theme.accentFill }]}
         accessibilityRole="button"
         accessibilityLabel="New chat"
@@ -369,18 +337,6 @@ export function Drawer({
                     ? `No chats are filed under “${projectNameFor(projectFilter) ?? 'that project'}” yet.`
                     : 'Your conversations will appear here.'}
             </Text>
-            {!query.trim() && !projectFilter && onQuickPrompt ? (
-              <Pressable
-                onPress={() => onQuickPrompt('Kya haal hai')}
-                accessibilityRole="button"
-                accessibilityLabel="Start chat: Kya haal hai"
-                style={[styles.item, styles.quickPrompt, { backgroundColor: colors.field }]}
-              >
-                <Text style={[styles.itemText, { color: colors.ink }]}>
-                  Kya haal hai
-                </Text>
-              </Pressable>
-            ) : null}
           </>
         ) : (
           filtered.map(conversation => {
@@ -525,22 +481,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.xs,
     marginBottom: spacing.xl,
   },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
-  advancedTools: {
-    borderRadius: radius.md,
-    padding: spacing.sm,
-    marginBottom: spacing.lg,
-  },
-  advancedToolsHidden: { display: 'none' },
-  closeTools: { alignSelf: 'flex-end', padding: spacing.xs },
-  closeToolsText: { fontSize: 13, fontWeight: '600' },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,
   },
   brand: { letterSpacing: -0.2 },
-  closeButton: { padding: spacing.xs },
 
   newChat: {
     flexDirection: 'row',
@@ -604,7 +550,6 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
     minHeight: 56,
   },
-  quickPrompt: { marginTop: spacing.sm },
   itemText: { flex: 1, fontSize: 17, lineHeight: 23 },
   branchTag: { fontSize: 10.5, fontWeight: '600', letterSpacing: 0.4 },
   projectRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.sm },

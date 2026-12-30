@@ -17,7 +17,10 @@ export type SettingsCategory =
   | 'memory'
   | 'context'
   | 'modelMemory'
-  | 'about';
+  | 'about'
+  /** Consolidated destinations used by the redesigned Settings cards. */
+  | 'assistant'
+  | 'modelPerformance';
 
 export const SETTINGS_CATEGORY_TITLES: Record<SettingsCategory, string> = {
   home: 'Settings',
@@ -38,6 +41,25 @@ export const SETTINGS_CATEGORY_TITLES: Record<SettingsCategory, string> = {
   context: 'Context',
   modelMemory: 'Model memory',
   about: 'About',
+  assistant: 'Assistant',
+  modelPerformance: 'Model & Performance',
+};
+
+/**
+ * Sections shown by each consolidated destination. The original category
+ * routes remain valid so existing deep links and callers keep working.
+ */
+export const SETTINGS_CATEGORY_SECTIONS: Partial<
+  Record<SettingsCategory, SettingsCategory[]>
+> = {
+  assistant: ['agentMode', 'agents', 'persona', 'memory'],
+  modelPerformance: [
+    'generation',
+    'performance',
+    'benchmark',
+    'context',
+    'doctor',
+  ],
 };
 
 /** Existing section headings are mapped to their destination, not scrolled to. */
@@ -52,6 +74,7 @@ export const SETTINGS_SECTION_ROUTES: Record<string, SettingsCategory> = {
   Benchmark: 'benchmark',
   'Model Doctor': 'doctor',
   Agent: 'agentMode',
+  'Agent mode': 'agentMode',
   Agents: 'agents',
   Voice: 'voice',
   Knowledge: 'knowledge',

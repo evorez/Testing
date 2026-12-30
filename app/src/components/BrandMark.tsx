@@ -10,8 +10,8 @@ import evorezLogo from '../assets/evorez-logo.png';
 
 /**
  * The supplied Evorez Ai logo on the requested black circular tile.
- * The raster asset keeps its original proportions and colours; the tile is
- * deliberately circular rather than the old rounded-square treatment.
+ * The cropped, high-resolution mark keeps its edges clear at small sizes;
+ * the tile remains circular rather than the old rounded-square treatment.
  */
 export function BrandMark({
   size = 48,
@@ -46,7 +46,9 @@ export function BrandTile({
     >
       <Image
         source={evorezLogo}
-        style={{ width: size * 0.82, height: size * 0.82 }}
+        // The source is cropped to the mark itself. Use most of the tile
+        // instead of shrinking it again inside the old transparent padding.
+        style={{ width: size * 0.9, height: size * 0.9 }}
         resizeMode="contain"
         accessibilityRole="image"
         accessibilityLabel="Evorez Ai"
