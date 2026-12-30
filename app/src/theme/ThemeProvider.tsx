@@ -4,11 +4,16 @@ import {
   darkTheme,
   themeFor,
   themeForPreset,
+  withThemePreferences,
   type AppearancePreset,
   type Theme,
   type ThemeMaterial,
   type ThemeMode,
 } from './index';
+import type {
+  AccentColorPreference,
+  FontScalePreference,
+} from '../types';
 
 const ThemeContext = createContext<Theme>(darkTheme);
 
@@ -22,12 +27,16 @@ export function ThemeProvider({
   material,
   preset,
   lowPerformance = false,
+  accentColor = 'indigo',
+  fontScale = 'default',
   children,
 }: {
   override?: ThemeMode | null;
   material?: ThemeMaterial;
   preset?: AppearancePreset;
   lowPerformance?: boolean;
+  accentColor?: AccentColorPreference;
+  fontScale?: FontScalePreference;
   children: React.ReactNode;
 }) {
   const system = useColorScheme();
@@ -38,17 +47,19 @@ export function ThemeProvider({
     // selecting Solid must not be overridden by the preset name.
     const effectiveMaterial: ThemeMaterial =
       material ?? (preset === 'aurora' ? 'glass' : 'solid');
-    if (preset) {
-      return themeForPreset(
-        preset,
-        systemMode,
-        effectiveMaterial,
-        lowPerformance,
-      );
-    }
-    const mode = override ?? systemMode;
-    return themeFor(mode, effectiveMaterial);
-  }, [override, material, preset, lowPerformance, systemMode]);
+    const base = preset
+      ? themeForPreset(preset, systemMode, effectiveMaterial, lowPerformance)
+      : themeFor(override ?? systemMode, effectiveMaterial);
+    return withThemePreferences(base, accentColor, fontScale);
+  }, [
+    override,
+    material,
+    preset,
+    lowPerformance,
+    systemMode,
+    accentColor,
+    fontScale,
+  ]);
 
   return <ThemeContext.Provider value={theme}>{children}</ThemeContext.Provider>;
 }

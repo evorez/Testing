@@ -12,6 +12,10 @@
  */
 
 import { StyleSheet } from 'react-native';
+import type {
+  AccentColorPreference,
+  FontScalePreference,
+} from '../types';
 
 export type ThemeMode = 'light' | 'dark';
 
@@ -34,6 +38,8 @@ export type Theme = {
   lowPerformance?: boolean;
   /** True when the chrome is translucent. */
   glass: boolean;
+  /** Multiplier used by reading/settings typography. Defaults to 1. */
+  textScale?: number;
 
   /** The page the chat and the lists sit on. */
   canvas: string;
@@ -393,6 +399,40 @@ export function themeForPreset(
   const base = systemMode === 'light' ? lightTheme : darkTheme;
   const themed = !lowPerformance && material === 'glass' ? glassTheme(base) : base;
   return withPresetMaterial(themed, preset, material, lowPerformance);
+}
+
+const ACCENT_PALETTES: Record<
+  AccentColorPreference,
+  { light: string; dark: string; rgb: string }
+> = {
+  indigo: { light: '#4338CA', dark: '#C7D2FE', rgb: '67, 56, 202' },
+  blue: { light: '#175CD3', dark: '#93C5FD', rgb: '23, 92, 211' },
+  violet: { light: '#6941C6', dark: '#D8B4FE', rgb: '105, 65, 198' },
+  green: { light: '#067647', dark: '#86EFAC', rgb: '6, 118, 71' },
+};
+
+/**
+ * Apply persisted appearance choices without mutating the shared palette.
+ * Dark accents are light enough for text; light accents remain dark enough
+ * for WCAG AA on their light surfaces. Text scaling is bounded by the store.
+ */
+export function withThemePreferences(
+  theme: Theme,
+  accentColor: AccentColorPreference = 'indigo',
+  fontScale: FontScalePreference = 'default',
+): Theme {
+  const palette = ACCENT_PALETTES[accentColor] ?? ACCENT_PALETTES.indigo;
+  const accent = theme.mode === 'dark' ? palette.dark : palette.light;
+  const scale =
+    fontScale === 'extra-large' ? 1.3 : fontScale === 'large' ? 1.15 : 1;
+  return {
+    ...theme,
+    textScale: scale,
+    accent,
+    accentWash: `rgba(${palette.rgb}, ${theme.mode === 'dark' ? 0.18 : 0.10})`,
+    accentBorder: `rgba(${palette.rgb}, ${theme.mode === 'dark' ? 0.38 : 0.30})`,
+    accentFill: accent,
+  };
 }
 
 /** Spacing scale (4pt grid). */

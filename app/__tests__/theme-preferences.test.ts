@@ -6,6 +6,24 @@ describe('theme preference migration', () => {
     jest.clearAllMocks();
   });
 
+  it('loads and normalizes accent and text-size preferences', async () => {
+    (AsyncStorage.getItem as jest.Mock).mockResolvedValueOnce(
+      JSON.stringify({ accentColor: 'green', fontScale: 'extra-large' }),
+    );
+    await expect(loadSettings()).resolves.toMatchObject({
+      accentColor: 'green',
+      fontScale: 'extra-large',
+    });
+
+    (AsyncStorage.getItem as jest.Mock).mockResolvedValueOnce(
+      JSON.stringify({ accentColor: 'unknown', fontScale: 4 }),
+    );
+    await expect(loadSettings()).resolves.toMatchObject({
+      accentColor: 'indigo',
+      fontScale: 'default',
+    });
+  });
+
   it.each([
     ['light', 'light'],
     ['porcelain', 'light'],

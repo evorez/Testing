@@ -74,6 +74,11 @@ import {
   type PersistedSettings,
 } from './settings';
 import { cloudModelId, parseCloudModelId } from '../llama/cloud/providers';
+import {
+  parseBackup,
+  serializeBackup,
+  type EvorezBackup,
+} from './backup';
 
 export type EngineStatus =
   | { state: 'idle' }
@@ -192,6 +197,8 @@ type AppContextValue = {
   customModels: ModelEntry[];
 
   updateSettings: (patch: Partial<PersistedSettings>) => Promise<void>;
+  /** Replace validated local data after the UI has asked for confirmation. */
+  restoreBackupAction: (backup: EvorezBackup) => Promise<void>;
   selectModel: (
     model: ModelEntry | null,
     options?: { persist?: boolean },
@@ -412,6 +419,75 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
     },
     [],
+  );
+
+  const restoreBackupAction = useCallback(
+    async (input: EvorezBackup) => {
+      // Revalidate at the state boundary as well as in the file parser. No
+      // store is changed until the complete payload has passed validation.
+      const backup = parseBackup(serializeBackup(input));
+      const current = settingsRef.current;
+      const nextSettings: PersistedSettings = {
+        ...current,
+        ...backup.settings,
+        // Provider credential records are never part of a backup. Keeping the
+        // current records avoids turning a restore into a logout or key deletion.
+        cloudProviders: current.cloudProviders,
+        customModels: current.customModels,
+        lastConversationId: null,
+      };
+      const restoredModelId =
+        nextSettings.pinnedModelId ?? nextSettings.selectedModelId;
+      const restoredModel = restoredModelId
+        ? findModel(restoredModelId) ??
+          current.customModels.find(model => model.id === restoredModelId) ??
+          restoreCloudModel(restoredModelId, current.cloudProviders) ??
+          null
+        : null;
+      nextSettings.selectedModelId = restoredModel?.id ?? null;
+      nextSettings.pinnedModelId = restoredModel?.id ?? null;
+      nextSettings.activeDocumentId = backup.documents.some(
+        document => document.id === nextSettings.activeDocumentId,
+      )
+        ? nextSettings.activeDocumentId
+        : null;
+      nextSettings.activeAgentId = backup.agents.some(
+        agent => agent.id === nextSettings.activeAgentId,
+      )
+        ? nextSettings.activeAgentId
+        : null;
+
+      const restoredConversations = orderConversations(backup.conversations);
+      // Do not leave the old native context alive underneath a restored
+      // selection. If the native unload fails, abort before replacing stores.
+      await unloadModel();
+      await Promise.all([
+        saveConversations(restoredConversations),
+        saveProjects(backup.projects),
+        saveAgents(backup.agents),
+        saveMemories(backup.memories),
+        saveDocuments(backup.documents),
+        updateSettings(nextSettings),
+      ]);
+
+      // updateSettings may have applied a secure-storage error callback;
+      // retain that settled state rather than overwriting it with the draft.
+      setSettings(settingsRef.current);
+      setConversations(restoredConversations);
+      setProjects(backup.projects);
+      setAgents(backup.agents);
+      setMemories(backup.memories);
+      setDocuments(backup.documents);
+      const newest = [...restoredConversations].sort(
+        (a, b) => b.updatedAt - a.updatedAt,
+      )[0];
+      setActiveConversationId(newest?.id ?? null);
+      setSelectedModel(restoredModel);
+      setSelectedModelReady(false);
+      setEngineStatus({ state: 'idle' });
+      setPendingQuoteState(null);
+    },
+    [updateSettings],
   );
 
   // Persist navigation intent separately from the conversation list. A
@@ -1206,6 +1282,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectedModelReady,
       customModels,
       updateSettings,
+      restoreBackupAction,
       selectModel,
       registerCustomModel,
       removeCustomModel,
@@ -1262,6 +1339,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectedModelReady,
       customModels,
       updateSettings,
+      restoreBackupAction,
       selectModel,
       registerCustomModel,
       removeCustomModel,

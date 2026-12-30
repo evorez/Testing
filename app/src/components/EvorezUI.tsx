@@ -33,10 +33,20 @@ export function EvorezSection({
 }) {
   const theme = useTheme();
   const colors = evorezColors(theme);
+  const textScale = theme.textScale ?? 1;
   return (
     <View style={[styles.section, style]}>
       {title ? (
-        <Text style={[styles.sectionTitle, { color: colors.secondary }]}>
+        <Text
+          style={[
+            styles.sectionTitle,
+            {
+              color: colors.secondary,
+              fontSize: 14 * textScale,
+              lineHeight: 20 * textScale,
+            },
+          ]}
+        >
           {title}
         </Text>
       ) : null}
@@ -77,6 +87,7 @@ export function EvorezRow({
 }) {
   const theme = useTheme();
   const colors = evorezColors(theme);
+  const textScale = theme.textScale ?? 1;
   const content = (
     <View
       style={[
@@ -111,21 +122,43 @@ export function EvorezRow({
         <Text
           style={[
             styles.rowTitle,
-            { color: destructive ? colors.danger : colors.ink },
+            {
+              color: destructive ? colors.danger : colors.ink,
+              fontSize: 17 * textScale,
+              lineHeight: 22 * textScale,
+            },
           ]}
           numberOfLines={2}
         >
           {title}
         </Text>
         {detail ? (
-          <Text style={[styles.rowDetail, { color: colors.secondary }]}>
+          <Text
+            style={[
+              styles.rowDetail,
+              {
+                color: colors.secondary,
+                fontSize: 14 * textScale,
+                lineHeight: 19 * textScale,
+              },
+            ]}
+          >
             {detail}
           </Text>
         ) : null}
       </View>
       {value ? (
-        <Text style={[styles.rowValue, { color: colors.secondary }]}>
-          {value}
+          <Text
+            style={[
+              styles.rowValue,
+              {
+                color: colors.secondary,
+                fontSize: 16 * textScale,
+                lineHeight: 21 * textScale,
+              },
+            ]}
+          >
+            {value}
         </Text>
       ) : null}
       {children}

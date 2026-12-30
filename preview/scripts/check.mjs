@@ -126,6 +126,7 @@ for (const [label, expect] of [
 click('Settings');
 await new Promise(resolve => setTimeout(resolve, 200));
 let settingsBody = renderedText();
+let appearanceBody = '';
 for (const removed of ['Support & Legal', 'Community', 'Share the app']) {
   if (settingsBody.includes(removed)) {
     console.error(`The Settings index still shows ${removed}`);
@@ -171,6 +172,20 @@ click('Settings');
 await new Promise(resolve => setTimeout(resolve, 80));
 clickAccessibility('Appearance');
 await new Promise(resolve => setTimeout(resolve, 120));
+appearanceBody = renderedText();
+for (const label of [
+  'Accent color',
+  'Text size',
+  'Reduce motion',
+  'Opaque low-performance mode',
+  'Glass material',
+]) {
+  if (!appearanceBody.includes(label)) {
+    console.error(`Appearance is missing the ${label} control`);
+    process.exit(1);
+  }
+}
+console.log('OK — Appearance offers accent, text size, motion and material controls');
 if (!clickAccessibility('Back to Settings')) {
   console.error('The category screen has no Back to Settings button');
   process.exit(1);
@@ -185,6 +200,32 @@ if (
   process.exit(1);
 }
 console.log('OK — category back navigation returns to the Settings index');
+
+for (const [category, expected] of [
+  ['Backup & restore', 'Export a backup'],
+  ['Storage', 'Downloaded models'],
+  ['Privacy & security', 'Allow network tools'],
+  ['Advanced', 'Runtime & generation'],
+  ['Download settings', 'Maximum download speed'],
+]) {
+  click('Settings');
+  await new Promise(resolve => setTimeout(resolve, 80));
+  if (!clickAccessibility(category)) {
+    console.error(`Could not find the Settings category "${category}"`);
+    process.exit(1);
+  }
+  await new Promise(resolve => setTimeout(resolve, 140));
+  if (!renderedText().includes(expected)) {
+    console.error(`The "${category}" screen is missing "${expected}"`);
+    process.exit(1);
+  }
+  console.log(`OK — ${category} renders its real controls`);
+  if (!clickAccessibility('Back to Settings')) {
+    console.error(`Could not leave the ${category} screen`);
+    process.exit(1);
+  }
+  await new Promise(resolve => setTimeout(resolve, 80));
+}
 
 // The cloud providers have to be there, and opening one has to reach its
 // key field. A provider list that does not open is a dead end.
@@ -259,12 +300,10 @@ if (modelsTab) {
   console.log('OK — the Models screen offers import');
 }
 
-// The product direction is opaque surfaces. The preview must not expose
-// a glass switch or render the legacy translucent drawer colour.
-const segments = [...dom.window.document.querySelectorAll('div')];
-const glassToggle = segments.find(el => (el.textContent ?? '').trim() === 'Glass');
-if (glassToggle) {
-  console.error('The preview still exposes the legacy Glass material toggle');
+// Appearance keeps content cards solid by default, while offering an
+// explicit material control for users who want translucent floating chrome.
+if (!appearanceBody.includes('Glass material') || !appearanceBody.includes('content cards stay solid')) {
+  console.error('Appearance is missing the explicit material explanation');
   process.exit(1);
 }
 const renderedStyles = [...dom.window.document.querySelectorAll('[style]')]
@@ -274,7 +313,7 @@ if (renderedStyles.includes('rgba(255, 255, 255, 0.78)')) {
   console.error('The preview is rendering the legacy translucent drawer');
   process.exit(1);
 }
-console.log('OK — the preview uses solid surfaces without a glass toggle');
+console.log('OK — the preview offers material controls with solid content cards');
 
 // Close the window so a pending request cannot hold the process open.
 dom.window.close();

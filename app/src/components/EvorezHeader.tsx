@@ -25,6 +25,7 @@ export function EvorezHeader({
 }) {
   const theme = useTheme();
   const colors = evorezColors(theme);
+  const textScale = theme.textScale ?? 1;
   const back = onBack ? (
     <Pressable
       onPress={onBack}
@@ -64,7 +65,17 @@ export function EvorezHeader({
       ]}
     >
       {back}
-      <Text style={[styles.title, { color: colors.ink }]} numberOfLines={1}>
+      <Text
+        style={[
+          styles.title,
+          {
+            color: colors.ink,
+            fontSize: 25 * textScale,
+            lineHeight: 31 * textScale,
+          },
+        ]}
+        numberOfLines={1}
+      >
         {title}
       </Text>
       {add}

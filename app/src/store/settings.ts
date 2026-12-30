@@ -1,5 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_SETTINGS, type ChatSettings } from '../types';
+import {
+  DEFAULT_SETTINGS,
+  type AccentColorPreference,
+  type ChatSettings,
+  type FontScalePreference,
+} from '../types';
 import type { ModelEntry } from '../types';
 import type { DisclosureScope } from '../agent/quotes';
 import { isChatMode, resolveMode } from '../agent/modes';
@@ -41,6 +46,10 @@ export type PersistedSettings = ChatSettings & {
   allowNetworkTools: boolean;
   /** Light / dark / follow the system. */
   theme: ThemePreference;
+  /** Accent palette used by filled controls, selection and focus states. */
+  accentColor: AccentColorPreference;
+  /** Bounded text scaling for reading and settings surfaces. */
+  fontScale: FontScalePreference;
   /** Solid or Liquid Glass chrome, independently of appearance. */
   material: MaterialPreference;
   /** Disable non-essential motion and use opaque chrome. */
@@ -135,6 +144,8 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   selectedModelId: null,
   allowNetworkTools: false,
   theme: 'system',
+  accentColor: 'indigo',
+  fontScale: 'default',
   material: 'solid',
   reduceMotion: false,
   lowPerformance: false,
@@ -209,6 +220,16 @@ export async function loadSettings(): Promise<PersistedSettings> {
         clamp(parsed.gpuLayers ?? DEFAULT_PERSISTED.gpuLayers, 0, 99),
       ),
       theme: normalizeThemePreference(parsed.theme),
+      accentColor: [
+        'blue',
+        'violet',
+        'green',
+      ].includes(parsed.accentColor ?? '')
+        ? (parsed.accentColor as AccentColorPreference)
+        : 'indigo',
+      fontScale: ['large', 'extra-large'].includes(parsed.fontScale ?? '')
+        ? (parsed.fontScale as FontScalePreference)
+        : 'default',
       // Material is independent of the light/dark appearance. Keep a
       // saved glass choice; low-performance/reduce-motion provides the
       // opaque fallback without rewriting the user's preference.

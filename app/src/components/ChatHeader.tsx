@@ -25,6 +25,7 @@ export const ChatHeader = memo(function ChatHeaderView({
   onPressPersona?: () => void;
 }) {
   const theme = useTheme();
+  const textScale = theme.textScale ?? 1;
 
   return (
     <View
@@ -52,7 +53,15 @@ export const ChatHeader = memo(function ChatHeaderView({
 
       <View style={styles.titleWrap}>
         <Text
-          style={[styles.title, { color: theme.ink }, typography.headline]}
+          style={[
+            styles.title,
+            typography.headline,
+            {
+              color: theme.ink,
+              fontSize: 20 * textScale,
+              lineHeight: 26 * textScale,
+            },
+          ]}
           numberOfLines={1}
           accessibilityLabel={`Conversation: ${title}`}
         >

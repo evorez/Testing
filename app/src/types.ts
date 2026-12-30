@@ -197,6 +197,12 @@ export type DeviceProfile = {
   hasGpu: boolean;
 };
 
+/** User-selectable accent palette; values are persisted, not provider colors. */
+export type AccentColorPreference = 'indigo' | 'blue' | 'violet' | 'green';
+
+/** Text scaling is deliberately limited to readable, bounded presets. */
+export type FontScalePreference = 'default' | 'large' | 'extra-large';
+
 export type ChatSettings = {
   systemPrompt: string;
   temperature: number;

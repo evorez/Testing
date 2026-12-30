@@ -18,6 +18,10 @@ export type SettingsCategory =
   | 'context'
   | 'modelMemory'
   | 'about'
+  | 'privacy'
+  | 'backup'
+  | 'storage'
+  | 'downloads'
   /** Consolidated destinations used by the redesigned Settings cards. */
   | 'assistant'
   | 'modelPerformance';
@@ -27,9 +31,9 @@ export const SETTINGS_CATEGORY_TITLES: Record<SettingsCategory, string> = {
   persona: 'Persona',
   agents: 'Agents',
   agentMode: 'Agent mode',
-  // Keep the old route valid for deep links, but do not present it as a
-  // duplicate App Preferences destination in the redesigned index.
-  app: 'System',
+  // Keep the old `app` route valid for deep links while presenting the
+  // destination under its user-facing Advanced name.
+  app: 'Advanced',
   appearance: 'Appearance',
   cloud: 'Cloud models',
   spending: 'Cloud spending',
@@ -43,6 +47,10 @@ export const SETTINGS_CATEGORY_TITLES: Record<SettingsCategory, string> = {
   context: 'Context',
   modelMemory: 'Model memory',
   about: 'About',
+  privacy: 'Privacy & security',
+  backup: 'Backup & restore',
+  storage: 'Storage',
+  downloads: 'Download settings',
   assistant: 'Assistant',
   modelPerformance: 'Model & Performance',
 };
@@ -63,6 +71,7 @@ export const SETTINGS_CATEGORY_SECTIONS: Partial<
     'context',
     'benchmark',
     'doctor',
+    'downloads',
   ],
 };
 
@@ -87,5 +96,11 @@ export const SETTINGS_SECTION_ROUTES: Record<string, SettingsCategory> = {
   Context: 'context',
   Memory: 'modelMemory',
   'Model memory': 'modelMemory',
+  Downloads: 'downloads',
+  'Download settings': 'downloads',
+  'Privacy & security': 'privacy',
+  'Backup & restore': 'backup',
+  Storage: 'storage',
+  Advanced: 'app',
   About: 'about',
 };

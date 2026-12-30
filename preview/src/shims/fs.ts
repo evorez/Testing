@@ -13,5 +13,6 @@ export const read = async (_p: string) => '';
 export const readDir = async (_p: string) => [];
 export const stat = async (_p: string) => ({ size: 0, isDirectory: () => true, isFile: () => false });
 export const getFSInfo = async () => ({ totalSpace: 1, freeSpace: 1 });
+export const freeDiskBytes = async () => 1;
 export const downloadFile = () => ({ jobId: 1, promise: Promise.resolve({ statusCode: 200, bytesWritten: 0 }) });
 export const stopDownload = () => {};

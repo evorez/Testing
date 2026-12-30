@@ -79,6 +79,12 @@ export function SettingsHome({
               ]
             : []),
           { title: 'Cloud spending', icon: 'cloud', category: 'spending' },
+          {
+            title: 'Download settings',
+            detail: 'Speed limit and mobile-data policy',
+            icon: 'download',
+            category: 'downloads',
+          },
         ],
       },
       {
@@ -86,7 +92,7 @@ export function SettingsHome({
         items: [
           {
             title: 'Model settings',
-            detail: 'Profiles · Generation · Model memory · Context · Model Doctor',
+            detail: 'Profiles · Generation · Model memory · Context · Downloads · Model Doctor',
             icon: 'cpu',
             category: 'modelPerformance',
           },
@@ -98,14 +104,31 @@ export function SettingsHome({
           { title: 'Appearance', icon: 'sparkle', category: 'appearance' },
           { title: 'Voice', icon: 'speaker', category: 'voice' },
           { title: 'Knowledge', icon: 'document', category: 'knowledge' },
+          {
+            title: 'Privacy & security',
+            icon: 'shield',
+            category: 'privacy',
+          },
         ],
       },
       {
         title: 'System',
         items: [
           {
-            title: 'System',
-            detail: 'Notifications · Remote access',
+            title: 'Backup & restore',
+            detail: 'Secret-free settings and local data',
+            icon: 'refresh',
+            category: 'backup',
+          },
+          {
+            title: 'Storage',
+            detail: 'Models, documents and exports',
+            icon: 'document',
+            category: 'storage',
+          },
+          {
+            title: 'Advanced',
+            detail: 'Notifications and runtime shortcuts',
             icon: 'sliders',
             category: 'app',
           },

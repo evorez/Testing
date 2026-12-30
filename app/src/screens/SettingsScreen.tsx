@@ -18,9 +18,9 @@ import type { ThemePreference } from '../store/settings';
 import { ListRow, ListSection } from '../components/ListSection';
 import { IOSSlider } from '../components/IOSSlider';
 import { IOSSwitch } from '../components/IOSSwitch';
+import { IOSSegmented } from '../components/IOSSegmented';
 import { Icon, type IconName } from '../components/Icon';
 import { EvorezHeader } from '../components/EvorezHeader';
-import { EvorezRow, EvorezSection } from '../components/EvorezUI';
 import { PERF_PROFILES, applyProfile } from '../llama/perfProfiles';
 import { cancelBenchmark, runBenchmark } from '../llama/benchmark';
 import { CATALOG } from '../llama/catalog';
@@ -63,6 +63,13 @@ import {
 import { SettingsHome } from './SettingsHome';
 import { SettingsSections } from './SettingsSections';
 import {
+  AdvancedSettings,
+  BackupSettings,
+  DownloadSettings,
+  PrivacySettings,
+  StorageSettings,
+} from './SettingsDataTools';
+import {
   SETTINGS_CATEGORY_TITLES,
   type SettingsCategory,
 } from './settingsCategories';
@@ -99,6 +106,7 @@ function SwitchRow({
   iconColor?: string;
 }) {
   const theme = useTheme();
+  const textScale = theme.textScale ?? 1;
 
   return (
     <View
@@ -114,9 +122,29 @@ function SwitchRow({
       ) : null}
 
       <View style={styles.switchText}>
-        <Text style={[styles.rowTitle, { color: theme.ink }]}>{title}</Text>
+        <Text
+          style={[
+            styles.rowTitle,
+            {
+              color: theme.ink,
+              fontSize: 17 * textScale,
+              lineHeight: 22 * textScale,
+            },
+          ]}
+        >
+          {title}
+        </Text>
         {detail ? (
-          <Text style={[styles.rowDetail, { color: theme.inkFaint }]}>
+          <Text
+            style={[
+              styles.rowDetail,
+              {
+                color: theme.inkFaint,
+                fontSize: 13 * textScale,
+                lineHeight: 17 * textScale,
+              },
+            ]}
+          >
             {detail}
           </Text>
         ) : null}
@@ -213,7 +241,11 @@ export function SettingsScreen({
 
   useEffect(() => {
     transition.stopAnimation();
-    if (settings.reduceMotion || reduceMotion.current !== false) {
+    if (
+      settings.reduceMotion ||
+      settings.lowPerformance ||
+      reduceMotion.current !== false
+    ) {
       transition.setValue(1);
       return;
     }
@@ -225,7 +257,12 @@ export function SettingsScreen({
     });
     animation.start();
     return () => animation.stop();
-  }, [activeCategory, transition, settings.reduceMotion]);
+  }, [
+    activeCategory,
+    transition,
+    settings.reduceMotion,
+    settings.lowPerformance,
+  ]);
 
   const {
     updateSettings,
@@ -552,6 +589,7 @@ export function SettingsScreen({
   const providerCount = Object.values(cloudProviders ?? {}).filter(p =>
     p.apiKey?.trim(),
   ).length;
+  const textScale = theme.textScale ?? 1;
 
   return (
     <SafeAreaView
@@ -594,20 +632,17 @@ export function SettingsScreen({
           ) : null}
           {activeCategory !== 'home' ? (
             <SettingsSections category={activeCategory}>
-        <EvorezSection title="System">
-          <EvorezRow
-            title="Notifications"
-            icon="bell"
-            onPress={() => Alert.alert('Notifications', 'Notification preferences are managed by your device.')}
-          />
-          <EvorezRow
-            title="Remote access"
-            icon="shield"
-            value={settings.allowNetworkTools ? 'On' : 'Off'}
-            onPress={() => updateSettings({ allowNetworkTools: !settings.allowNetworkTools })}
-            last
-          />
-        </EvorezSection>
+        <AdvancedSettings
+          settingsRoute="app"
+          onOpenCategory={navigate}
+        />
+        <BackupSettings settingsRoute="backup" />
+        <StorageSettings
+          settingsRoute="storage"
+          onOpenModels={onOpenModels}
+        />
+        <PrivacySettings settingsRoute="privacy" />
+        <DownloadSettings settingsRoute="downloads" />
 
         <ListSection header="Appearance">
           {themes.map((item, index) => (
@@ -620,6 +655,74 @@ export function SettingsScreen({
               last={index === themes.length - 1}
             />
           ))}
+          <View style={styles.appearanceBlock}>
+            <Text
+              style={[
+                styles.appearanceLabel,
+                {
+                  color: theme.ink,
+                  fontSize: 16 * textScale,
+                  lineHeight: 21 * textScale,
+                },
+              ]}
+            >
+              Accent color
+            </Text>
+            <IOSSegmented
+              value={settings.accentColor}
+              options={[
+                { key: 'indigo', label: 'Indigo' },
+                { key: 'blue', label: 'Blue' },
+                { key: 'violet', label: 'Violet' },
+                { key: 'green', label: 'Green' },
+              ]}
+              onChange={value => void updateSettings({ accentColor: value })}
+            />
+          </View>
+          <View style={styles.appearanceBlock}>
+            <Text
+              style={[
+                styles.appearanceLabel,
+                {
+                  color: theme.ink,
+                  fontSize: 16 * textScale,
+                  lineHeight: 21 * textScale,
+                },
+              ]}
+            >
+              Text size
+            </Text>
+            <IOSSegmented
+              value={settings.fontScale}
+              options={[
+                { key: 'default', label: 'Default' },
+                { key: 'large', label: 'Large' },
+                { key: 'extra-large', label: 'Extra large' },
+              ]}
+              onChange={value => void updateSettings({ fontScale: value })}
+            />
+          </View>
+          <SwitchRow
+            title="Reduce motion"
+            detail="Use the device preference and skip non-essential transitions."
+            value={settings.reduceMotion}
+            onValueChange={value => void updateSettings({ reduceMotion: value })}
+          />
+          <SwitchRow
+            title="Opaque low-performance mode"
+            detail="Keep floating chrome opaque and reduce visual effects."
+            value={settings.lowPerformance}
+            onValueChange={value => void updateSettings({ lowPerformance: value })}
+          />
+          <SwitchRow
+            title="Glass material"
+            detail="Use translucent floating chrome; content cards stay solid."
+            value={settings.material === 'glass'}
+            onValueChange={value =>
+              void updateSettings({ material: value ? 'glass' : 'solid' })
+            }
+            last
+          />
         </ListSection>
 
         <ListSection header="Cloud models">
@@ -1611,6 +1714,16 @@ const styles = StyleSheet.create({
   safe: { flex: 1 },
   transition: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+
+  appearanceBlock: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  appearanceLabel: {
+    fontSize: 16,
+    lineHeight: 21,
+    paddingHorizontal: spacing.sm,
+  },
 
   segmented: {
     flexDirection: 'row',

@@ -61,11 +61,19 @@ export function ListSection({
   style?: object;
 }) {
   const theme = useTheme();
+  const textScale = theme.textScale ?? 1;
 
   return (
     <View style={[styles.section, style]}>
       {header ? (
-        <Text style={[styles.header, { color: theme.inkFaint }]}>{header}</Text>
+        <Text
+          style={[
+            styles.header,
+            { color: theme.inkFaint, fontSize: 12 * textScale },
+          ]}
+        >
+          {header}
+        </Text>
       ) : null}
 
       <View
@@ -110,6 +118,7 @@ export function ListRow({
   children?: React.ReactNode;
 }) {
   const theme = useTheme();
+  const textScale = theme.textScale ?? 1;
   const labelColor = destructive ? theme.danger : theme.ink;
   const iconColor = destructive ? theme.danger : ICON_COLORS[icon ?? 'sliders'];
 
@@ -128,14 +137,30 @@ export function ListRow({
 
       <View style={styles.rowText}>
         <Text
-          style={[styles.rowTitle, { color: labelColor }, typography.body]}
+          style={[
+            styles.rowTitle,
+            typography.body,
+            {
+              color: labelColor,
+              fontSize: 17 * textScale,
+              lineHeight: 22 * textScale,
+            },
+          ]}
           numberOfLines={2}
         >
           {title}
         </Text>
         {detail ? (
           <Text
-            style={[styles.rowDetail, { color: theme.inkFaint }, typography.footnote]}
+            style={[
+              styles.rowDetail,
+              typography.footnote,
+              {
+                color: theme.inkFaint,
+                fontSize: 13 * textScale,
+                lineHeight: 18 * textScale,
+              },
+            ]}
             numberOfLines={3}
           >
             {detail}
@@ -145,7 +170,15 @@ export function ListRow({
 
       {value ? (
         <Text
-          style={[styles.rowValue, { color: theme.inkSoft }, typography.body]}
+          style={[
+            styles.rowValue,
+            typography.body,
+            {
+              color: theme.inkSoft,
+              fontSize: 16 * textScale,
+              lineHeight: 21 * textScale,
+            },
+          ]}
           numberOfLines={1}
         >
           {value}

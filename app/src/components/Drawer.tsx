@@ -97,6 +97,7 @@ export function Drawer({
   onQuickPrompt?: (text: string) => void;
 }) {
   const theme = useTheme();
+  const textScale = theme.textScale ?? 1;
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -231,7 +232,18 @@ export function Drawer({
         hitSlop={TOUCH_SLOP}
       >
         <Icon name="pencil" size={16} color={theme.onAccent} />
-        <Text style={[styles.newChatText, { color: theme.onAccent }]}>New chat</Text>
+        <Text
+          style={[
+            styles.newChatText,
+            {
+              color: theme.onAccent,
+              fontSize: 15 * textScale,
+              lineHeight: 20 * textScale,
+            },
+          ]}
+        >
+          New chat
+        </Text>
       </Pressable>
 
       <View
@@ -398,7 +410,16 @@ export function Drawer({
       >
         {filtered.length === 0 ? (
           <>
-            <Text style={[styles.empty, { color: colors.secondary }]}>
+            <Text
+              style={[
+                styles.empty,
+                {
+                  color: colors.secondary,
+                  fontSize: 12.5 * textScale,
+                  lineHeight: 18 * textScale,
+                },
+              ]}
+            >
               {query.trim()
                 ? `No chats match “${query.trim()}”.`
                 : projectFilter === 'unfiled'
@@ -448,6 +469,10 @@ export function Drawer({
                         styles.itemText,
                         { color: active ? colors.ink : colors.secondary },
                         typography.bodySm,
+                        {
+                          fontSize: 14 * textScale,
+                          lineHeight: 20 * textScale,
+                        },
                         active && styles.itemTextActive,
                       ]}
                       numberOfLines={1}

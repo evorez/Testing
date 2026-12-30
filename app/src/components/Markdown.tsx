@@ -180,6 +180,7 @@ export function Markdown({
   onSelectionExcerpt?: (excerpt: string) => void;
 }) {
   const theme = useTheme();
+  const textScale = theme.textScale ?? 1;
   const blocks = useMemo(() => parseBlocks(text), [text]);
 
   return (
@@ -219,6 +220,10 @@ export function Markdown({
                     styles.codeInput,
                     { color: theme.codeText },
                     typography.mono,
+                    {
+                      fontSize: 13 * textScale,
+                      lineHeight: 19 * textScale,
+                    },
                   ]}
                 />
               </View>
@@ -230,8 +235,12 @@ export function Markdown({
                 key={i}
                 style={[
                   block.level <= 2 ? styles.h2 : styles.h3,
-                  { color: theme.ink },
                   typography.heading,
+                  {
+                    color: theme.ink,
+                    fontSize: (block.level <= 2 ? 20 : 17) * textScale,
+                    lineHeight: (block.level <= 2 ? 26 : 23) * textScale,
+                  },
                 ]}
               >
                 {renderInline(block.content, `h${i}`)}
@@ -242,7 +251,17 @@ export function Markdown({
             return (
               <View key={i} style={styles.listRow}>
                 <Text style={[styles.bulletMark, { color: theme.inkSoft }]}>•</Text>
-                <Text style={[styles.listText, { color: theme.ink }, typography.body]}>
+                <Text
+                  style={[
+                    styles.listText,
+                    typography.body,
+                    {
+                      color: theme.ink,
+                      fontSize: 15 * textScale,
+                      lineHeight: 22 * textScale,
+                    },
+                  ]}
+                >
                   {renderInline(block.content, `l${i}`)}
                 </Text>
               </View>
@@ -254,7 +273,17 @@ export function Markdown({
                 <Text style={[styles.orderedMark, { color: theme.inkSoft }]}>
                   {block.index}.
                 </Text>
-                <Text style={[styles.listText, { color: theme.ink }, typography.body]}>
+                <Text
+                  style={[
+                    styles.listText,
+                    typography.body,
+                    {
+                      color: theme.ink,
+                      fontSize: 15 * textScale,
+                      lineHeight: 22 * textScale,
+                    },
+                  ]}
+                >
                   {renderInline(block.content, `o${i}`)}
                 </Text>
               </View>
@@ -272,7 +301,15 @@ export function Markdown({
             return (
               <Text
                 key={i}
-                style={[styles.paragraph, { color: theme.ink }, typography.body]}
+                style={[
+                  styles.paragraph,
+                  typography.body,
+                  {
+                    color: theme.ink,
+                    fontSize: 15 * textScale,
+                    lineHeight: 22 * textScale,
+                  },
+                ]}
                 selectable
               >
                 {renderInline(block.content, `p${i}`)}

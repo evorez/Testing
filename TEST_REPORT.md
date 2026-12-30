@@ -150,3 +150,25 @@ The preview build retains the existing large-chunk and web
 motion, reduced-motion, or iOS 27 measurement was available; see KI-011.
 The initial local verification pass did not perform a release; the subsequent
 `v0.5.1` GitHub release is tracked separately.
+
+## Settings and local-data management pass (2026-12-28)
+
+| Check | Outcome |
+|---|---|
+| `cd app && npm run typecheck` | PASS |
+| `cd app && npm run lint -- --quiet` | PASS (0 errors) |
+| `cd app && npm test -- --runInBand --silent` | PASS — 82 suites / 576 tests |
+| `cd preview && npm run check` | PASS — seven screens, new Settings destinations, Appearance controls and material assertion |
+
+The Settings hierarchy now keeps Assistant, Models, Personal, System and
+About destinations separate. Appearance has persisted accent, text-size,
+reduced-motion, low-performance and material controls. Backup export uses
+an allowlisted, validated format; provider credential fields and local model
+binaries are excluded. Restore is reviewed and confirmed before local stores
+are replaced, and current provider records are preserved. Storage cleanup is
+limited to explicitly confirmed app export files.
+
+These are sandbox/Jest and rendered-preview results only. No physical-device
+visual, file-picker, restore, storage-cleanup, motion or performance
+verification was performed. The preview retains the existing large-chunk and
+web `useNativeDriver` fallback warnings.

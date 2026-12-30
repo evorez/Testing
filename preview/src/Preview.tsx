@@ -20,7 +20,7 @@
 import React, { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ThemeProvider, useTheme } from '../../app/src/theme/ThemeProvider';
-import { AppProvider } from '../../app/src/store/AppContext';
+import { AppProvider, useApp } from '../../app/src/store/AppContext';
 import { ChatScreen } from '../../app/src/screens/ChatScreen';
 import { ModelsScreen } from '../../app/src/screens/ModelsScreen';
 import { SettingsScreen } from '../../app/src/screens/SettingsScreen';
@@ -30,6 +30,27 @@ import { ModelPickerSheet } from '../../app/src/components/ModelPickerSheet';
 import { Drawer } from '../../app/src/components/Drawer';
 import { DriveGallery } from './DriveGallery';
 import { CONVERSATIONS, DOWNLOADED_IDS, MODELS } from './data';
+
+function ThemedPreview({
+  mode,
+  children,
+}: {
+  mode: 'light' | 'dark';
+  children: React.ReactNode;
+}) {
+  const { settings } = useApp();
+  return (
+    <ThemeProvider
+      override={mode}
+      material={settings.material}
+      lowPerformance={settings.lowPerformance || settings.reduceMotion}
+      accentColor={settings.accentColor}
+      fontScale={settings.fontScale}
+    >
+      {children}
+    </ThemeProvider>
+  );
+}
 
 type Screen =
   | 'chat'
@@ -56,7 +77,7 @@ export function Preview() {
   const [cloudProviderId, setCloudProviderId] = useState<string>();
   const [settingsCategory, setSettingsCategory] =
     useState<SettingsCategory>('home');
-  const openSettings = (focus?: 'persona' | 'agents') => {
+  const openSettings = (focus?: SettingsCategory) => {
     setSettingsCategory(focus ?? 'home');
     setScreen('settings');
   };
@@ -72,7 +93,7 @@ export function Preview() {
 
   return (
     <AppProvider>
-      <ThemeProvider override={mode} material="solid">
+      <ThemedPreview mode={mode}>
         <Shell
           screen={screen}
           onSelectScreen={selectScreen}
@@ -140,7 +161,7 @@ export function Preview() {
             />
           </Phone>
         </Shell>
-      </ThemeProvider>
+      </ThemedPreview>
     </AppProvider>
   );
 }

@@ -91,7 +91,7 @@ describe('Evorez Ai reference screens', () => {
         'Agent mode · Agents · Persona · Personal memory',
         'Model & Performance',
         'Model settings',
-        'Profiles · Generation · Model memory · Context · Model Doctor',
+        'Profiles · Generation · Model memory · Context · Downloads · Model Doctor',
         'Personal',
         'Models',
         'System',
@@ -182,21 +182,28 @@ describe('Evorez Ai reference screens', () => {
     expect(texts).not.toContain('Persona');
   });
 
-  it('offers only System, Light, and Dark in Appearance', async () => {
+  it('offers appearance, accent, text size, motion and material controls', async () => {
     const { json } = await render(
       withProviders(<SettingsScreen category="appearance" />),
     );
     const texts = collectText(json);
 
     expect(texts).toEqual(
-      expect.arrayContaining(['System', 'Light', 'Dark']),
+      expect.arrayContaining([
+        'System',
+        'Light',
+        'Dark',
+        'Accent color',
+        'Text size',
+        'Reduce motion',
+        'Opaque low-performance mode',
+        'Glass material',
+      ]),
     );
     expect(texts).not.toContain('Porcelain Light');
     expect(texts).not.toContain('Obsidian AMOLED');
     expect(texts).not.toContain('Midnight Graphite');
     expect(texts).not.toContain('Aurora Glass');
     expect(texts).not.toContain('Liquid Glass chrome');
-    expect(texts).not.toContain('Reduce motion');
-    expect(texts).not.toContain('Opaque low-performance mode');
   });
 });

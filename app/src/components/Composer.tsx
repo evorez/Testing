@@ -70,6 +70,7 @@ export function Composer({
   onOpenModelPicker?: () => void;
 }) {
   const theme = useTheme();
+  const textScale = theme.textScale ?? 1;
   const reduceMotion = useReducedMotion();
   const [focused, setFocused] = useState(false);
   const focusProgress = useRef(new Animated.Value(0)).current;
@@ -251,7 +252,14 @@ export function Composer({
 
           <TextInput
             ref={inputRef}
-            style={[styles.input, { color: theme.ink }]}
+            style={[
+              styles.input,
+              {
+                color: theme.ink,
+                fontSize: 17 * textScale,
+                lineHeight: 24 * textScale,
+              },
+            ]}
             value={value}
             onChangeText={onChangeText}
             onSelectionChange={onSelectionChange}

@@ -16,8 +16,11 @@ function routeFor(node: React.ReactNode): SettingsCategory | null {
     header?: string;
     title?: string;
     children?: React.ReactNode;
+    /** Tool sections opt into the same route filtering as ListSection. */
+    settingsRoute?: SettingsCategory;
   };
 
+  if (props.settingsRoute) return props.settingsRoute;
   if (node.type === AgentSettings) return 'agents';
   if (node.type === ListSection) {
     return (props.header && SETTINGS_SECTION_ROUTES[props.header]) || null;

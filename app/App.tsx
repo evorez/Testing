@@ -9,7 +9,7 @@ import { SettingsScreen } from './src/screens/SettingsScreen';
 import { CloudScreen } from './src/screens/CloudScreen';
 import type { SettingsCategory } from './src/screens/settingsCategories';
 
-type SettingsFocus = 'persona' | 'agents' | undefined;
+type SettingsFocus = SettingsCategory | undefined;
 type Route =
   | { screen: 'chat' }
   | { screen: 'models' }
@@ -136,7 +136,7 @@ function Shell() {
             <ModelsScreen
               onBack={pop}
               backLabel={modelsBackLabel}
-              onOpenSettings={() => openSettings()}
+              onOpenSettings={() => openSettings('downloads')}
               onOpenCloud={() => openCloud()}
             />
           </View>
@@ -178,6 +178,8 @@ function Themed() {
       override={override}
       lowPerformance={settings.lowPerformance || settings.reduceMotion}
       material={settings.material}
+      accentColor={settings.accentColor}
+      fontScale={settings.fontScale}
     >
       <Shell />
     </ThemeProvider>
