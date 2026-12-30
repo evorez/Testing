@@ -54,7 +54,7 @@ if (errors.length) {
 
 const expected = [
   'Evorez Ai',
-  'Ask AI anything',
+  'Message Evorez AI...',
   'YOUR AI. YOUR MODELS. YOUR RULES.',
   'Chat',
   'Models',

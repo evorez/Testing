@@ -69,7 +69,7 @@ describe('the chat header', () => {
     expect(onOpenSettings).toHaveBeenCalledWith('persona');
   });
 
-  it('removes the old drawer sections but keeps the model picker', async () => {
+  it('removes the old drawer sections and offers model selection there', async () => {
     const { tree } = await render(
       <AppProvider>
         <ThemeProvider>
@@ -83,13 +83,14 @@ describe('the chat header', () => {
     expect(findByLabel(tree.toJSON(), 'Images')).toBeNull();
     expect(findByLabel(tree.toJSON(), 'Agents')).toBeNull();
     expect(findByLabel(tree.toJSON(), 'Close menu')).toBeNull();
+    expect(findByLabel(tree.toJSON(), 'Choose model')).not.toBeNull();
     expect(
       findByLabel(tree.toJSON(), 'Model: none. Change model'),
-    ).not.toBeNull();
+    ).toBeNull();
   });
 
-  it('shows the model name in the middle, and it opens the picker', async () => {
-    const { json } = await render(
+  it('shows a plain conversation title, not a model dropdown', async () => {
+    const { tree, json } = await render(
       <AppProvider>
         <ThemeProvider>
           <ChatScreen />
@@ -97,12 +98,12 @@ describe('the chat header', () => {
       </AppProvider>,
     );
 
-    const texts = collectText(json);
-    // With no model loaded the middle of the header falls back to the app
-    // name; the point is that the middle is a control, not a label.
-    expect(texts).toContain('Evorez Ai');
+    expect(collectText(json)).toContain('Evorez Ai');
+    expect(findByLabel(json, 'Conversation: Evorez Ai')).not.toBeNull();
+    expect(findByLabel(json, 'Model: none. Change model')).toBeNull();
 
-    const picker = findByLabel(json, 'Model: none. Change model');
-    expect(picker).not.toBeNull();
+    await press(findByLabel(tree.toJSON(), 'Open menu'));
+    await press(findByLabel(tree.toJSON(), 'Choose model')!);
+    expect(findByLabel(tree.toJSON(), 'Close model picker')).not.toBeNull();
   });
 });

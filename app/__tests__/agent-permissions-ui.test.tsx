@@ -8,6 +8,7 @@ import { ThemeProvider } from '../src/theme/ThemeProvider';
 import {
   findByLabel,
   flush,
+  press,
   render,
   waitFor,
 } from '../test-utils/render';
@@ -93,6 +94,7 @@ describe('conversation tool permissions', () => {
     await waitFor(() => (api.current?.agents.length ?? 0) === 2);
     await waitFor(() => api.current?.activeConversationId === 'chat-off');
     await flush();
+    await press(findByLabel(tree.toJSON(), 'Choose assistant')!);
     expect(
       findByLabel(tree.toJSON(), 'Tools: off. Toggle tools'),
     ).not.toBeNull();

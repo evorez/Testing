@@ -21,6 +21,7 @@ import * as fs from '../llama/fs';
 import {
   branchMessages,
   loadConversations,
+  orderConversations,
   saveConversations,
   titleFromMessage,
   type Conversation,
@@ -98,6 +99,7 @@ type AppContextValue = {
     agentId: string | null,
   ) => boolean;
   conversationNeedsReassignment: boolean;
+  toggleConversationPin: (id: string) => void;
   deleteConversation: (id: string) => void;
   appendMessages: (messages: ChatMessage[]) => void;
   /**
@@ -360,7 +362,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const last = loaded.lastConversationId
         ? stored.find(conversation => conversation.id === loaded.lastConversationId)
         : undefined;
-      const newest = last ?? stored[0];
+      // Pinned-first presentation must not make an older pinned chat the
+      // implicit resume target when no last-active id was saved.
+      const newest =
+        last ?? [...stored].sort((a, b) => b.updatedAt - a.updatedAt)[0];
       setActiveConversationId(newest?.id ?? null);
 
       setReady(true);
@@ -469,7 +474,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       agentId: assignedAgentId ?? null,
       agentAssignmentRequired: false,
     };
-    setConversations(prev => [conversation, ...prev]);
+    setConversations(prev => orderConversations([conversation, ...prev]));
     setActiveConversationId(id);
     return id;
   }, []);
@@ -481,7 +486,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const id = `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const branched = branchMessages(source, messageId, id, Date.now());
       if (!branched) return null;
-      setConversations(prev => [branched, ...prev]);
+      setConversations(prev => orderConversations([branched, ...prev]));
       setActiveConversationId(branched.id);
       return branched.id;
     },
@@ -894,6 +899,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [agents, conversations],
   );
 
+  const toggleConversationPin = useCallback((id: string) => {
+    setConversations(previous =>
+      orderConversations(
+        previous.map(conversation =>
+          conversation.id === id
+            ? { ...conversation, pinned: conversation.pinned !== true }
+            : conversation,
+        ),
+      ),
+    );
+  }, []);
+
   const deleteConversation = useCallback((id: string) => {
     setConversations(prev => {
       const next = prev.filter(c => c.id !== id);
@@ -932,7 +949,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             agentAssignmentRequired: false,
           };
           setActiveConversationId(id);
-          return [conversation, ...prev];
+          return orderConversations([conversation, ...prev]);
         }
 
         const next = [...prev];
@@ -959,7 +976,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         // Keep the active conversation at the top of the list.
         const [moved] = next.splice(index, 1);
-        return [moved, ...next.filter(c => c.id !== moved.id)];
+        return orderConversations([
+          moved,
+          ...next.filter(c => c.id !== moved.id),
+        ]);
       });
     },
     [activeConversationId],
@@ -1152,6 +1172,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectConversation,
       assignConversationAgentAction,
       conversationNeedsReassignment,
+      toggleConversationPin,
       deleteConversation,
       appendMessages,
       branchConversation,
@@ -1207,6 +1228,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       selectConversation,
       assignConversationAgentAction,
       conversationNeedsReassignment,
+      toggleConversationPin,
       deleteConversation,
       appendMessages,
       branchConversation,

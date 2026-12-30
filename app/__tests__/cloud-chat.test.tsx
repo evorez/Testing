@@ -192,7 +192,8 @@ describe('the composer', () => {
     expect(text).toContain('OpenRouter');
   });
 
-  it('has a model button that says which model is in use', async () => {
+  it('keeps model selection available without a composer model button', async () => {
+    const onOpenModelPicker = jest.fn();
     const { tree } = await render(
       <AppProvider>
         <ThemeProvider override="light" material="solid">
@@ -201,15 +202,19 @@ describe('the composer', () => {
             onChangeText={() => {}}
             onSend={() => {}}
             busy={false}
-            placeholder="Ask anything…"
-            modelLabel="llama-3.2-3b"
-            onPressModel={() => {}}
+            placeholder="Message Evorez AI..."
+            onOpenModelPicker={onOpenModelPicker}
           />
         </ThemeProvider>
       </AppProvider>,
     );
 
-    const button = findByLabel(tree.toJSON(), 'Model: llama-3.2-3b. Change model');
-    expect(button).not.toBeNull();
+    const input = findByLabel(tree.toJSON(), 'Message')!;
+    expect(input.props.accessibilityActions).toEqual([
+      { name: 'select-model', label: 'Choose model' },
+    ]);
+    expect(
+      findByLabel(tree.toJSON(), 'Model: llama-3.2-3b. Change model'),
+    ).toBeNull();
   });
 });

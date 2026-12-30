@@ -16,6 +16,8 @@ import { StyleSheet, View, type ViewStyle } from 'react-native';
 
 export type IconName =
   | 'menu'
+  | 'more'
+  | 'pin'
   | 'search'
   | 'send'
   | 'pencil'
@@ -1279,6 +1281,65 @@ export function Icon({
               }}
             />
           ))}
+        </View>
+      );
+
+    case 'more':
+      return (
+        <View
+          style={[
+            styles.box,
+            { width: size, height: size, flexDirection: 'row' },
+            style,
+          ]}
+        >
+          {[-1, 0, 1].map(offset => (
+            <View
+              key={offset}
+              style={{
+                width: size * 0.16,
+                height: size * 0.16,
+                borderRadius: size * 0.08,
+                backgroundColor: color,
+                marginHorizontal: size * 0.055,
+              }}
+            />
+          ))}
+        </View>
+      );
+
+    case 'pin':
+      return (
+        <View style={[styles.box, { width: size, height: size }, style]}>
+          <View
+            style={{
+              width: size * 0.52,
+              height: size * 0.34,
+              borderRadius: size * 0.06,
+              backgroundColor: color,
+              transform: [{ rotate: '-35deg' }],
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              top: size * 0.42,
+              width: size * 0.72,
+              height: t * 1.4,
+              backgroundColor: color,
+              transform: [{ rotate: '-35deg' }],
+            }}
+          />
+          <View
+            style={{
+              position: 'absolute',
+              bottom: size * 0.04,
+              width: t * 1.4,
+              height: size * 0.48,
+              backgroundColor: color,
+              transform: [{ rotate: '35deg' }],
+            }}
+          />
         </View>
       );
 

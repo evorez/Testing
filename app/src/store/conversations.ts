@@ -19,6 +19,8 @@ export type Conversation = {
   branchFrom?: { conversationId: string; messageId: string };
   /** Project this chat is filed under (V2 section 16). */
   projectId?: string;
+  /** Pinned conversations stay at the top without reordering the rest. */
+  pinned?: boolean;
   /**
    * The agent explicitly bound to this conversation. Missing and null both
    * mean unbound; in particular, legacy records never inherit the global
@@ -28,6 +30,19 @@ export type Conversation = {
   /** The assigned agent was deleted; reassignment is required before use. */
   agentAssignmentRequired?: boolean;
 };
+
+/**
+ * Stable pinned-first ordering. Within each group the existing array order
+ * is retained, so pinning never rearranges unrelated conversations.
+ */
+export function orderConversations<T extends { pinned?: boolean }>(
+  conversations: T[],
+): T[] {
+  return [
+    ...conversations.filter(conversation => conversation.pinned === true),
+    ...conversations.filter(conversation => conversation.pinned !== true),
+  ];
+}
 
 /**
  * Build the branch of `source` up to and including `messageId`.
@@ -78,6 +93,11 @@ export function migrateConversation(value: unknown): Conversation | null {
     return null;
   }
   const migrated: Record<string, unknown> = { ...record };
+  if (record.pinned === true) {
+    migrated.pinned = true;
+  } else {
+    delete migrated.pinned;
+  }
   const agentId = record.agentId;
   const hasAgentField = Object.prototype.hasOwnProperty.call(record, 'agentId');
   if (typeof agentId === 'string' && agentId.trim().length > 0) {
@@ -110,9 +130,11 @@ export async function loadConversations(): Promise<Conversation[]> {
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed
-      .map(migrateConversation)
-      .filter((conversation): conversation is Conversation => !!conversation);
+    return orderConversations(
+      parsed
+        .map(migrateConversation)
+        .filter((conversation): conversation is Conversation => !!conversation),
+    );
   } catch {
     return [];
   }

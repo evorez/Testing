@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  KeyboardAvoidingView,
   Modal,
   Pressable,
   ScrollView,
@@ -50,6 +51,8 @@ export function ModelPickerSheet({
   onBrowse,
   onImport,
   cloudErrors,
+  mentionMode = false,
+  initialQuery = '',
 }: {
   visible: boolean;
   models: ModelEntry[];
@@ -66,6 +69,10 @@ export function ModelPickerSheet({
   onBrowse?: () => void;
   onImport?: () => void;
   cloudErrors?: Record<string, string>;
+  /** @model mode combines local and cloud results without scope controls. */
+  mentionMode?: boolean;
+  /** The temporary query typed after @ in the composer. */
+  initialQuery?: string;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -77,11 +84,11 @@ export function ModelPickerSheet({
 
   useEffect(() => {
     if (visible) {
-      setQuery('');
+      setQuery(mentionMode ? initialQuery : '');
       setTab('local');
       setSelectionScope('this-reply');
     }
-  }, [visible]);
+  }, [visible, mentionMode, initialQuery]);
 
   const remote = useMemo(
     () => cloudIds ?? models.filter(m => !!m.cloud).map(m => m.id),
@@ -92,13 +99,23 @@ export function ModelPickerSheet({
       models.filter(
         m =>
           !remote.includes(m.id) &&
-          (downloadedIds.includes(m.id) ||
+          (mentionMode ||
+            downloadedIds.includes(m.id) ||
             m.id === activeId ||
             (favoriteIds ?? []).includes(m.id) ||
             pinnedIds.includes(m.id) ||
             recentIds.includes(m.id)),
       ),
-    [models, downloadedIds, remote, activeId, favoriteIds, pinnedIds, recentIds],
+    [
+      models,
+      downloadedIds,
+      remote,
+      activeId,
+      favoriteIds,
+      pinnedIds,
+      recentIds,
+      mentionMode,
+    ],
   );
   const cloud = useMemo(
     () => models.filter(m => remote.includes(m.id)),
@@ -125,6 +142,30 @@ export function ModelPickerSheet({
   );
 
   const sections = useMemo<PickerSection[]>(() => {
+    const groups = new Map<string, ModelEntry[]>();
+    for (const model of filteredCloud) {
+      const provider = model.cloud?.providerId ?? 'Cloud';
+      groups.set(provider, [...(groups.get(provider) ?? []), model]);
+    }
+    const providerIds = new Set([
+      ...groups.keys(),
+      ...Object.keys(cloudErrors ?? {}),
+    ]);
+    const cloudSections = [...providerIds].map(provider => ({
+      title: CLOUD_PROVIDERS.find(p => p.id === provider)?.name ?? provider,
+      data: groups.get(provider) ?? [],
+      error: cloudErrors?.[provider],
+    }));
+
+    if (mentionMode) {
+      return [
+        ...(filteredLocal.length
+          ? [{ title: 'Local models', data: filteredLocal }]
+          : []),
+        ...cloudSections,
+      ];
+    }
+
     if (tab === 'local') {
       const favouriteIds = favoriteIds ?? [];
       const favourites = filteredLocal.filter(model => favouriteIds.includes(model.id));
@@ -147,22 +188,10 @@ export function ModelPickerSheet({
       ];
     }
 
-    const groups = new Map<string, ModelEntry[]>();
-    for (const model of filteredCloud) {
-      const provider = model.cloud?.providerId ?? 'Cloud';
-      groups.set(provider, [...(groups.get(provider) ?? []), model]);
-    }
-    const providerIds = new Set([
-      ...groups.keys(),
-      ...Object.keys(cloudErrors ?? {}),
-    ]);
-    return [...providerIds].map(provider => ({
-      title: CLOUD_PROVIDERS.find(p => p.id === provider)?.name ?? provider,
-      data: groups.get(provider) ?? [],
-      error: cloudErrors?.[provider],
-    }));
+    return cloudSections;
   }, [
     tab,
+    mentionMode,
     filteredLocal,
     filteredCloud,
     cloudErrors,
@@ -176,8 +205,18 @@ export function ModelPickerSheet({
   const cardColor = theme.mode === 'dark' ? '#2C2C2E' : theme.surfaceSunken;
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.backdrop}>
+    <Modal
+      visible={visible}
+      animationType="slide"
+      transparent
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <KeyboardAvoidingView
+        style={styles.backdrop}
+        behavior="padding"
+        keyboardVerticalOffset={insets.top}
+      >
         <Pressable style={styles.backdropFill} onPress={onClose} />
         <View
           style={[
@@ -192,7 +231,7 @@ export function ModelPickerSheet({
 
           <View style={styles.header}>
             <Text style={[styles.title, { color: theme.ink }]}>
-              Model
+              {mentionMode ? 'Choose a model' : 'Model'}
             </Text>
             <Pressable
               onPress={onClose}
@@ -205,8 +244,9 @@ export function ModelPickerSheet({
             </Pressable>
           </View>
 
-          <View style={[styles.segment, { backgroundColor: theme.surfaceSunken }]}>
-            {(['local', 'cloud'] as PickerTab[]).map(key => {
+          {!mentionMode ? (
+            <View style={[styles.segment, { backgroundColor: theme.surfaceSunken }]}>
+              {(['local', 'cloud'] as PickerTab[]).map(key => {
               const selected = tab === key;
               return (
                 <Pressable
@@ -231,10 +271,12 @@ export function ModelPickerSheet({
                   </Text>
                 </Pressable>
               );
-            })}
-          </View>
+              })}
+            </View>
+          ) : null}
 
-          <View style={styles.scopeRow} accessibilityLabel="Model selection scope">
+          {!mentionMode ? (
+            <View style={styles.scopeRow} accessibilityLabel="Model selection scope">
             {([
               ['this-reply', 'This reply only'],
               ['new-chat', 'New chats'],
@@ -258,8 +300,9 @@ export function ModelPickerSheet({
                   {label}
                 </Text>
               </Pressable>
-            ))}
-          </View>
+              ))}
+            </View>
+          ) : null}
 
           <ScrollView
             horizontal
@@ -307,6 +350,7 @@ export function ModelPickerSheet({
                 placeholder="Search models"
                 placeholderTextColor={theme.inkFaint}
                 accessibilityLabel="Search models"
+                autoFocus={mentionMode}
                 autoCorrect={false}
                 autoCapitalize="none"
                 style={[styles.searchInput, { color: theme.ink }]}
@@ -331,6 +375,7 @@ export function ModelPickerSheet({
             contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
             stickySectionHeadersEnabled={false}
+            keyboardShouldPersistTaps="handled"
             onRefresh={onRefresh}
             refreshing={refreshing}
             renderSectionHeader={({ section }) => (
@@ -351,6 +396,12 @@ export function ModelPickerSheet({
                 active={model.id === activeId}
                 remote={remote.includes(model.id)}
                 cardColor={cardColor}
+                showAvailability={mentionMode}
+                available={
+                  remote.includes(model.id) ||
+                  downloadedIds.includes(model.id) ||
+                  model.id === activeId
+                }
                 onPress={() => onSelect(model, selectionScope)}
               />
             )}
@@ -358,9 +409,11 @@ export function ModelPickerSheet({
               <Text style={[styles.empty, { color: theme.inkSoft }]}>
                 {query.trim()
                   ? `No models match “${query.trim()}”`
-                  : tab === 'local'
-                    ? 'No downloaded models'
-                    : 'No cloud models'}
+                  : mentionMode
+                    ? 'No models available'
+                    : tab === 'local'
+                      ? 'No downloaded models'
+                      : 'No cloud models'}
               </Text>
             }
             ListFooterComponent={
@@ -392,7 +445,7 @@ export function ModelPickerSheet({
             }
           />
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -402,25 +455,33 @@ function ModelCard({
   active,
   remote,
   cardColor,
+  showAvailability = false,
+  available = true,
   onPress,
 }: {
   model: ModelEntry;
   active: boolean;
   remote: boolean;
   cardColor: string;
+  showAvailability?: boolean;
+  available?: boolean;
   onPress: () => void;
 }) {
   const theme = useTheme();
   const badges = remote
     ? [model.cloud?.providerId ?? 'Cloud']
     : ['GGUF', model.quant].filter(Boolean);
+  if (model.vision) badges.push('Vision');
+  if (model.thinking) badges.push('Thinking');
+  if (model.tools) badges.push('Tools');
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={available ? onPress : undefined}
+      disabled={!available}
       accessibilityRole="button"
-      accessibilityLabel={model.name}
-      accessibilityState={{ selected: active }}
+      accessibilityLabel={`${model.name}${available ? '' : ', not downloaded'}`}
+      accessibilityState={{ selected: active, disabled: !available }}
       style={[
         styles.card,
         {
@@ -445,6 +506,15 @@ function ModelCard({
           </View>
         ))}
       </View>
+      {showAvailability ? (
+        <Text style={[styles.availability, { color: available ? theme.inkSoft : theme.warning }]}>
+          {remote
+            ? `Cloud · ${model.cloud?.providerId ?? 'provider'}`
+            : available
+              ? 'Downloaded and ready'
+              : 'Not downloaded — browse Models to get it'}
+        </Text>
+      ) : null}
       {model.notes ? (
         <Text style={[styles.notes, { color: theme.inkSoft }]} numberOfLines={3}>
           {model.notes}
@@ -496,5 +566,6 @@ const styles = StyleSheet.create({
   badges: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md, marginLeft: 50 },
   tag: { borderWidth: 1, borderRadius: radius.sm, paddingHorizontal: spacing.sm, paddingVertical: 3 },
   tagText: { fontSize: 12, fontWeight: '600' },
+  availability: { fontSize: 12, lineHeight: 17, marginTop: spacing.sm, marginLeft: 50 },
   notes: { fontSize: 14, lineHeight: 20, marginTop: spacing.md },
 });

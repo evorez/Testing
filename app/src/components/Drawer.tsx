@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -15,6 +16,11 @@ import { glassPanel, radius, spacing, typography } from '../theme';
 import { BrandMark } from './BrandMark';
 import { evorezColors } from './EvorezUI';
 import { Icon } from './Icon';
+import { orderConversations } from '../store/conversations';
+import {
+  ConversationActionsMenu,
+  type ConversationMenuAnchor,
+} from './ConversationActionsMenu';
 
 /** Grows a small control's touch target to 48dp without changing its size. */
 const TOUCH_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
@@ -27,6 +33,8 @@ export type Conversation = {
   branch?: boolean;
   /** Project this chat is filed under, when any. */
   projectId?: string;
+  /** Pinned conversations are shown before ordinary history. */
+  pinned?: boolean;
 };
 
 /**
@@ -48,6 +56,7 @@ export function Drawer({
   onSelect,
   onClose,
   onNewChat,
+  onTogglePin,
   onDelete,
   onQuoteFromConversation,
   onExportConversation,
@@ -56,6 +65,9 @@ export function Drawer({
   onDeleteProject,
   onMoveToProject,
   onOpenSettings,
+  onOpenModels,
+  onPressDictation,
+  dictationActive = false,
 }: {
   visible: boolean;
   conversations: Conversation[];
@@ -63,6 +75,7 @@ export function Drawer({
   onSelect: (id: string) => void;
   onClose: () => void;
   onNewChat: () => void;
+  onTogglePin?: (id: string) => void;
   onDelete?: (id: string) => void;
   /** Quote a message from this conversation into the current chat. */
   onQuoteFromConversation?: (id: string) => void;
@@ -75,6 +88,11 @@ export function Drawer({
   onMoveToProject?: (conversationId: string, projectId: string | null) => void;
   /** Open Settings, optionally directly at Persona or Agents. */
   onOpenSettings?: (focus?: 'persona' | 'agents') => void;
+  /** Open model selection without adding a permanent composer/header pill. */
+  onOpenModels?: () => void;
+  /** Dictation remains available outside the composer. */
+  onPressDictation?: () => void;
+  dictationActive?: boolean;
   /** @deprecated Empty history no longer creates a quick-prompt row. */
   onQuickPrompt?: (text: string) => void;
 }) {
@@ -91,21 +109,73 @@ export function Drawer({
   const [projectFilter, setProjectFilter] = useState<string | null>(null);
   const [creatingProject, setCreatingProject] = useState(false);
   const [newProjectName, setNewProjectName] = useState('');
+  const [menuId, setMenuId] = useState<string | null>(null);
+  const [menuAnchor, setMenuAnchor] = useState<ConversationMenuAnchor>({
+    x: spacing.lg,
+    y: insets.top + 72,
+    width: 44,
+    height: 44,
+  });
+  const menuButtons = useRef<Record<string, any>>({});
+  const menuIdRef = useRef<string | null>(null);
   const colors = evorezColors(theme);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return conversations.filter(c => {
-      if (projectFilter === 'unfiled' && c.projectId) return false;
-      if (
-        projectFilter !== null &&
-        projectFilter !== 'unfiled' &&
-        c.projectId !== projectFilter
-      ) {
-        return false;
-      }
-      return !q || c.title.toLowerCase().includes(q);
-    });
+    return orderConversations(
+      conversations.filter(c => {
+        if (projectFilter === 'unfiled' && c.projectId) return false;
+        if (
+          projectFilter !== null &&
+          projectFilter !== 'unfiled' &&
+          c.projectId !== projectFilter
+        ) {
+          return false;
+        }
+        return !q || c.title.toLowerCase().includes(q);
+      }),
+    );
   }, [conversations, query, projectFilter]);
+
+  const menuConversation =
+    conversations.find(conversation => conversation.id === menuId) ?? null;
+  const closeMenu = () => {
+    menuIdRef.current = null;
+    setMenuId(null);
+  };
+  const openMenu = (conversation: Conversation) => {
+    const fallback: ConversationMenuAnchor = {
+      x: spacing.lg,
+      y: insets.top + 72,
+      width: 44,
+      height: 44,
+    };
+    setMenuAnchor(fallback);
+    menuIdRef.current = conversation.id;
+    setMenuId(conversation.id);
+    const button = menuButtons.current[conversation.id];
+    if (button?.measureInWindow) {
+      button.measureInWindow((x: number, y: number, width: number, height: number) => {
+        if (menuIdRef.current === conversation.id) {
+          setMenuAnchor({ x, y, width, height });
+        }
+      });
+    }
+  };
+  const requestDelete = (conversation: Conversation) => {
+    closeMenu();
+    Alert.alert(
+      'Delete conversation?',
+      `“${conversation.title}” will be permanently deleted. This cannot be undone.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Delete',
+          style: 'destructive',
+          onPress: () => onDelete?.(conversation.id),
+        },
+      ],
+    );
+  };
 
   const projectNameFor = (id?: string) =>
     id ? projects.find(p => p.id === id)?.name : undefined;
@@ -342,34 +412,53 @@ export function Drawer({
           filtered.map(conversation => {
             const active = conversation.id === activeId;
             return (
-              <Pressable
+              <View
                 key={conversation.id}
-                onPress={() => onSelect(conversation.id)}
-                accessibilityRole="button"
-                accessibilityLabel={conversation.title}
-                accessibilityState={{ selected: active }}
                 style={[
                   styles.item,
                   active && { backgroundColor: colors.field },
                 ]}
-                hitSlop={TOUCH_SLOP}
               >
-                <Icon
-                  name="chat"
-                  size={14}
-                  color={active ? theme.ink : theme.inkFaint}
-                />
-                <Text
-                  style={[
-                    styles.itemText,
-                    { color: active ? colors.ink : colors.secondary },
-                    typography.bodySm,
-                    active && styles.itemTextActive,
-                  ]}
-                  numberOfLines={1}
+                <Pressable
+                  ref={node => {
+                    menuButtons.current[conversation.id] = node;
+                  }}
+                  onPress={() => openMenu(conversation)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Conversation actions for ${conversation.title}`}
+                  style={styles.conversationMenuButton}
+                  hitSlop={4}
                 >
-                  {conversation.title}
-                </Text>
+                  <Icon
+                    name="more"
+                    size={19}
+                    color={active ? theme.ink : theme.inkSoft}
+                  />
+                </Pressable>
+                <Pressable
+                  onPress={() => onSelect(conversation.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={conversation.title}
+                  accessibilityState={{ selected: active }}
+                  style={styles.conversationSelect}
+                >
+                  <View style={styles.conversationTitleRow}>
+                    <Text
+                      style={[
+                        styles.itemText,
+                        { color: active ? colors.ink : colors.secondary },
+                        typography.bodySm,
+                        active && styles.itemTextActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {conversation.title}
+                    </Text>
+                    {conversation.pinned ? (
+                      <Icon name="pin" size={14} color={theme.accent} />
+                    ) : null}
+                  </View>
+                </Pressable>
                 {projectNameFor(conversation.projectId) ? (
                   <Text
                     style={[styles.branchTag, { color: theme.accent }]}
@@ -382,7 +471,7 @@ export function Drawer({
                     onPress={() =>
                       cycleProject(conversation.id, conversation.projectId)
                     }
-                    hitSlop={10}
+                    hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={`Move ${conversation.title} to a project`}
                     style={styles.quoteButton}
@@ -400,7 +489,7 @@ export function Drawer({
                 {onExportConversation ? (
                   <Pressable
                     onPress={() => onExportConversation(conversation.id)}
-                    hitSlop={10}
+                    hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={`Export ${conversation.title}`}
                     style={styles.quoteButton}
@@ -411,7 +500,7 @@ export function Drawer({
                 {onQuoteFromConversation ? (
                   <Pressable
                     onPress={() => onQuoteFromConversation(conversation.id)}
-                    hitSlop={10}
+                    hitSlop={6}
                     accessibilityRole="button"
                     accessibilityLabel={`Quote from ${conversation.title}`}
                     style={styles.quoteButton}
@@ -419,21 +508,38 @@ export function Drawer({
                     <Icon name="reply" size={13} color={theme.inkFaint} />
                   </Pressable>
                 ) : null}
-                {onDelete ? (
-                  <Pressable
-                    onPress={() => onDelete(conversation.id)}
-                    hitSlop={10}
-                    accessibilityRole="button"
-                    accessibilityLabel={`Delete ${conversation.title}`}
-                  >
-                    <Icon name="close" size={13} color={theme.inkFaint} />
-                  </Pressable>
-                ) : null}
-              </Pressable>
+              </View>
             );
           })
         )}
       </ScrollView>
+      {onOpenModels ? (
+        <Pressable
+          onPress={onOpenModels}
+          style={[styles.settingsRow, { borderTopColor: theme.border }]}
+          accessibilityRole="button"
+          accessibilityLabel="Choose model"
+        >
+          <Icon name="layers" size={21} color={colors.ink} />
+          <Text style={[styles.referenceRowText, { color: colors.ink }]}>
+            Choose model
+          </Text>
+        </Pressable>
+      ) : null}
+      {onPressDictation ? (
+        <Pressable
+          onPress={onPressDictation}
+          style={[styles.settingsRow, { borderTopColor: theme.border }]}
+          accessibilityRole="button"
+          accessibilityLabel={dictationActive ? 'Stop dictation' : 'Dictate message'}
+          accessibilityState={{ selected: dictationActive }}
+        >
+          <Icon name="mic" size={21} color={colors.ink} />
+          <Text style={[styles.referenceRowText, { color: colors.ink }]}>
+            {dictationActive ? 'Stop dictation' : 'Dictate message'}
+          </Text>
+        </Pressable>
+      ) : null}
       {onOpenSettings ? (
         <Pressable
           onPress={() => onOpenSettings()}
@@ -450,22 +556,47 @@ export function Drawer({
     </View>
   );
 
+  const conversationMenu = menuConversation ? (
+    <ConversationActionsMenu
+      conversation={menuConversation}
+      anchor={menuAnchor}
+      onClose={closeMenu}
+      onTogglePin={onTogglePin}
+      onDelete={
+        onDelete
+          ? id => {
+              const conversation = conversations.find(item => item.id === id);
+              if (conversation) requestDelete(conversation);
+            }
+          : undefined
+      }
+    />
+  ) : null;
+
   if (wide) {
-    return content;
+    return (
+      <>
+        {content}
+        {conversationMenu}
+      </>
+    );
   }
 
   return (
-    <Modal
-      visible={visible}
-      animationType="fade"
-      transparent
-      onRequestClose={onClose}
-    >
-      <View style={styles.backdrop}>
-        <Pressable style={styles.backdropFill} onPress={onClose} />
-        {content}
-      </View>
-    </Modal>
+    <>
+      <Modal
+        visible={visible}
+        animationType="fade"
+        transparent
+        onRequestClose={onClose}
+      >
+        <View style={styles.backdrop}>
+          <Pressable style={styles.backdropFill} onPress={onClose} />
+          {content}
+        </View>
+      </Modal>
+      {conversationMenu}
+    </>
   );
 }
 
@@ -543,20 +674,43 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
+    gap: spacing.xs,
     borderRadius: radius.md,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: spacing.sm,
     marginBottom: spacing.sm,
     minHeight: 56,
   },
-  itemText: { flex: 1, fontSize: 17, lineHeight: 23 },
+  conversationMenuButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  conversationSelect: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    justifyContent: 'center',
+  },
+  conversationTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+  },
+  itemText: { flexShrink: 1, fontSize: 17, lineHeight: 23 },
   branchTag: { fontSize: 10.5, fontWeight: '600', letterSpacing: 0.4 },
   projectRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginBottom: spacing.sm },
   projectChip: { flexDirection: 'row', alignItems: 'center', gap: 4, borderWidth: 1, borderRadius: radius.pill ?? 999, paddingHorizontal: spacing.sm, paddingVertical: 5 },
   projectChipText: { fontSize: 12, fontWeight: '600' },
   projectNameBox: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 999, paddingHorizontal: spacing.sm, paddingVertical: 2 },
   projectNameInput: { fontSize: 12, minWidth: 90, paddingVertical: 2 },
-  quoteButton: { padding: spacing.xs },
+  quoteButton: {
+    minWidth: 32,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   itemTextActive: { fontWeight: '500' },
 });

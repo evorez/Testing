@@ -1,7 +1,6 @@
 import React from 'react';
 import { AgentApprovalSheet } from '../src/components/AgentApprovalSheet';
 import { AgentRecoveryPanel } from '../src/components/AgentRecoveryPanel';
-import { Composer } from '../src/components/Composer';
 import {
   createAgentPlan,
   createCheckpoint,
@@ -120,25 +119,24 @@ describe('agent recovery controls', () => {
     );
   });
 
-  it('keeps plan and pause actions reachable from the composer', async () => {
-    const onPressPlan = jest.fn();
+  it('keeps plan and pause actions reachable in the recovery panel', async () => {
     const onPause = jest.fn();
     const { tree } = await render(
       themed(
-        <Composer
-          value=""
-          onChangeText={() => {}}
-          onSend={() => {}}
+        <AgentRecoveryPanel
+          plan={plan}
+          actions={[]}
+          checkpoint={null}
+          checkpoints={[]}
           busy
-          placeholder="Ask anything"
-          onPressPlan={onPressPlan}
           onPause={onPause}
         />,
       ),
     );
-    await press(findByLabel(tree.toJSON(), 'Open agent plan and recovery')!);
+    await press(
+      findByLabel(tree.toJSON(), 'Toggle agent plan and recovery')!,
+    );
     await press(findByLabel(tree.toJSON(), 'Pause agent turn')!);
-    expect(onPressPlan).toHaveBeenCalledTimes(1);
     expect(onPause).toHaveBeenCalledTimes(1);
   });
 });

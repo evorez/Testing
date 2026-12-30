@@ -222,8 +222,9 @@ describe('dictation behind the network consent (036.8)', () => {
     voiceMock.start.mockClear();
 
     // Default: network tools off → dictation refused, recogniser
-    // never started, reason said plainly.
-    await press(findByLabel(tree.toJSON(), 'Dictate message'));
+    // never started, reason said plainly. Dictation lives in the drawer.
+    await press(findByLabel(tree.toJSON(), 'Open menu')!);
+    await press(findByLabel(tree.toJSON(), 'Dictate message')!);
     await flush();
     expect(voiceMock.start).not.toHaveBeenCalled();
     expect(collectText(tree.toJSON()).join(' ')).toContain(
@@ -235,7 +236,8 @@ describe('dictation behind the network consent (036.8)', () => {
       await api.current!.updateSettings({ allowNetworkTools: true });
     });
     await flush();
-    await press(findByLabel(tree.toJSON(), 'Dictate message'));
+    await press(findByLabel(tree.toJSON(), 'Open menu')!);
+    await press(findByLabel(tree.toJSON(), 'Dictate message')!);
     await flush();
     expect(voiceMock.start).toHaveBeenCalledTimes(1);
   });

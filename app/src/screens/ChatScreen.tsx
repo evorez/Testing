@@ -24,6 +24,12 @@ import { ThinkingDots } from '../components/ThinkingIndicator';
 import { AgentRecoveryPanel } from '../components/AgentRecoveryPanel';
 import { AgentApprovalSheet } from '../components/AgentApprovalSheet';
 import { ChatIntro } from '../components/ChatIntro';
+import {
+  findMentionAtCursor,
+  hasUnfinishedMention,
+  removeMention,
+  type MentionRange,
+} from '../components/mentions';
 import { Icon } from '../components/Icon';
 import { radius, spacing } from '../theme';
 import {
@@ -48,7 +54,7 @@ import {
 } from '../store/agentCheckpoints';
 import { applyAgent } from '../store/agents';
 import { knowledgeForDocument } from '../store/documents';
-import { modeLabel, nextMode, resolveMode } from '../agent/modes';
+import { resolveMode } from '../agent/modes';
 import { memoryBlock } from '../store/memory';
 import { retrievalBlock, searchChunks } from '../llama/docIngest';
 import {
@@ -167,6 +173,7 @@ export function ChatScreen({
     moveConversationToProject,
     startConversation,
     selectConversation,
+    toggleConversationPin,
     deleteConversation,
     appendMessages,
     branchConversation,
@@ -190,6 +197,11 @@ export function ChatScreen({
     null;
 
   const [input, setInput] = useState('');
+  const [mention, setMention] = useState<MentionRange | null>(null);
+  const inputTextRef = useRef(input);
+  inputTextRef.current = input;
+  const selectionRef = useRef({ start: 0, end: 0 });
+  const selectionKnownRef = useRef(false);
   // V2 quoted replies: the quote attached to the draft, a jump target
   // highlight, a missing-source notice, and the cloud preflight.
   const [quote, setQuote] = useState<QuoteRef | null>(null);
@@ -1449,6 +1461,20 @@ export function ChatScreen({
   const send = useCallback(() => {
     const text = input.trim();
     if (!text || !selectedModel || isBusy) return;
+    if (hasUnfinishedMention(input)) {
+      const activeMention = findMentionAtCursor(
+        input,
+        selectionRef.current.end,
+      );
+      if (activeMention) {
+        setMention(activeMention);
+        setPickerOpen(true);
+      }
+      setJumpNotice(
+        'Choose a model for the @ mention, or remove the mention before sending.',
+      );
+      return;
+    }
     if (agentModelId && (!agentModel || selectedModel.id !== agentModel.id)) {
       setJumpNotice(
         `This assistant is pinned to “${agentModelId}”. Resolve that model in Model Hub before sending; no different model was used.`,
@@ -1562,13 +1588,8 @@ export function ChatScreen({
     return null;
   }, [isBusy, liveTool, engineStatus]);
 
-  /** What the header shows in the middle: the model, the way ChatGPT does. */
-  const headerTitle = useMemo(() => {
-    if (isBusy) return 'thinking…';
-    if (engineStatus.state === 'loading') return `loading ${engineStatus.name}…`;
-    if (engineStatus.state === 'error') return 'problem';
-    return selectedModel?.name ?? 'Evorez Ai';
-  }, [isBusy, engineStatus, selectedModel]);
+  /** Keep model configuration out of the header; status remains below it. */
+  const headerTitle = activeConversation?.title ?? 'Evorez Ai';
 
   useEffect(() => onSpeakingFinished(() => setSpeakingId(null)), []);
 
@@ -1780,12 +1801,42 @@ export function ChatScreen({
     setDrawerOpen(false);
   };
 
+  const closeModelPicker = useCallback(() => {
+    const wasMention = !!mention;
+    setPickerOpen(false);
+    setMention(null);
+    if (wasMention) inputRef.current?.focus();
+  }, [mention]);
+
   const handlePickModel = async (
     model: (typeof allModels)[number],
     scope: ModelSelectionScope = 'this-reply',
   ) => {
-    setPickerOpen(false);
-    if (scope === 'this-reply') {
+    const activeMention = mention;
+    let effectiveScope = scope;
+    if (activeMention) {
+      const removal = removeMention(inputTextRef.current, activeMention);
+      if (!removal) {
+        setJumpNotice('The draft changed while choosing a model. Your text was kept.');
+        closeModelPicker();
+        return;
+      }
+      inputTextRef.current = removal.text;
+      setInput(removal.text);
+      selectionRef.current = { start: removal.cursor, end: removal.cursor };
+      selectionKnownRef.current = true;
+      setMention(null);
+      setPickerOpen(false);
+      effectiveScope = 'this-reply';
+      setTimeout(() => {
+        inputRef.current?.focus();
+        inputRef.current?.setSelection?.(removal.cursor, removal.cursor);
+      }, 0);
+    } else {
+      setPickerOpen(false);
+    }
+
+    if (effectiveScope === 'this-reply') {
       setOverrideModelId(model.id);
       overrideModelRef.current = model.id;
       await selectModel(model, { persist: false });
@@ -1799,7 +1850,7 @@ export function ChatScreen({
       if (scope === 'pin') await selectModel(model, { persist: false });
     }
 
-    if (scope === 'new-chat') {
+    if (effectiveScope === 'new-chat') {
       setJumpNotice('Default saved for new chats; this chat’s current model is unchanged.');
       return;
     }
@@ -1816,12 +1867,6 @@ export function ChatScreen({
     await ensureModelLoaded(model);
   };
 
-  const handleCycleMode = useCallback(() => {
-    const current = resolveMode(settings);
-    const next = nextMode(current);
-    void updateSettings({ chatMode: next, agentMode: next === 'agent' });
-  }, [settings, updateSettings]);
-
   const handleToggleTools = useCallback(() => {
     if (!agentNetworkPermission) {
       setJumpNotice(
@@ -1832,15 +1877,42 @@ export function ChatScreen({
     setTurnNetworkOverride(!allowNetworkTools);
   }, [agentNetworkPermission, allowNetworkTools]);
 
-  const handleMentionModel = useCallback(() => {
-    setInput(current => `${current}${current && !current.endsWith(' ') ? ' ' : ''}@`);
-    setPickerOpen(true);
+  const handleComposerChange = useCallback((next: string) => {
+    const previous = inputTextRef.current;
+    const selection = selectionRef.current;
+    const cursor =
+      selectionKnownRef.current && selection.end !== previous.length
+        ? Math.max(0, Math.min(selection.end, next.length))
+        : next.length;
+    inputTextRef.current = next;
+    setInput(next);
+    const nextMention = findMentionAtCursor(next, cursor);
+    setMention(nextMention);
+    setPickerOpen(!!nextMention);
   }, []);
+
+  const handleComposerSelectionChange = useCallback(
+    (event: { nativeEvent: { selection: { start: number; end: number } } }) => {
+      const { start, end } = event.nativeEvent.selection;
+      selectionKnownRef.current = true;
+      selectionRef.current = { start, end };
+      const nextMention = findMentionAtCursor(inputTextRef.current, start);
+      if (nextMention) {
+        setMention(nextMention);
+        setPickerOpen(true);
+      } else if (mention) {
+        setMention(null);
+        setPickerOpen(false);
+      }
+    },
+    [mention],
+  );
 
   // Keep the memoized chrome from rerendering for unrelated composer or
   // streaming updates. These handlers only change when their inputs do.
   const handleOpenMenu = useCallback(() => setDrawerOpen(true), []);
   const handleOpenModelPicker = useCallback(() => {
+    setMention(null);
     setPickerOpen(true);
     // Cache first; Local Only peeks only.
     void refreshCloudCatalogs();
@@ -1866,6 +1938,7 @@ export function ChatScreen({
         updatedAt: c.updatedAt,
         branch: !!c.branchFrom,
         projectId: c.projectId,
+        pinned: c.pinned,
       }))}
       activeId={activeConversationId ?? undefined}
       onSelect={id => {
@@ -1883,6 +1956,7 @@ export function ChatScreen({
       }}
       onClose={() => setDrawerOpen(false)}
       onNewChat={handleNewChat}
+      onTogglePin={toggleConversationPin}
       onDelete={id => {
         if (isBusy) {
           setJumpNotice('Wait for the current turn to finish before deleting this chat.');
@@ -1896,6 +1970,15 @@ export function ChatScreen({
       onCreateProject={createProjectAction}
       onDeleteProject={deleteProjectAction}
       onMoveToProject={moveConversationToProject}
+      onOpenModels={() => {
+        setDrawerOpen(false);
+        handleOpenModelPicker();
+      }}
+      onPressDictation={() => {
+        setDrawerOpen(false);
+        void handleToggleDictation();
+      }}
+      dictationActive={listening}
       onOpenSettings={
         onOpenSettings
           ? focus => {
@@ -1933,10 +2016,12 @@ export function ChatScreen({
         onRefresh={() => void refreshCloudCatalogs()}
         refreshing={cloudRefreshing}
         cloudErrors={cloudErrors}
+        mentionMode={!!mention}
+        initialQuery={mention?.query ?? ''}
         onSelect={handlePickModel}
-        onClose={() => setPickerOpen(false)}
+        onClose={closeModelPicker}
         onBrowse={() => {
-          setPickerOpen(false);
+          closeModelPicker();
           onOpenModels?.();
         }}
       />
@@ -1961,6 +2046,8 @@ export function ChatScreen({
           onOpenSettings ? () => onOpenSettings('agents') : undefined
         }
         onSelectAgent={handleSelectAgent}
+        toolsLabel={allowNetworkTools ? 'on' : 'off'}
+        onPressTools={handleToggleTools}
       />
     );
   }
@@ -1970,10 +2057,8 @@ export function ChatScreen({
       <View style={styles.column}>
         <ChatHeader
           title={headerTitle}
-          titleLabel={`Model: ${selectedModel?.name ?? 'none'}. Change model`}
           showMenu={!wide}
           onMenu={handleOpenMenu}
-          onPressTitle={handleOpenModelPicker}
           onPressPersona={onOpenSettings ? handleOpenPersona : undefined}
           onFindInChat={handleToggleFind}
         />
@@ -2225,29 +2310,15 @@ export function ChatScreen({
         >
           <Composer
             value={input}
-            onChangeText={setInput}
+            onChangeText={handleComposerChange}
+            onSelectionChange={handleComposerSelectionChange}
+            onOpenModelPicker={handleOpenModelPicker}
             onSend={send}
             onStop={stop}
             canStop
             busy={isBusy}
             disabled={!selectedModel}
-            placeholder="Ask AI anything"
-            modelLabel={selectedModel?.name ?? 'Choose a model'}
-            onPressModel={handleOpenModelPicker}
-            modeLabel={modeLabel(resolveMode(settings))}
-            onPressMode={handleCycleMode}
-            onPressPlan={() => setRecoveryOpen(value => !value)}
-            planLabel="Plan"
-            onPause={pauseAgent}
-            toolsLabel={allowNetworkTools ? 'on' : 'off'}
-            onPressTools={handleToggleTools}
-            onPressAt={handleMentionModel}
-            overrideLabel={
-              overrideModelId && selectedModel?.id === overrideModelId
-                ? selectedModel.name
-                : undefined
-            }
-            onClearOverride={() => void restoreConfiguredModel()}
+            placeholder="Message Evorez AI..."
             cloudProvider={
               selectedModel?.cloud
                 ? CLOUD_PROVIDERS.find(
@@ -2255,12 +2326,9 @@ export function ChatScreen({
                   )?.name ?? selectedModel.cloud.providerId
                 : undefined
             }
-            micActive={listening}
-            onPressMic={() => void handleToggleDictation()}
             imageName={attachedImage?.name ?? null}
             onPressAttachImage={handlePressAttachImage}
             onRemoveImage={() => setAttachedImage(null)}
-            onPressNewChat={handleNewChat}
             quote={quote}
             onRemoveQuote={() => setQuote(null)}
             editing={!!editingId}

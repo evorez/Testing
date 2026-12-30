@@ -29,6 +29,8 @@ export function PersonaAgentsCard({
   onOpenPersona,
   onOpenAgents,
   onSelectAgent,
+  toolsLabel,
+  onPressTools,
 }: {
   agents: AgentPreset[];
   activeAgent: AgentPreset | null;
@@ -41,6 +43,9 @@ export function PersonaAgentsCard({
   onOpenPersona?: () => void;
   onOpenAgents?: () => void;
   onSelectAgent?: (id: string | null) => void;
+  /** Per-reply network tools stay in this explicit assistant sheet. */
+  toolsLabel?: string;
+  onPressTools?: () => void;
 }) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -163,6 +168,32 @@ export function PersonaAgentsCard({
                 />
               ))}
             </ScrollView>
+
+            {onPressTools ? (
+              <Pressable
+                onPress={onPressTools}
+                accessibilityRole="button"
+                accessibilityLabel={`Tools: ${toolsLabel ?? 'off'}. Toggle tools`}
+                accessibilityState={{ selected: toolsLabel === 'on' }}
+                style={[styles.toolsRow, { borderColor: theme.border }]}
+              >
+                <View style={styles.toolsText}>
+                  <Text style={[styles.choiceName, { color: theme.ink }]}>
+                    Network tools for this reply
+                  </Text>
+                  <Text
+                    style={[styles.choiceDescription, { color: theme.inkSoft }]}
+                  >
+                    {toolsLabel === 'on'
+                      ? 'Allowed by the global and assistant permissions.'
+                      : 'Off for this reply; permissions remain unchanged.'}
+                  </Text>
+                </View>
+                <Text style={[styles.manageText, { color: theme.accent }]}>
+                  {toolsLabel === 'on' ? 'On' : 'Off'}
+                </Text>
+              </Pressable>
+            ) : null}
 
             <View style={styles.manageRow}>
               {onOpenPersona ? (
@@ -300,6 +331,16 @@ const styles = StyleSheet.create({
   choiceText: { flex: 1, minWidth: 0 },
   choiceName: { ...typography.body, fontWeight: '600' },
   choiceDescription: { ...typography.caption, marginTop: 2 },
+  toolsRow: {
+    minHeight: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.md,
+    paddingVertical: spacing.sm,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  toolsText: { flex: 1, minWidth: 0 },
   manageRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.md, paddingTop: spacing.sm },
   manageButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
   manageText: { ...typography.bodySm, fontWeight: '600' },
