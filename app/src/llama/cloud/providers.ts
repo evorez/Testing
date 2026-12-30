@@ -27,6 +27,7 @@
  */
 
 import { cloudModelLooksVision } from '../images';
+import type { ModelEntry } from '../../types';
 
 export type ProviderId = string;
 
@@ -224,21 +225,16 @@ export function isCloudModelId(id: string): boolean {
 export function cloudModelEntry(
   providerId: ProviderId,
   modelId: string,
-): {
-  id: string;
-  name: string;
-  repo: string;
-  file: string;
-  params: string;
-  quant: string;
-  family: string;
-  license: string;
-  uncensored: boolean;
-  /** Set when the id is recognisably a vision model, so the picker
-   * badge can say so — the send guard still decides at chat time. */
-  vision?: boolean;
-  cloud: { providerId: ProviderId; modelId: string };
-} {
+  details?: {
+    name?: string;
+    alias?: string;
+    vision?: boolean;
+    tools?: boolean;
+    reasoning?: boolean;
+    contextLength?: number;
+    pricing?: { promptPerToken?: number; completionPerToken?: number };
+  },
+): ModelEntry {
   return {
     id: cloudModelId(providerId, modelId),
     name: modelId,
@@ -249,7 +245,21 @@ export function cloudModelEntry(
     family: 'cloud',
     license: 'provider',
     uncensored: false,
-    ...(cloudModelLooksVision(modelId) ? { vision: true } : {}),
+    ...(details?.alias ? { alias: details.alias } : {}),
+    ...(details?.contextLength ? { contextLength: details.contextLength } : {}),
+    ...(details?.tools !== undefined ? { tools: details.tools } : {}),
+    ...(details?.reasoning !== undefined ? { reasoning: details.reasoning } : {}),
+    ...(details?.vision ?? cloudModelLooksVision(modelId)
+      ? { vision: true }
+      : {}),
+    ...(details?.pricing || modelId.endsWith(':free')
+      ? {
+          free:
+            modelId.endsWith(':free') ||
+            (details?.pricing?.promptPerToken === 0 &&
+              details?.pricing?.completionPerToken === 0),
+        }
+      : {}),
     cloud: { providerId, modelId },
   };
 }

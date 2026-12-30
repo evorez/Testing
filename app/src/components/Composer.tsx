@@ -47,6 +47,11 @@ export function Composer({
   onPressModel,
   modeLabel,
   onPressMode,
+  toolsLabel,
+  onPressTools,
+  overrideLabel,
+  onClearOverride,
+  onPressAt,
   micActive,
   onPressMic,
   imageName,
@@ -75,6 +80,14 @@ export function Composer({
   modeLabel?: string;
   /** Tap the mode chip to change mode. */
   onPressMode?: () => void;
+  /** Optional tools tray action; network access remains independently gated. */
+  toolsLabel?: string;
+  onPressTools?: () => void;
+  /** A model selected for this reply only, rather than the saved default. */
+  overrideLabel?: string;
+  onClearOverride?: () => void;
+  /** Insert the composer's model-mention shortcut. */
+  onPressAt?: () => void;
   /** Dictation is listening (explicit tap started it). */
   micActive?: boolean;
   /** Start/stop dictation. Transcript lands in the draft only. */
@@ -234,6 +247,52 @@ export function Composer({
         </View>
       ) : null}
 
+      {onPressMode || onPressTools || overrideLabel || onPressAt ? (
+        <View style={styles.tray} accessibilityLabel="Composer tools tray">
+          {onPressMode && modeLabel ? (
+            <Pressable
+              onPress={onPressMode}
+              accessibilityRole="button"
+              accessibilityLabel={`Mode: ${modeLabel}. Change mode`}
+              style={[styles.trayChip, { backgroundColor: theme.accentWash, borderColor: theme.accentBorder }]}
+            >
+              <Text style={[styles.modelText, { color: theme.accent }]}>{modeLabel}</Text>
+            </Pressable>
+          ) : null}
+          {onPressTools ? (
+            <Pressable
+              onPress={onPressTools}
+              accessibilityRole="button"
+              accessibilityLabel={`Tools: ${toolsLabel ?? 'off'}. Toggle tools`}
+              accessibilityState={{ selected: toolsLabel === 'on' }}
+              style={[styles.trayChip, { backgroundColor: theme.surfaceSunken, borderColor: theme.border }]}
+            >
+              <Text style={[styles.modelText, { color: theme.inkSoft }]}>Tools {toolsLabel ?? 'off'}</Text>
+            </Pressable>
+          ) : null}
+          {onPressAt ? (
+            <Pressable
+              onPress={onPressAt}
+              accessibilityRole="button"
+              accessibilityLabel="Mention a model"
+              style={[styles.trayChip, { backgroundColor: theme.surfaceSunken, borderColor: theme.border }]}
+            >
+              <Text style={[styles.modelText, { color: theme.inkSoft }]}>@ Model</Text>
+            </Pressable>
+          ) : null}
+          {overrideLabel ? (
+            <Pressable
+              onPress={onClearOverride}
+              accessibilityRole="button"
+              accessibilityLabel={`Clear one-reply model override ${overrideLabel}`}
+              style={[styles.trayChip, { backgroundColor: theme.accentWash, borderColor: theme.accentBorder }]}
+            >
+              <Text style={[styles.modelText, { color: theme.accent }]}>This reply: {overrideLabel} ×</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
+
       <View
         style={[
           styles.field,
@@ -319,20 +378,6 @@ export function Composer({
             </Pressable>
           ) : null}
 
-          {onPressMode && modeLabel ? (
-            <Pressable
-              onPress={onPressMode}
-              style={[styles.modelPill, { backgroundColor: theme.accentWash, borderColor: theme.accentBorder }]}
-              accessibilityRole="button"
-              accessibilityLabel={`Mode: ${modeLabel}. Change mode`}
-              hitSlop={TOUCH_SLOP}
-            >
-              <Text style={[styles.modelText, { color: theme.accent }]} numberOfLines={1}>
-                {modeLabel}
-              </Text>
-            </Pressable>
-          ) : null}
-
           {onPressModel ? (
             <Pressable
               onPress={onPressModel}
@@ -404,6 +449,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingTop: spacing.sm,
     paddingBottom: spacing.sm,
+  },
+
+  tray: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: spacing.xs,
+    paddingBottom: spacing.xs,
+  },
+  trayChip: {
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.pill,
+    borderWidth: StyleSheet.hairlineWidth,
   },
 
   field: {

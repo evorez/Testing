@@ -17,6 +17,8 @@ import {
 
 const SETTINGS_KEY = 'phoneai.settings.v1';
 
+export type WelcomeChoice = 'local' | 'api' | 'both';
+
 export type ThemePreference =
   | 'system'
   | 'light'
@@ -80,6 +82,8 @@ export type PersistedSettings = ChatSettings & {
   dailyLimitUsd: number;
   /** Maximum model-download rate in bytes/second; 0 = unlimited. */
   downloadSpeedLimitBps: number;
+  /** Network policy for model transfers (V2 section 07). */
+  downloadNetworkPolicy: import('../llama/downloadPolicy').DownloadNetworkPolicy;
   /**
    * Active performance profile (V2 section 08). Moving a perf
    * slider flips this to 'custom' — the label follows the values.
@@ -100,6 +104,14 @@ export type PersistedSettings = ChatSettings & {
   ttsVoiceId: string | null;
   /** Active custom agent (V2 section 15); null = no agent. */
   activeAgentId: string | null;
+  /** Model pinned across new chats; null means use the ordinary default. */
+  pinnedModelId: string | null;
+  /** Exact conversation to restore on the next cold start. */
+  lastConversationId: string | null;
+  /** First-run choice; null means the welcome has not been answered. */
+  welcomeChoice: WelcomeChoice | null;
+  /** Whether the skippable welcome has been completed or dismissed. */
+  welcomeCompleted: boolean;
 };
 
 export type CloudProviderSettings = {
@@ -131,6 +143,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   freeModelsOnly: false,
   dailyLimitUsd: 0,
   downloadSpeedLimitBps: 0,
+  downloadNetworkPolicy: 'any',
   perfProfile: 'balanced',
   activeAgentId: null,
   memoryEnabled: false,
@@ -139,6 +152,10 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   voiceLocale: 'en-IN',
   ttsVoiceId: null,
   chatMode: 'chat',
+  pinnedModelId: null,
+  lastConversationId: null,
+  welcomeChoice: null,
+  welcomeCompleted: false,
 };
 
 type ProviderReadResult = {
@@ -146,6 +163,25 @@ type ProviderReadResult = {
   /** A legacy credential could not be migrated without risking data loss. */
   preserveStoredRecord: boolean;
 };
+
+/**
+ * Settings written before the welcome flow existed have no welcome flags.
+ * Existing conversations are evidence of a returning user, so do not show
+ * that user the first-run choice again. An explicit skip/choice still wins.
+ */
+export function migrateReturningWelcome(
+  settings: PersistedSettings,
+  conversationCount: number,
+): PersistedSettings {
+  if (
+    conversationCount > 0 &&
+    !settings.welcomeCompleted &&
+    settings.welcomeChoice === null
+  ) {
+    return { ...settings, welcomeCompleted: true };
+  }
+  return settings;
+}
 
 export async function loadSettings(): Promise<PersistedSettings> {
   try {
@@ -246,6 +282,19 @@ export async function loadSettings(): Promise<PersistedSettings> {
           : null,
       activeAgentId:
         typeof parsed.activeAgentId === 'string' ? parsed.activeAgentId : null,
+      pinnedModelId:
+        typeof parsed.pinnedModelId === 'string' ? parsed.pinnedModelId : null,
+      lastConversationId:
+        typeof parsed.lastConversationId === 'string'
+          ? parsed.lastConversationId
+          : null,
+      welcomeChoice:
+        parsed.welcomeChoice === 'local' ||
+        parsed.welcomeChoice === 'api' ||
+        parsed.welcomeChoice === 'both'
+          ? parsed.welcomeChoice
+          : null,
+      welcomeCompleted: parsed.welcomeCompleted === true,
       freeModelsOnly: parsed.freeModelsOnly === true,
       dailyLimitUsd: clamp(
         typeof parsed.dailyLimitUsd === 'number'
@@ -263,6 +312,11 @@ export async function loadSettings(): Promise<PersistedSettings> {
           100 * 1024 * 1024,
         ),
       ),
+      downloadNetworkPolicy:
+        parsed.downloadNetworkPolicy === 'wifi-only' ||
+        parsed.downloadNetworkPolicy === 'ask-mobile'
+          ? parsed.downloadNetworkPolicy
+          : 'any',
     };
     if (isAndroidPlatform && !providerRead.preserveStoredRecord) {
       // Persist a decrypted/migrated record immediately so legacy

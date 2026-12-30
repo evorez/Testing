@@ -8,6 +8,7 @@ import com.facebook.react.ReactNativeApplicationEntryPoint.loadReactNative
 import com.facebook.react.defaults.DefaultReactHost.getDefaultReactHost
 import `in`.evorez.ai.devmem.DeviceMemoryPackage
 import `in`.evorez.ai.downloads.EvorezDownloadsPackage
+import `in`.evorez.ai.network.EvorezNetworkPackage
 import `in`.evorez.ai.secure.EvorezSecureStoragePackage
 
 class MainApplication : Application(), ReactApplication {
@@ -21,6 +22,7 @@ class MainApplication : Application(), ReactApplication {
           // add(MyReactNativePackage())
           add(DeviceMemoryPackage())
           add(EvorezDownloadsPackage())
+          add(EvorezNetworkPackage())
           add(EvorezSecureStoragePackage())
         },
     )

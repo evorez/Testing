@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
+  ScrollView,
   SectionList,
   StyleSheet,
   Text,
@@ -13,9 +14,15 @@ import { useTheme } from '../theme/ThemeProvider';
 import { glassPanel, radius, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 import { CLOUD_PROVIDERS } from '../llama/cloud/providers';
+import {
+  MODEL_FILTERS,
+  filterModelCatalogue,
+  type ModelFilter,
+} from '../llama/modelFilters';
 import type { ModelEntry } from '../types';
 
 type PickerTab = 'local' | 'cloud';
+export type ModelSelectionScope = 'this-reply' | 'new-chat' | 'pin';
 type PickerSection = {
   title: string;
   data: ModelEntry[];
@@ -34,6 +41,8 @@ export function ModelPickerSheet({
   downloadedIds,
   cloudIds,
   favoriteIds,
+  pinnedIds = [],
+  recentIds = [],
   onRefresh,
   refreshing,
   onSelect,
@@ -48,9 +57,11 @@ export function ModelPickerSheet({
   downloadedIds: string[];
   cloudIds?: string[];
   favoriteIds?: string[];
+  pinnedIds?: string[];
+  recentIds?: string[];
   onRefresh?: () => void;
   refreshing?: boolean;
-  onSelect: (model: ModelEntry) => void;
+  onSelect: (model: ModelEntry, scope?: ModelSelectionScope) => void;
   onClose: () => void;
   onBrowse?: () => void;
   onImport?: () => void;
@@ -60,11 +71,15 @@ export function ModelPickerSheet({
   const insets = useSafeAreaInsets();
   const [tab, setTab] = useState<PickerTab>('local');
   const [query, setQuery] = useState('');
+  const [modelFilter, setModelFilter] = useState<ModelFilter>('all');
+  const [selectionScope, setSelectionScope] =
+    useState<ModelSelectionScope>('this-reply');
 
   useEffect(() => {
     if (visible) {
       setQuery('');
       setTab('local');
+      setSelectionScope('this-reply');
     }
   }, [visible]);
 
@@ -73,41 +88,67 @@ export function ModelPickerSheet({
     [cloudIds, models],
   );
   const local = useMemo(
-    () => models.filter(m => downloadedIds.includes(m.id) && !remote.includes(m.id)),
-    [models, downloadedIds, remote],
+    () =>
+      models.filter(
+        m =>
+          !remote.includes(m.id) &&
+          (downloadedIds.includes(m.id) ||
+            m.id === activeId ||
+            (favoriteIds ?? []).includes(m.id) ||
+            pinnedIds.includes(m.id) ||
+            recentIds.includes(m.id)),
+      ),
+    [models, downloadedIds, remote, activeId, favoriteIds, pinnedIds, recentIds],
   );
   const cloud = useMemo(
     () => models.filter(m => remote.includes(m.id)),
     [models, remote],
   );
 
-  const matches = (model: ModelEntry) => {
-    const q = query.trim().toLowerCase();
-    return (
-      !q ||
-      model.name.toLowerCase().includes(q) ||
-      model.repo.toLowerCase().includes(q) ||
-      (model.cloud?.modelId.toLowerCase().includes(q) ?? false) ||
-      (model.cloud?.providerId.toLowerCase().includes(q) ?? false) ||
-      (model.params ?? '').toLowerCase().includes(q) ||
-      (model.quant ?? '').toLowerCase().includes(q)
-    );
-  };
+  const filteredLocal = useMemo(
+    () =>
+      filterModelCatalogue(local, {
+        query,
+        filter: modelFilter,
+        downloadedIds,
+      }),
+    [local, query, modelFilter, downloadedIds],
+  );
+  const filteredCloud = useMemo(
+    () =>
+      filterModelCatalogue(cloud, {
+        query,
+        filter: modelFilter,
+        downloadedIds,
+      }),
+    [cloud, query, modelFilter, downloadedIds],
+  );
 
   const sections = useMemo<PickerSection[]>(() => {
     if (tab === 'local') {
-      const data = local.filter(matches);
       const favouriteIds = favoriteIds ?? [];
-      const favourites = data.filter(model => favouriteIds.includes(model.id));
-      const rest = data.filter(model => !favouriteIds.includes(model.id));
+      const favourites = filteredLocal.filter(model => favouriteIds.includes(model.id));
+      const current = filteredLocal.filter(model => model.id === activeId);
+      const pinned = filteredLocal.filter(model => pinnedIds.includes(model.id));
+      const recent = filteredLocal.filter(model => recentIds.includes(model.id));
+      const grouped = new Set([
+        ...favourites.map(model => model.id),
+        ...current.map(model => model.id),
+        ...pinned.map(model => model.id),
+        ...recent.map(model => model.id),
+      ]);
+      const rest = filteredLocal.filter(model => !grouped.has(model.id));
       return [
+        ...(current.length ? [{ title: 'Current', data: current }] : []),
+        ...(pinned.length ? [{ title: 'Pinned', data: pinned }] : []),
+        ...(recent.length ? [{ title: 'Recents', data: recent }] : []),
         ...(favourites.length ? [{ title: 'Favorites', data: favourites }] : []),
         ...(rest.length ? [{ title: 'DOWNLOADED', data: rest }] : []),
       ];
     }
 
     const groups = new Map<string, ModelEntry[]>();
-    for (const model of cloud.filter(matches)) {
+    for (const model of filteredCloud) {
       const provider = model.cloud?.providerId ?? 'Cloud';
       groups.set(provider, [...(groups.get(provider) ?? []), model]);
     }
@@ -120,9 +161,16 @@ export function ModelPickerSheet({
       data: groups.get(provider) ?? [],
       error: cloudErrors?.[provider],
     }));
-    // matches reads query; the other inputs are the catalogue itself.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, local, cloud, query, cloudErrors, favoriteIds]);
+  }, [
+    tab,
+    filteredLocal,
+    filteredCloud,
+    cloudErrors,
+    favoriteIds,
+    activeId,
+    pinnedIds,
+    recentIds,
+  ]);
 
   const sheetColor = theme.mode === 'dark' ? '#1C1C1E' : theme.canvas;
   const cardColor = theme.mode === 'dark' ? '#2C2C2E' : theme.surfaceSunken;
@@ -186,6 +234,70 @@ export function ModelPickerSheet({
             })}
           </View>
 
+          <View style={styles.scopeRow} accessibilityLabel="Model selection scope">
+            {([
+              ['this-reply', 'This reply only'],
+              ['new-chat', 'New chats'],
+              ['pin', 'Pin'],
+            ] as const).map(([scope, label]) => (
+              <Pressable
+                key={scope}
+                onPress={() => setSelectionScope(scope)}
+                accessibilityRole="button"
+                accessibilityLabel={`Model scope: ${label}`}
+                accessibilityState={{ selected: selectionScope === scope }}
+                style={[
+                  styles.scopeChip,
+                  {
+                    backgroundColor: selectionScope === scope ? theme.accentWash : theme.surfaceSunken,
+                    borderColor: selectionScope === scope ? theme.accentBorder : theme.border,
+                  },
+                ]}
+              >
+                <Text style={[styles.scopeText, { color: selectionScope === scope ? theme.accent : theme.inkSoft }]}>
+                  {label}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
+            keyboardShouldPersistTaps="handled"
+          >
+            {MODEL_FILTERS.map(filter => {
+              const selected = modelFilter === filter.id;
+              return (
+                <Pressable
+                  key={filter.id}
+                  onPress={() => setModelFilter(filter.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Model filter: ${filter.label}`}
+                  accessibilityState={{ selected }}
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor: selected ? theme.accentWash : theme.surfaceSunken,
+                      borderColor: selected ? theme.accentBorder : theme.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterText,
+                      { color: selected ? theme.accent : theme.inkSoft },
+                    ]}
+                  >
+                    {filter.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+
           {(local.length > 0 || cloud.length > 0) ? (
             <View style={[styles.searchBox, { backgroundColor: theme.surfaceSunken }]}>
               <Icon name="search" size={16} color={theme.inkFaint} />
@@ -239,7 +351,7 @@ export function ModelPickerSheet({
                 active={model.id === activeId}
                 remote={remote.includes(model.id)}
                 cardColor={cardColor}
-                onPress={() => onSelect(model)}
+                onPress={() => onSelect(model, selectionScope)}
               />
             )}
             ListEmptyComponent={
@@ -361,6 +473,12 @@ const styles = StyleSheet.create({
   segmentItem: { flex: 1, minHeight: 38, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
   segmentText: { fontSize: 15 },
   segmentTextSelected: { fontWeight: '600' },
+  scopeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs, marginTop: spacing.sm },
+  scopeChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  scopeText: { ...typography.caption, fontWeight: '600' },
+  filterRow: { gap: spacing.xs, paddingVertical: spacing.xs },
+  filterChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.sm, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  filterText: { ...typography.caption, fontWeight: '600' },
   searchBox: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm, borderRadius: radius.md, paddingHorizontal: spacing.md, minHeight: 40, marginTop: spacing.md },
   searchInput: { flex: 1, fontSize: 14, paddingVertical: spacing.sm },
   scroll: { flexGrow: 0 },

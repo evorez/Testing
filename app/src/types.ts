@@ -39,6 +39,16 @@ export type ChatMessage = {
   quote?: QuoteRef;
   /** Display name of the model that produced an assistant message. */
   modelLabel?: string;
+  /** Configuration ID selected by the user, kept separate from the served ID. */
+  configuredModelId?: string;
+  /** Exact model identity reported by the provider, when available. */
+  servedModelId?: string;
+  /** Provider usage only when actually reported; never inferred as usage. */
+  providerUsage?: {
+    promptTokens?: number;
+    completionTokens?: number;
+    totalTokens?: number;
+  };
   /**
    * Name of an image attached to this user message (V2 section 20).
    * The image data itself is not stored in the transcript.
@@ -123,6 +133,17 @@ export type ModelEntry = {
   thinking?: boolean;
   /** Curated position in the Popular Models section. */
   featuredRank?: number;
+  /** Provider/display alias and immutable revision when supplied. */
+  alias?: string;
+  revision?: string;
+  /** Explicit capabilities only; unknown capabilities are not guessed. */
+  tools?: boolean;
+  reasoning?: boolean;
+  embedding?: boolean;
+  free?: boolean;
+  contextLength?: number;
+  /** Official repository/card URL for browsing. */
+  cardUrl?: string;
   /** Optional companion file (e.g. mmproj for vision models). */
   companionFile?: string;
   notes?: string;

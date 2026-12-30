@@ -394,4 +394,61 @@ describe('download verification (section 07)', () => {
     expect(files.has(saved)).toBe(true);
     expect(RNFS.hash).not.toHaveBeenCalled();
   });
+
+  it('quarantines a split GGUF instead of loading only its first shard', async () => {
+    const partial = `${fs.DocumentDirectoryPath}/.owner__repo__model.gguf.part`;
+    files.set(partial, 10);
+    RNFS.readDir.mockImplementation(async (path: string) =>
+      path === MODELS_DIR
+        ? [
+            {
+              name: 'owner__repo__model.gguf.1',
+              path: `${MODELS_DIR}/owner__repo__model.gguf.1`,
+              size: 10,
+              isFile: () => true,
+              isDirectory: () => false,
+            },
+          ]
+        : [],
+    );
+
+    await expect(downloadModel('owner/repo', 'model.gguf').promise).rejects.toThrow(
+      /split across multiple files/,
+    );
+    expect(files.has(localPathFor('owner/repo', 'model.gguf'))).toBe(false);
+    expect(files.has(`${partial}.quarantine`)).toBe(true);
+  });
+
+  it('fails closed when split-file inspection cannot list the library', async () => {
+    RNFS.readDir.mockRejectedValue(new Error('EIO: directory unavailable'));
+
+    await expect(downloadModel('owner/repo', 'model.gguf').promise).rejects.toThrow(
+      /Could not verify that the download is a single GGUF/,
+    );
+    expect(files.has(localPathFor('owner/repo', 'model.gguf'))).toBe(false);
+    expect(RNFS.moveFile).not.toHaveBeenCalledWith(
+      expect.anything(),
+      localPathFor('owner/repo', 'model.gguf'),
+    );
+  });
+
+  it('does not delete an existing destination during a commit race', async () => {
+    const destination = localPathFor('owner/repo', 'model.gguf');
+    const partial = `${fs.DocumentDirectoryPath}/.owner__repo__model.gguf.part`;
+    RNFS.moveFile.mockImplementation(async (from: string, to: string) => {
+      if (to === destination) {
+        files.set(destination, 999);
+        throw new Error('EXDEV: destination appeared');
+      }
+      files.set(to, files.get(from) ?? 10);
+      files.delete(from);
+    });
+
+    await expect(downloadModel('owner/repo', 'model.gguf').promise).rejects.toThrow(
+      /already exists at this destination/,
+    );
+    expect(files.get(destination)).toBe(999);
+    expect(RNFS.unlink).not.toHaveBeenCalledWith(destination);
+    expect(files.has(`${partial}.quarantine`)).toBe(true);
+  });
 });

@@ -60,6 +60,7 @@ import {
 import {
   loadSettings,
   saveSettings,
+  migrateReturningWelcome,
   DEFAULT_PERSISTED,
   type CloudProviderSettings,
   type PersistedSettings,
@@ -167,7 +168,10 @@ type AppContextValue = {
   customModels: ModelEntry[];
 
   updateSettings: (patch: Partial<PersistedSettings>) => Promise<void>;
-  selectModel: (model: ModelEntry | null) => Promise<void>;
+  selectModel: (
+    model: ModelEntry | null,
+    options?: { persist?: boolean },
+  ) => Promise<void>;
   registerCustomModel: (model: ModelEntry) => Promise<void>;
   removeCustomModel: (id: string) => Promise<void>;
   ensureModelLoaded: (model: ModelEntry) => Promise<boolean>;
@@ -289,7 +293,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         getDeviceProfile(),
       ]);
 
-      setSettings(loaded);
+      setSettings(migrateReturningWelcome(loaded, stored.length));
       setDevice(profile);
 
       const restoredCustom = loaded.customModels ?? [];
@@ -302,15 +306,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       loadDocuments().then(setDocuments);
 
       const model =
-        (loaded.selectedModelId
-          ? findModel(loaded.selectedModelId) ??
-            restoredCustom.find(m => m.id === loaded.selectedModelId) ??
-            restoreCloudModel(loaded.selectedModelId, loaded.cloudProviders)
+        ((loaded.pinnedModelId ?? loaded.selectedModelId)
+          ? findModel(loaded.pinnedModelId ?? loaded.selectedModelId!) ??
+            restoredCustom.find(
+              m => m.id === (loaded.pinnedModelId ?? loaded.selectedModelId),
+            ) ??
+            restoreCloudModel(
+              loaded.pinnedModelId ?? loaded.selectedModelId!,
+              loaded.cloudProviders,
+            )
           : undefined) ?? null;
       setSelectedModel(model);
 
-      // Resume the most recent conversation.
-      const newest = stored[0];
+      // Resume the exact chat the person left, when it still exists.
+      // Older saves have no lastConversationId and safely fall back to
+      // the newest conversation rather than losing their history.
+      const last = loaded.lastConversationId
+        ? stored.find(conversation => conversation.id === loaded.lastConversationId)
+        : undefined;
+      const newest = last ?? stored[0];
       setActiveConversationId(newest?.id ?? null);
 
       setReady(true);
@@ -358,6 +372,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [],
   );
+
+  // Persist navigation intent separately from the conversation list. A
+  // cold start must restore the chat that was actually on screen, not
+  // whichever conversation happened to be updated most recently.
+  useEffect(() => {
+    if (!ready) return;
+    void updateSettings({ lastConversationId: activeConversationId });
+  }, [ready, activeConversationId, updateSettings]);
 
   const setCloudProvider = useCallback(
     async (
@@ -722,8 +744,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const deleteConversation = useCallback((id: string) => {
-    setConversations(prev => prev.filter(c => c.id !== id));
-    setActiveConversationId(current => (current === id ? null : current));
+    setConversations(prev => {
+      const next = prev.filter(c => c.id !== id);
+      setActiveConversationId(current => {
+        if (current !== id) return current;
+        // Deleting the open chat must not strand the person on an empty
+        // screen while other saved chats remain available.
+        return next[0]?.id ?? null;
+      });
+      return next;
+    });
   }, []);
 
   const appendMessages = useCallback(
@@ -784,10 +814,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   // ── models ───────────────────────────────────────────────────────────────
   const selectModel = useCallback(
-    async (model: ModelEntry | null) => {
+    async (
+      model: ModelEntry | null,
+      options?: { persist?: boolean },
+    ) => {
       setSelectedModel(model);
       setSelectedModelReady(false);
-      await updateSettings({ selectedModelId: model?.id ?? null });
+      if (options?.persist !== false) {
+        await updateSettings({ selectedModelId: model?.id ?? null });
+      }
     },
     [updateSettings],
   );

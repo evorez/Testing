@@ -19,7 +19,7 @@ import { Composer } from '../components/Composer';
 import { Drawer } from '../components/Drawer';
 import { ChatHeader } from '../components/ChatHeader';
 import { PersonaAgentsCard } from '../components/PersonaAgentsCard';
-import { ModelPickerSheet } from '../components/ModelPickerSheet';
+import { ModelPickerSheet, type ModelSelectionScope } from '../components/ModelPickerSheet';
 import { ThinkingDots } from '../components/ThinkingIndicator';
 import { ChatIntro } from '../components/ChatIntro';
 import { SuggestionChips } from '../components/SuggestionChips';
@@ -27,6 +27,7 @@ import { Icon } from '../components/Icon';
 import { radius, spacing } from '../theme';
 import { runCloudTurn, runTurn } from '../agent/runner';
 import { applyAgent } from '../store/agents';
+import { modeLabel, nextMode, resolveMode } from '../agent/modes';
 import { memoryBlock } from '../store/memory';
 import { retrievalBlock, searchChunks } from '../llama/docIngest';
 import {
@@ -80,6 +81,9 @@ import {
   type DisclosureScope,
 } from '../agent/quotes';
 import { loadDraft, saveDraft } from '../store/drafts';
+import { starterOfferFor } from '../llama/starter';
+import { indexModelCatalogue } from '../llama/modelFilters';
+import type { WelcomeChoice } from '../store/settings';
 import { exportConversation } from '../store/exportChat';
 import type { QuoteRef } from '../types';
 
@@ -101,6 +105,7 @@ export function ChatScreen({
     activeMessages,
     activeConversationId,
     conversations,
+    device,
     projects,
     agents,
     activeAgent,
@@ -181,6 +186,10 @@ export function ChatScreen({
   const [liveTool, setLiveTool] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [overrideModelId, setOverrideModelId] = useState<string | null>(null);
+  const overrideModelRef = useRef<string | null>(null);
+  overrideModelRef.current = overrideModelId;
+  const [turnNetworkOverride, setTurnNetworkOverride] = useState<boolean | null>(null);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const abortRef = useRef(false);
   // The signal a cloud turn watches, so that Stop actually stops the
@@ -231,8 +240,10 @@ export function ChatScreen({
    * temperature (when set) overrides the chat setting — for local
    * and cloud turns alike, and visible in the cloud preflight.
    */
+  const agentNetworkPermission =
+    settings.allowNetworkTools && (activeAgent?.allowNetworkTools ?? true);
   const allowNetworkTools =
-    activeAgent?.allowNetworkTools ?? settings.allowNetworkTools;
+    agentNetworkPermission && (turnNetworkOverride ?? true);
   const voiceLocale = activeAgent?.voiceLocale ?? settings.voiceLocale;
   const voiceId = activeAgent?.voiceId ?? settings.ttsVoiceId;
 
@@ -338,8 +349,44 @@ export function ChatScreen({
   ]);
 
   const allModels = useMemo(
-    () => [...cloudModels, ...customModels, ...CATALOG],
+    () => indexModelCatalogue(cloudModels, customModels, CATALOG),
     [cloudModels, customModels],
+  );
+
+  const recentModelIds = useMemo(() => {
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    const messages = conversations
+      .flatMap(conversation => conversation.messages)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    for (const message of messages) {
+      let id = message.configuredModelId;
+      if (!id && message.modelLabel) {
+        id = allModels.find(model => model.name === message.modelLabel)?.id;
+      }
+      if (id && allModels.some(model => model.id === id) && !seen.has(id)) {
+        seen.add(id);
+        ids.push(id);
+      }
+      if (ids.length >= 5) break;
+    }
+    return ids;
+  }, [conversations, allModels]);
+
+  const starterOffer = useMemo(
+    () =>
+      starterOfferFor(
+        CATALOG,
+        device ? device.usableRamMb * 1024 * 1024 : undefined,
+        settings.contextSize,
+      ),
+    [device, settings.contextSize],
+  );
+
+  const configuredModelId = settings.pinnedModelId ?? settings.selectedModelId;
+  const configuredModel = useMemo(
+    () => allModels.find(model => model.id === configuredModelId) ?? null,
+    [allModels, configuredModelId],
   );
 
   const agentModelId = activeAgent?.modelId?.trim() || '';
@@ -356,6 +403,15 @@ export function ChatScreen({
     );
   }, [agentModelId, allModels]);
 
+  const restoreConfiguredModel = useCallback(async () => {
+    // Never substitute a different model when the configured ID is no
+    // longer available. Clearing the override is safer than pretending
+    // the requested configuration is still active.
+    await selectModel(configuredModel, { persist: false });
+    setOverrideModelId(null);
+    overrideModelRef.current = null;
+  }, [configuredModel, selectModel]);
+
   // An assistant with a model override is pinned to that model. Resolve it
   // through the existing selector; never silently substitute another model.
   useEffect(() => {
@@ -366,7 +422,9 @@ export function ChatScreen({
       );
       return;
     }
-    if (selectedModel?.id !== agentModel.id) void selectModel(agentModel);
+    if (selectedModel?.id !== agentModel.id) {
+      void selectModel(agentModel, { persist: false });
+    }
   }, [agentModelId, agentModel, selectedModel?.id, selectModel]);
 
   // Which models are already on the device. Checked lazily so we don't
@@ -665,8 +723,12 @@ export function ChatScreen({
 
     const stampModel = (msgs: ChatMessage[]): ChatMessage[] =>
       msgs.map(m =>
-        m.role === 'assistant' && !m.modelLabel
-          ? { ...m, modelLabel: selectedModel.name }
+        m.role === 'assistant'
+          ? {
+              ...m,
+              ...(m.modelLabel ? {} : { modelLabel: selectedModel.name }),
+              configuredModelId: m.configuredModelId ?? selectedModel.id,
+            }
           : m,
       );
 
@@ -889,6 +951,8 @@ export function ChatScreen({
     } finally {
       setStreamingText('');
       setLiveTool(null);
+      if (overrideModelRef.current) await restoreConfiguredModel();
+      setTurnNetworkOverride(null);
       setIsBusy(false);
     }
   }, [
@@ -910,6 +974,7 @@ export function ChatScreen({
     agentModelId,
     agentModel,
     allowNetworkTools,
+    restoreConfiguredModel,
   ]);
 
   /**
@@ -1226,17 +1291,68 @@ export function ChatScreen({
 
   const handleNewChat = () => {
     startConversation();
+    if (overrideModelRef.current) void restoreConfiguredModel();
+    setTurnNetworkOverride(null);
     resetQuoteState();
     setDrawerOpen(false);
   };
 
-  const handlePickModel = async (model: (typeof allModels)[number]) => {
+  const handlePickModel = async (
+    model: (typeof allModels)[number],
+    scope: ModelSelectionScope = 'this-reply',
+  ) => {
     setPickerOpen(false);
-    await selectModel(model);
+    if (scope === 'this-reply') {
+      setOverrideModelId(model.id);
+      overrideModelRef.current = model.id;
+      await selectModel(model, { persist: false });
+    } else {
+      setOverrideModelId(null);
+      overrideModelRef.current = null;
+      await updateSettings({
+        selectedModelId: model.id,
+        pinnedModelId: scope === 'pin' ? model.id : null,
+      });
+      if (scope === 'pin') await selectModel(model, { persist: false });
+    }
+
+    if (scope === 'new-chat') {
+      setJumpNotice('Default saved for new chats; this chat’s current model is unchanged.');
+      return;
+    }
+
+    // Changing the configuration during a stream must not kill or swap
+    // the native context underneath the active generation. The new model
+    // is used by the next reply instead.
+    if (isBusy) {
+      setJumpNotice('Model changed for the next reply; the active stream is unchanged.');
+      return;
+    }
     // A cloud model has nothing to load — the key check is enough.
     if (model.cloud) return;
     await ensureModelLoaded(model);
   };
+
+  const handleCycleMode = useCallback(() => {
+    const current = resolveMode(settings);
+    const next = nextMode(current);
+    void updateSettings({ chatMode: next, agentMode: next === 'agent' });
+  }, [settings, updateSettings]);
+
+  const handleToggleTools = useCallback(() => {
+    if (!agentNetworkPermission) {
+      setJumpNotice(
+        'Network tools are disabled by the global or assistant permission. Enable them in Settings before using web tools.',
+      );
+      return;
+    }
+    setTurnNetworkOverride(!allowNetworkTools);
+  }, [agentNetworkPermission, allowNetworkTools]);
+
+  const handleMentionModel = useCallback(() => {
+    setInput(current => `${current}${current && !current.endsWith(' ') ? ' ' : ''}@`);
+    setPickerOpen(true);
+  }, []);
 
   // Keep the memoized chrome from rerendering for unrelated composer or
   // streaming updates. These handlers only change when their inputs do.
@@ -1246,6 +1362,21 @@ export function ChatScreen({
     // Cache first; Local Only peeks only.
     void refreshCloudCatalogs();
   }, [refreshCloudCatalogs]);
+  const handleWelcomeChoice = useCallback(
+    (choice: WelcomeChoice) => {
+      void updateSettings({
+        welcomeChoice: choice,
+        welcomeCompleted: true,
+        // "Local first" is an explicit privacy choice. API and hybrid
+        // choices retain the existing per-send cloud consent gate.
+        allowCloudModels: choice === 'local' ? false : true,
+      });
+    },
+    [updateSettings],
+  );
+  const handleSkipWelcome = useCallback(() => {
+    void updateSettings({ welcomeCompleted: true });
+  }, [updateSettings]);
   const handleToggleFind = useCallback(() => {
     const next = !findOpen;
     setFindOpen(next);
@@ -1271,6 +1402,8 @@ export function ChatScreen({
       activeId={activeConversationId ?? undefined}
       onSelect={id => {
         selectConversation(id);
+        if (overrideModelRef.current) void restoreConfiguredModel();
+        setTurnNetworkOverride(null);
         // A quote belongs to the conversation it was taken from.
         resetQuoteState();
         setDrawerOpen(false);
@@ -1321,12 +1454,17 @@ export function ChatScreen({
         downloadedIds={downloadedIds}
         cloudIds={cloudIds}
         favoriteIds={settings.favoriteModelIds}
+        pinnedIds={settings.pinnedModelId ? [settings.pinnedModelId] : []}
+        recentIds={recentModelIds}
         onRefresh={() => void refreshCloudCatalogs()}
         refreshing={cloudRefreshing}
         cloudErrors={cloudErrors}
         onSelect={handlePickModel}
         onClose={() => setPickerOpen(false)}
-        onBrowse={onOpenModels}
+        onBrowse={() => {
+          setPickerOpen(false);
+          onOpenModels?.();
+        }}
       />
 
     </SafeAreaView>
@@ -1494,7 +1632,15 @@ export function ChatScreen({
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
             <View style={styles.empty}>
-              <ChatIntro />
+              <ChatIntro
+                onChooseModel={handleOpenModelPicker}
+                onBrowseModels={onOpenModels}
+                onChooseWelcome={handleWelcomeChoice}
+                onSkipWelcome={handleSkipWelcome}
+                welcomeChoice={settings.welcomeChoice}
+                welcomeCompleted={settings.welcomeCompleted}
+                starter={starterOffer}
+              />
               <PersonaAgentsCard
                 agents={agents}
                 activeAgent={activeAgent}
@@ -1589,6 +1735,19 @@ export function ChatScreen({
             busy={isBusy}
             disabled={!selectedModel}
             placeholder="Ask AI anything"
+            modelLabel={selectedModel?.name ?? 'Choose a model'}
+            onPressModel={handleOpenModelPicker}
+            modeLabel={modeLabel(resolveMode(settings))}
+            onPressMode={handleCycleMode}
+            toolsLabel={allowNetworkTools ? 'on' : 'off'}
+            onPressTools={handleToggleTools}
+            onPressAt={handleMentionModel}
+            overrideLabel={
+              overrideModelId && selectedModel?.id === overrideModelId
+                ? selectedModel.name
+                : undefined
+            }
+            onClearOverride={() => void restoreConfiguredModel()}
             cloudProvider={
               selectedModel?.cloud
                 ? CLOUD_PROVIDERS.find(

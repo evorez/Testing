@@ -34,6 +34,10 @@ export type CloudModel = {
    * id itself is recognisably a vision model (see llama/images).
    */
   vision?: boolean;
+  /** Explicit provider capabilities; absent means unknown. */
+  tools?: boolean;
+  reasoning?: boolean;
+  alias?: string;
 };
 
 export type CloudError = Error & {
@@ -182,11 +186,27 @@ export async function listModels(
       const saysVision = Array.isArray(modalities)
         ? modalities.includes('image')
         : undefined;
+      const capabilities = item?.capabilities ?? {};
+      const saysTools =
+        typeof capabilities?.tools === 'boolean'
+          ? capabilities.tools
+          : Array.isArray(capabilities?.tools)
+            ? capabilities.tools.includes('function') || capabilities.tools.includes('tool_calls')
+            : undefined;
+      const saysReasoning =
+        typeof capabilities?.reasoning === 'boolean'
+          ? capabilities.reasoning
+          : Array.isArray(capabilities?.reasoning)
+            ? capabilities.reasoning.includes('reasoning')
+            : undefined;
       return {
         id,
         name: String(item?.name ?? item?.id ?? id),
+        ...(item?.alias ? { alias: String(item.alias) } : {}),
         ...(contextLength ? { contextLength } : {}),
         ...(saysVision !== undefined ? { vision: saysVision } : {}),
+        ...(saysTools !== undefined ? { tools: saysTools } : {}),
+        ...(saysReasoning !== undefined ? { reasoning: saysReasoning } : {}),
         ...(pricing ? { pricing } : {}),
       } satisfies CloudModel;
     })
@@ -260,9 +280,19 @@ export type ChatRequest = {
  *
  * `onDelta` is called with each piece of text as it arrives.
  */
+export type CloudStreamMetadata = {
+  model?: string;
+  usage?: {
+    promptTokens?: number;
+    completionTokens?: number;
+    totalTokens?: number;
+  };
+};
+
 export async function streamChat(
   request: ChatRequest,
   onDelta: (text: string) => void,
+  onMetadata?: (metadata: CloudStreamMetadata) => void,
 ): Promise<string> {
   const provider = providerById(request.providerId);
   if (!provider) throw cloudError('Unknown provider.');
@@ -285,6 +315,7 @@ export async function streamChat(
   });
 
   let full = '';
+  const metadata: CloudStreamMetadata = {};
 
   await new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
@@ -320,6 +351,23 @@ export async function streamChat(
       }
       try {
         const parsed = JSON.parse(payload);
+        if (typeof parsed?.model === 'string' && parsed.model) {
+          metadata.model = parsed.model;
+        }
+        const usage = parsed?.usage;
+        if (usage && typeof usage === 'object') {
+          metadata.usage = {
+            ...(Number.isFinite(Number(usage.prompt_tokens))
+              ? { promptTokens: Number(usage.prompt_tokens) }
+              : {}),
+            ...(Number.isFinite(Number(usage.completion_tokens))
+              ? { completionTokens: Number(usage.completion_tokens) }
+              : {}),
+            ...(Number.isFinite(Number(usage.total_tokens))
+              ? { totalTokens: Number(usage.total_tokens) }
+              : {}),
+          };
+        }
         const choice = parsed?.choices?.[0];
         const piece =
           choice?.delta?.content ??
@@ -432,5 +480,6 @@ export async function streamChat(
     xhr.addEventListener('loadend', clear);
   });
 
+  onMetadata?.({ ...metadata });
   return full;
 }

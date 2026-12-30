@@ -131,14 +131,14 @@ export function buildCloudEntries(
   const seen = new Set<string>();
   for (const [providerId, config] of Object.entries(providers ?? {})) {
     if (!config?.apiKey?.trim()) continue;
-    const push = (modelId: string) => {
+    const push = (modelId: string, details?: (typeof catalogs)[string][number]) => {
       const key = `${providerId}:${modelId}`;
       if (seen.has(key) || !modelId) return;
       seen.add(key);
-      out.push(cloudModelEntry(providerId, modelId));
+      out.push(cloudModelEntry(providerId, modelId, details));
     };
     push(config.model?.trim() ?? '');
-    for (const m of catalogs[providerId] ?? []) push(m.id);
+    for (const m of catalogs[providerId] ?? []) push(m.id, m);
   }
   return out;
 }

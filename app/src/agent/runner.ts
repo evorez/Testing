@@ -1,7 +1,7 @@
 import type { ChatMessage, ChatSettings, QuoteRef, ToolCall } from '../types';
 import { formatUserContent, wireContentFor } from './quotes';
 import { toolDefinitions, runTool, type ToolContext } from './tools';
-import { streamChat } from '../llama/cloud/client';
+import { streamChat, type CloudStreamMetadata } from '../llama/cloud/client';
 import { modeEffect, resolveMode } from './modes';
 
 /**
@@ -56,6 +56,8 @@ export type RunEvents = {
   onToolStart?: (call: ToolCall) => void;
   /** A tool finished. */
   onToolEnd?: (call: ToolCall, output: string, isError: boolean) => void;
+  /** Provider-reported identity/usage, when the provider supplies it. */
+  onMetadata?: (metadata: CloudStreamMetadata) => void;
   /** The whole turn is done. */
   onDone?: (messages: ChatMessage[]) => void;
 };
@@ -182,6 +184,7 @@ export async function runCloudTurn(
   });
 
   const startedAt = Date.now();
+  let streamMetadata: CloudStreamMetadata = {};
 
   try {
     const text = await streamChat(
@@ -197,6 +200,10 @@ export async function runCloudTurn(
         signal,
       },
       piece => events?.onDelta?.(piece),
+      metadata => {
+        streamMetadata = metadata;
+        events?.onMetadata?.(metadata);
+      },
     );
 
     const elapsed = (Date.now() - startedAt) / 1000;
@@ -211,6 +218,9 @@ export async function runCloudTurn(
         id: `m_${Date.now()}_${turnCounter++}`,
         role: 'assistant',
         content: text,
+        configuredModelId: `cloud:${providerId}:${model}`,
+        ...(streamMetadata.model ? { servedModelId: streamMetadata.model } : {}),
+        ...(streamMetadata.usage ? { providerUsage: streamMetadata.usage } : {}),
         createdAt: Date.now(),
         tps,
         stats: { seconds: elapsed, source: 'estimated' },

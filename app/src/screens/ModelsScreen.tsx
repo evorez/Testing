@@ -34,7 +34,13 @@ import {
   type DownloadHandle,
   type DownloadProgress,
 } from '../llama/downloader';
-import { fitRating } from '../llama/fit';
+import { fitEstimate } from '../llama/fit';
+import {
+  evaluateDownloadNetwork,
+  formatDownloadEta,
+  type DownloadNetworkPolicy,
+} from '../llama/downloadPolicy';
+import { readNetworkConnection } from '../llama/network';
 import {
   loadQueue,
   queueKeyFor,
@@ -48,6 +54,14 @@ import {
   readGgufMetadata,
 } from '../llama/gguf';
 import { sortModels, type ModelSort } from '../llama/sort';
+import {
+  MODEL_FILTERS,
+  filterModelCatalogue,
+  isImportedEntry,
+  indexModelCatalogue,
+  type ModelFilter,
+  type ModelHubSection,
+} from '../llama/modelFilters';
 import { CLOUD_PROVIDERS } from '../llama/cloud/providers';
 import {
   buildCloudEntries,
@@ -139,6 +153,8 @@ export function ModelsScreen({
   const [modelsTab, setModelsTab] = useState<'catalog' | 'installed' | 'remote'>(
     'catalog',
   );
+  const [hubSection, setHubSection] = useState<ModelHubSection | null>(null);
+  const [modelFilter, setModelFilter] = useState<ModelFilter>('all');
   const [sort, setSort] = useState<ModelSort>('likes');
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
@@ -163,6 +179,7 @@ export function ModelsScreen({
   const queueRef = useRef<QueueRecord[]>([]);
   const queueLoadedRef = useRef(false);
   const dismissedKeysRef = useRef<Set<string>>(new Set());
+  const queueProgressAtRef = useRef<Record<string, number>>({});
   const applyRecord = useCallback((record: QueueRecord) => {
     if (record.state === 'done') dismissedKeysRef.current.add(record.key);
     else dismissedKeysRef.current.delete(record.key);
@@ -377,31 +394,9 @@ export function ModelsScreen({
   /** The curated builds whose file we already know the size of. */
   const sizeOf = useCallback((model: ModelEntry) => model.sizeBytes ?? 0, []);
 
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return catalogue.filter(model => {
-      if (!showUncensored && model.uncensored) return false;
-      if (!q) return true;
-      return (
-        model.name.toLowerCase().includes(q) ||
-        model.repo.toLowerCase().includes(q) ||
-        model.family.toLowerCase().includes(q) ||
-        (model.params ?? '').toLowerCase().includes(q)
-      );
-    });
-  }, [catalogue, showUncensored, query]);
-
-  const sorted = useMemo(
-    () => sortModels(filtered, sort, sizeOf),
-    [filtered, sort, sizeOf],
-  );
-
   /**
-   * The models that run on a provider.
-   *
-   * They sit in the Models section beside the local ones, because that
-   * is where a person looks for a model — whether it is on the phone or
-   * not is a detail of where it runs.
+   * Cloud and local entries share one index. The chat picker uses the
+   * same indexModelCatalogue helper with the same source groups.
    */
   const { catalogs: cloudCatalogs, refresh: refreshCloudCatalogs } =
     useCloudCatalogs(cloudProviders, settings.allowCloudModels);
@@ -410,6 +405,81 @@ export function ModelsScreen({
     () => buildCloudEntries(cloudProviders, cloudCatalogs),
     [cloudProviders, cloudCatalogs],
   );
+  const hubCatalogue = useMemo(
+    () => indexModelCatalogue(cloudModels, customModels, catalogue),
+    [cloudModels, customModels, catalogue],
+  );
+  const downloadedIds = useMemo(
+    () => Object.keys(downloaded).filter(id => downloaded[id]),
+    [downloaded],
+  );
+
+  const sectionModels = useMemo(() => {
+    if (hubSection === 'cloud') return cloudModels;
+    if (hubSection === 'downloads') return [];
+    if (hubSection === 'installed') {
+      return hubCatalogue.filter(
+        model => downloadedIds.includes(model.id) || isImportedModel(model),
+      );
+    }
+    if (hubSection === 'favorites') {
+      return hubCatalogue.filter(model => favoriteIds.includes(model.id));
+    }
+    if (hubSection === 'imported') {
+      return hubCatalogue.filter(isImportedEntry);
+    }
+    if (hubSection === 'recommended') {
+      return hubCatalogue.filter(
+        (model, index) =>
+          !model.cloud &&
+          (model.featuredRank != null ? model.featuredRank <= 5 : index < 3),
+      );
+    }
+    if (hubSection === 'discover') {
+      const repos = new Set(discoveries.map(item => item.repo));
+      return hubCatalogue.filter(
+        model => !model.cloud && (repos.has(model.repo) || !model.localPath),
+      );
+    }
+    return catalogue;
+  }, [
+    catalogue,
+    hubCatalogue,
+    cloudModels,
+    hubSection,
+    favoriteIds,
+    discoveries,
+    downloadedIds,
+  ]);
+
+  const filtered = useMemo(
+    () =>
+      filterModelCatalogue(sectionModels, {
+        query,
+        filter: modelFilter,
+        downloadedIds,
+      }).filter(model => showUncensored || !model.uncensored),
+    [sectionModels, query, modelFilter, downloadedIds, showUncensored],
+  );
+
+  const sorted = useMemo(
+    () => sortModels(filtered, sort, sizeOf),
+    [filtered, sort, sizeOf],
+  );
+  const sectionTitle =
+    hubSection === 'discover'
+      ? 'Discover on HuggingFace'
+      : hubSection === 'recommended'
+        ? 'Recommended Models'
+        : hubSection === 'installed'
+          ? 'Installed Models'
+          : hubSection === 'cloud'
+            ? 'Cloud Models'
+            : hubSection === 'favorites'
+              ? 'Favorite Models'
+              : hubSection === 'imported'
+                ? 'Imported Models'
+                : 'Popular Models';
 
   // Refresh provider catalogues when this section opens (and when a
   // key is saved while it is mounted). Cache renders first either way.
@@ -425,19 +495,21 @@ export function ModelsScreen({
     // catalogue, so it is listed once.
     for (const model of [
       ...customModels,
-      ...catalogue.filter(m => downloaded[m.id]),
+      ...hubCatalogue.filter(
+        m => downloaded[m.id] || isImportedModel(m),
+      ),
     ]) {
       if (seen.has(model.id)) continue;
       seen.add(model.id);
       models.push(model);
     }
     return models;
-  }, [customModels, catalogue, downloaded]);
+  }, [customModels, hubCatalogue, downloaded]);
 
   /** Favourited models from the whole catalogue (V2 section 06). */
   const favorites = useMemo(
-    () => catalogue.filter(m => favoriteIds.includes(m.id)),
-    [catalogue, favoriteIds],
+    () => hubCatalogue.filter(m => favoriteIds.includes(m.id)),
+    [hubCatalogue, favoriteIds],
   );
 
   const handleDownload = useCallback(
@@ -481,6 +553,29 @@ export function ModelsScreen({
             'a moment.',
         );
         return;
+      }
+
+      const networkDecision = evaluateDownloadNetwork(
+        settings.downloadNetworkPolicy,
+        await readNetworkConnection(),
+      );
+      if (!networkDecision.allowed) {
+        Alert.alert('Wi-Fi required', networkDecision.reason);
+        return;
+      }
+      if (networkDecision.requiresConfirmation) {
+        const confirmed = await new Promise<boolean>(resolve => {
+          Alert.alert(
+            'Use mobile data?',
+            `${networkDecision.reason} The model may be several GB.`,
+            [
+              { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+              { text: 'Download', onPress: () => resolve(true) },
+            ],
+            { cancelable: true, onDismiss: () => resolve(false) },
+          );
+        });
+        if (!confirmed) return;
       }
 
       const size = model.sizeBytes;
@@ -537,6 +632,13 @@ export function ModelsScreen({
             lastReceived = p.received;
             lastTotal = p.total || lastTotal;
             setProgress(prev => ({ ...prev, [key]: p }));
+            const now = Date.now();
+            if (now - (queueProgressAtRef.current[key] ?? 0) >= 1000) {
+              queueProgressAtRef.current[key] = now;
+              applyRecord(
+                makeQueueRecord(model, 'active', lastReceived, lastTotal),
+              );
+            }
           },
           {
             expectedSha256: model.sha256,
@@ -690,6 +792,7 @@ export function ModelsScreen({
       applyRecord,
       makeQueueRecord,
       settings.downloadSpeedLimitBps,
+      settings.downloadNetworkPolicy,
     ],
   );
 
@@ -956,7 +1059,84 @@ export function ModelsScreen({
           ) : null}
         </View>
 
-        {modelsTab === 'installed' ? (
+        <>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.hubSections}
+              keyboardShouldPersistTaps="handled"
+            >
+              {([
+                ['discover', 'Discover'],
+                ['recommended', 'Recommended'],
+                ['installed', 'Installed'],
+                ['downloads', 'Downloads'],
+                ['cloud', 'Cloud'],
+                ['favorites', 'Favorites'],
+                ['imported', 'Imported'],
+              ] as const).map(([key, label]) => (
+                <Pressable
+                  key={key}
+                  onPress={() => {
+                    const next = hubSection === key ? null : key;
+                    setHubSection(next);
+                    setModelsTab(
+                      key === 'cloud'
+                        ? 'remote'
+                        : key === 'installed'
+                          ? 'installed'
+                          : 'catalog',
+                    );
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Model Hub section: ${label}`}
+                  accessibilityState={{ selected: hubSection === key }}
+                  style={[
+                    styles.hubSectionChip,
+                    {
+                      backgroundColor: hubSection === key ? theme.accentWash : colors.field,
+                      borderColor: hubSection === key ? theme.accentBorder : theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.hubSectionText, { color: hubSection === key ? theme.accent : colors.secondary }]}>
+                    {label}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.hubSections}
+              keyboardShouldPersistTaps="handled"
+            >
+              {MODEL_FILTERS.map(filter => (
+                <Pressable
+                  key={filter.id}
+                  onPress={() => setModelFilter(filter.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Model filter: ${filter.label}`}
+                  accessibilityState={{ selected: modelFilter === filter.id }}
+                  style={[
+                    styles.hubSectionChip,
+                    {
+                      backgroundColor: modelFilter === filter.id ? theme.accentWash : colors.field,
+                      borderColor: modelFilter === filter.id ? theme.accentBorder : theme.border,
+                    },
+                  ]}
+                >
+                  <Text style={[styles.hubSectionText, { color: modelFilter === filter.id ? theme.accent : colors.secondary }]}>
+                    {filter.label}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+        </>
+
+        {modelsTab === 'installed' && !hubSection ? (
           <ListSection header="Settings">
             <ListRow
               title="Settings"
@@ -976,7 +1156,7 @@ export function ModelsScreen({
           </ListSection>
         ) : null}
 
-        {modelsTab === 'installed' ? (
+        {modelsTab === 'installed' && !hubSection ? (
           <>
         <ListSection header="Device">
           <ListRow
@@ -1020,6 +1200,23 @@ export function ModelsScreen({
           />
         </ListSection>
 
+        <ListSection header="Download network">
+          <IOSSegmented
+            value={settings.downloadNetworkPolicy}
+            options={[
+              { key: 'any', label: 'Any' },
+              { key: 'ask-mobile', label: 'Ask on mobile' },
+              { key: 'wifi-only', label: 'Wi-Fi only' },
+            ]}
+            onChange={(value: DownloadNetworkPolicy) =>
+              updateSettings({ downloadNetworkPolicy: value })
+            }
+          />
+          <Text style={[styles.cardNotes, { color: colors.secondary }]}>
+            Wi-Fi only fails closed when connectivity cannot be confirmed. Mobile-data confirmation is shown before a transfer.
+          </Text>
+        </ListSection>
+
         <ListSection>
           <ListRow
             title="Import a .gguf"
@@ -1039,34 +1236,52 @@ export function ModelsScreen({
           </>
         ) : null}
 
-        {modelsTab === 'catalog' ? (
+        {(
+          hubSection
+            ? hubSection !== 'downloads'
+            : modelsTab === 'catalog'
+        ) ? (
         <View style={styles.popularSection}>
           <Text style={[styles.popularTitle, { color: colors.secondary }]}>
-            Popular Models
+            {sectionTitle}
           </Text>
           {sorted.length ? (
-            sorted.map(model => (
-              <ModelCard
-                key={model.id}
-                favorite={favoriteIds.includes(model.id)}
-                onToggleFavorite={() => toggleFavorite(model.id)}
-                model={model}
-                theme={theme}
-                sizeBytes={model.sizeBytes}
-                usableRamBytes={
-                  device ? device.usableRamMb * 1024 * 1024 : undefined
-                }
-                downloaded={!!downloaded[model.id]}
-                progress={progress[downloadKeyFor(model)]}
-                paused={!!paused[downloadKeyFor(model)]}
-                active={selectedModel?.id === model.id && selectedModelReady}
-                onLoad={() => handleLoad(model)}
-                onDownload={() => handleDownload(model)}
-                onCancel={() => cancelDownload(model)}
-                onPause={() => pauseDownload(model)}
-                onDelete={downloaded[model.id] ? () => handleDelete(model) : undefined}
-              />
-            ))
+            sorted.map(model =>
+              model.cloud ? (
+                <CloudModelCard
+                  key={model.id}
+                  model={model}
+                  theme={theme}
+                  active={selectedModel?.id === model.id && selectedModelReady}
+                  onUse={() => handleLoad(model)}
+                />
+              ) : (
+                <ModelCard
+                  key={model.id}
+                  favorite={favoriteIds.includes(model.id)}
+                  onToggleFavorite={() => toggleFavorite(model.id)}
+                  model={model}
+                  theme={theme}
+                  sizeBytes={model.sizeBytes}
+                  usableRamBytes={
+                    device ? device.usableRamMb * 1024 * 1024 : undefined
+                  }
+                  downloaded={!!downloaded[model.id] || isImportedModel(model)}
+                  progress={progress[downloadKeyFor(model)]}
+                  paused={!!paused[downloadKeyFor(model)]}
+                  active={selectedModel?.id === model.id && selectedModelReady}
+                  onLoad={() => handleLoad(model)}
+                  onDownload={() => handleDownload(model)}
+                  onCancel={() => cancelDownload(model)}
+                  onPause={() => pauseDownload(model)}
+                  onDelete={
+                    downloaded[model.id] || isImportedModel(model)
+                      ? () => handleDelete(model)
+                      : undefined
+                  }
+                />
+              ),
+            )
           ) : (
             <Text style={[styles.empty, { color: theme.inkFaint }]}>
               {query
@@ -1080,7 +1295,7 @@ export function ModelsScreen({
 
         ) : null}
 
-        {modelsTab !== 'remote' ? (
+        {modelsTab !== 'remote' && !hubSection ? (
           <>
         {favorites.length ? (
           <ListSection header="Favorites">
@@ -1111,7 +1326,7 @@ export function ModelsScreen({
           </>
         ) : null}
 
-        {queue.length ? (
+        {queue.length && (!hubSection || hubSection === 'downloads') ? (
           <ListSection header="Downloads">
             {queue.map(record => {
               const label =
@@ -1126,6 +1341,11 @@ export function ModelsScreen({
                       : record.state === 'cancelled'
                         ? 'Stopped'
                         : 'Waiting';
+              const eta = formatDownloadEta(
+                record.received,
+                record.total,
+                progress[record.key]?.speed ?? 0,
+              );
               return (
                 <View key={record.key} style={styles.queueRow}>
                   <View style={styles.queueText}>
@@ -1141,7 +1361,9 @@ export function ModelsScreen({
                     >
                       {record.error
                         ? `${label} · ${record.error}`
-                        : label}
+                        : record.state === 'active' && eta
+                          ? `${label} · ${eta}`
+                          : label}
                     </Text>
                   </View>
                   {record.state === 'active' || record.state === 'paused' ? (
@@ -1200,7 +1422,7 @@ export function ModelsScreen({
           </ListSection>
         ) : null}
 
-        {modelsTab !== 'remote' ? (
+        {modelsTab !== 'remote' && !hubSection ? (
           <>
         {onDevice.length ? (
           <ListSection header="On this device">
@@ -1231,7 +1453,7 @@ export function ModelsScreen({
           </>
         ) : null}
 
-        {modelsTab === 'remote' ? (
+        {modelsTab === 'remote' && !hubSection ? (
           <ListSection header="API providers">
             <ListRow
               title="API providers"
@@ -1242,7 +1464,7 @@ export function ModelsScreen({
           </ListSection>
         ) : null}
 
-        {modelsTab === 'remote' ? (
+        {modelsTab === 'remote' && !hubSection ? (
           <>
         {cloudModels.length ? (
           <ListSection header="In the cloud">
@@ -1445,8 +1667,10 @@ function ModelCard({
 }) {
   const [detailsOpen, setDetailsOpen] = useState(true);
   const colors = evorezColors(theme);
-  const ramNeeded = Math.round(((sizeBytes ?? 0) / (1024 * 1024)) * 1.5);
-  const fit = fitRating(sizeBytes, usableRamBytes);
+  const fit = fitEstimate(sizeBytes, usableRamBytes, {
+    contextSize: 2048,
+  });
+  const ramNeeded = Math.round(fit.requiredBytes / (1024 * 1024));
   const imported = isImportedModel(model);
   const logoColor = model.family.includes('Qwen')
     ? '#3478F6'
@@ -1529,6 +1753,7 @@ function ModelCard({
             ) : null}
             {fit.level !== 'unknown' ? (
               <Text
+                accessibilityLabel={`${fit.label}. ${fit.assumptions.join(' ')}`}
                 style={[
                   styles.stat,
                   {
@@ -1735,6 +1960,9 @@ const styles = StyleSheet.create({
   queueDismiss: { padding: spacing.xs },
   safe: { flex: 1 },
   content: { padding: spacing.lg, paddingBottom: spacing.xxl },
+  hubSections: { gap: spacing.xs, paddingVertical: spacing.xs },
+  hubSectionChip: { minHeight: 44, justifyContent: 'center', paddingHorizontal: spacing.md, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth },
+  hubSectionText: { ...typography.caption, fontWeight: '600' },
 
   syncRow: {
     flexDirection: 'row',

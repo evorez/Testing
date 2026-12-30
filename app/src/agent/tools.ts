@@ -16,6 +16,13 @@ export type ToolContext = {
   sandboxRoot: string;
   /** Allow tools that hit the network. */
   allowNetwork: boolean;
+  /** Explicit per-turn approval for a new private file write. */
+  allowFileWrite?: boolean;
+  /** Explicit approval for external/destructive/cost actions. */
+  allowExternalActions?: boolean;
+  allowCostActions?: boolean;
+  /** Local knowledge passages, never a credential or unrestricted file root. */
+  knowledge?: Array<{ text: string; source?: string }>;
 };
 
 export type ToolSpec = {
@@ -28,6 +35,10 @@ export type ToolSpec = {
   };
   /** Runs the tool. Must never throw — return an error string instead. */
   run: (args: Record<string, any>, ctx: ToolContext) => Promise<string>;
+  /** Approval required before this tool can execute. */
+  approval?: 'file-write' | 'external' | 'destructive' | 'cost';
+  /** Safe to retry a failed read/GET; never true for side effects. */
+  idempotent?: boolean;
 };
 
 // ───────────────────────────── Calculator ─────────────────────────────
@@ -126,6 +137,7 @@ const calculator: ToolSpec = {
     },
     required: ['expression'],
   },
+  idempotent: true,
   run: async args => {
     const expression = String(args.expression ?? '');
     if (!expression.trim()) return 'Error: no expression provided.';
@@ -151,6 +163,7 @@ const currentDateTime: ToolSpec = {
       },
     },
   },
+  idempotent: true,
   run: async args => {
     try {
       const timezone = args.timezone ? String(args.timezone) : undefined;
@@ -214,6 +227,7 @@ const readTextFile: ToolSpec = {
     },
     required: ['path'],
   },
+  idempotent: true,
   run: async (args, ctx) => {
     const relative = String(args.path ?? '').replace(/^\/+/, '');
     const full = resolveWithinRoot(ctx.sandboxRoot, relative);
@@ -254,6 +268,8 @@ const webFetch: ToolSpec = {
     },
     required: ['url'],
   },
+  approval: 'external',
+  idempotent: true,
   run: async (args, ctx) => {
     if (!ctx.allowNetwork) {
       return 'Error: network tools are disabled. Ask the user to enable them in Settings.';
@@ -341,15 +357,181 @@ export function isPrivateHost(rawUrl: string): boolean {
   return false;
 }
 
+const convertUnits: ToolSpec = {
+  name: 'convert_units',
+  description: 'Convert a numeric temperature, distance or mass between explicitly named units.',
+  parameters: {
+    type: 'object',
+    properties: {
+      value: { type: 'number' },
+      from: { type: 'string' },
+      to: { type: 'string' },
+    },
+    required: ['value', 'from', 'to'],
+  },
+  idempotent: true,
+  run: async args => {
+    const value = Number(args.value);
+    const from = String(args.from ?? '').toLowerCase();
+    const to = String(args.to ?? '').toLowerCase();
+    if (!Number.isFinite(value)) return 'Error: value must be a finite number.';
+    const convert = (input: number): number | null => {
+      if (from === to) return input;
+      if (from === 'celsius' && to === 'fahrenheit') return input * 9 / 5 + 32;
+      if (from === 'fahrenheit' && to === 'celsius') return (input - 32) * 5 / 9;
+      if (from === 'km' && to === 'miles') return input * 0.621371;
+      if (from === 'miles' && to === 'km') return input * 1.609344;
+      if (from === 'kg' && to === 'pounds') return input * 2.2046226218;
+      if (from === 'pounds' && to === 'kg') return input / 2.2046226218;
+      return null;
+    };
+    const result = convert(value);
+    return result === null
+      ? `Error: unsupported conversion from ${from || 'unknown'} to ${to || 'unknown'}.`
+      : String(Number(result.toFixed(6)));
+  },
+};
+
+const jsonFormat: ToolSpec = {
+  name: 'json_format',
+  description: 'Validate and pretty-print a JSON text value without executing it.',
+  parameters: {
+    type: 'object',
+    properties: { text: { type: 'string' } },
+    required: ['text'],
+  },
+  idempotent: true,
+  run: async args => {
+    try {
+      const parsed = JSON.parse(String(args.text ?? ''));
+      const formatted = JSON.stringify(parsed, null, 2);
+      return formatted.length > 12000 ? `${formatted.slice(0, 12000)}\n… [truncated]` : formatted;
+    } catch (err) {
+      return `Error: invalid JSON: ${(err as Error).message}`;
+    }
+  },
+};
+
+function parseCsvLine(line: string): string[] {
+  const fields: string[] = [];
+  let current = '';
+  let quoted = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const char = line[i];
+    if (char === '"') {
+      if (quoted && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else quoted = !quoted;
+    } else if (char === ',' && !quoted) {
+      fields.push(current);
+      current = '';
+    } else current += char;
+  }
+  fields.push(current);
+  return fields;
+}
+
+const csvStats: ToolSpec = {
+  name: 'csv_stats',
+  description: 'Summarize a small CSV text safely: rows, columns and numeric column averages.',
+  parameters: {
+    type: 'object',
+    properties: { text: { type: 'string' } },
+    required: ['text'],
+  },
+  idempotent: true,
+  run: async args => {
+    const text = String(args.text ?? '');
+    if (!text.trim()) return 'Error: no CSV text provided.';
+    if (text.length > 100000) return 'Error: CSV input is too large for this tool.';
+    const lines = text.split(/\r?\n/).filter(line => line.trim());
+    if (!lines.length) return 'Error: no CSV rows found.';
+    const rows = lines.map(parseCsvLine);
+    const width = rows[0].length;
+    if (rows.some(row => row.length !== width)) return 'Error: CSV rows have different column counts.';
+    const averages = rows[0].map((header, index) => {
+      const values = rows.slice(1).map(row => Number(row[index])).filter(Number.isFinite);
+      return values.length ? `${header}: ${Number((values.reduce((a, b) => a + b, 0) / values.length).toFixed(4))}` : null;
+    }).filter(Boolean);
+    return `Rows: ${Math.max(0, rows.length - 1)}; columns: ${width}${averages.length ? `; averages — ${averages.join('; ')}` : ''}`;
+  },
+};
+
+const knowledgeSearch: ToolSpec = {
+  name: 'knowledge_search',
+  description: 'Search only the local knowledge passages explicitly provided to this turn.',
+  parameters: {
+    type: 'object',
+    properties: { query: { type: 'string' } },
+    required: ['query'],
+  },
+  idempotent: true,
+  run: async (args, ctx) => {
+    const query = String(args.query ?? '').trim().toLowerCase();
+    if (!query) return 'Error: no search query provided.';
+    const matches = (ctx.knowledge ?? []).filter(item => item.text.toLowerCase().includes(query)).slice(0, 5);
+    if (!matches.length) return 'No matching local knowledge passages.';
+    return matches.map(item => `${item.source ?? 'Local knowledge'}: ${item.text}`).join('\n');
+  },
+};
+
+const writeTextFile: ToolSpec = {
+  name: 'write_text_file',
+  description: 'Write a small UTF-8 note inside the app workspace after explicit file-write approval.',
+  parameters: {
+    type: 'object',
+    properties: {
+      path: { type: 'string' },
+      content: { type: 'string' },
+      overwrite: { type: 'boolean' },
+    },
+    required: ['path', 'content'],
+  },
+  approval: 'file-write',
+  run: async (args, ctx) => {
+    if (!ctx.allowFileWrite) return 'Error: explicit file-write approval is required.';
+    const relative = String(args.path ?? '').replace(/^\/+/, '');
+    const full = resolveWithinRoot(ctx.sandboxRoot, relative);
+    if (!full) return 'Error: path escapes the workspace.';
+    const content = String(args.content ?? '');
+    if (content.length > 8000) return 'Error: file content is limited to 8000 characters.';
+    const fs = require('../llama/fs');
+    if ((await fs.exists(full)) && args.overwrite !== true) {
+      return 'Error: file already exists; explicit overwrite approval is required.';
+    }
+    try {
+      await fs.writeFile(full, content, 'utf8');
+      return `Wrote ${relative}`;
+    } catch (err) {
+      return `Error: ${(err as Error).message}`;
+    }
+  },
+};
+
 export const TOOLS: ToolSpec[] = [
   calculator,
   currentDateTime,
   readTextFile,
   webFetch,
+  convertUnits,
+  jsonFormat,
+  csvStats,
+  knowledgeSearch,
+  writeTextFile,
 ];
 
-export function toolDefinitions(allowNetwork: boolean): any[] {
-  return TOOLS.filter(t => allowNetwork || t.name !== 'web_fetch').map(t => ({
+export function toolDefinitions(
+  allowNetwork: boolean,
+  ctx?: ToolContext,
+): any[] {
+  return TOOLS.filter(t => {
+    if (!allowNetwork && t.name === 'web_fetch') return false;
+    if (t.approval === 'file-write' && !ctx?.allowFileWrite) return false;
+    if (t.approval === 'external' && t.name !== 'web_fetch' && !ctx?.allowExternalActions) return false;
+    if (t.approval === 'cost' && !ctx?.allowCostActions) return false;
+    return true;
+  }).map(t => ({
     type: 'function',
     function: {
       name: t.name,
@@ -371,9 +553,27 @@ export async function runTool(
   if (tool.name === 'web_fetch' && !ctx.allowNetwork) {
     return 'Error: network tools are disabled.';
   }
+  if (tool.approval === 'file-write' && !ctx.allowFileWrite) {
+    return 'Error: explicit file-write approval is required.';
+  }
+  if (
+    tool.approval === 'external' &&
+    tool.name !== 'web_fetch' &&
+    !ctx.allowExternalActions
+  ) {
+    return 'Error: explicit external-action approval is required.';
+  }
+  if (tool.approval === 'cost' && !ctx.allowCostActions) {
+    return 'Error: explicit cost approval is required.';
+  }
   try {
     return await tool.run(args, ctx);
   } catch (err) {
     return `Error: ${(err as Error).message}`;
   }
+}
+
+/** Only reads and pure computations may be retried automatically. */
+export function toolSupportsRetry(name: string): boolean {
+  return TOOLS.find(tool => tool.name === name)?.idempotent === true;
 }

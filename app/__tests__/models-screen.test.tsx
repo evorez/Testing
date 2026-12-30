@@ -180,10 +180,14 @@ describe('the Models section', () => {
     }
   });
 
-  it('has no separate Discover section', async () => {
-    const { json } = await render(screen());
-    const texts = collectText(json);
+  it('exposes Discover as a section in the unified Model Hub', async () => {
+    const { tree } = await render(screen());
 
-    expect(texts).not.toContain('Discover');
+    // EV-REQ-022 supersedes the earlier merged-list-only assertion. The
+    // section is a control in the same screen, not a second screen or a
+    // separate catalogue.
+    expect(
+      findByLabel(tree.toJSON(), 'Model Hub section: Discover'),
+    ).toBeTruthy();
   });
 });

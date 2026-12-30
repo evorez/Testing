@@ -2,6 +2,7 @@ import * as fs from './fs';
 import { Platform } from 'react-native';
 import { hfResolveUrl } from './hf';
 import type { ModelEntry } from '../types';
+import { hasSplitGgufParts } from './ggufValidation';
 import {
   ifRangeValue,
   type DownloadValidator,
@@ -49,6 +50,15 @@ export async function ensureModelsDir(): Promise<void> {
 export function localPathFor(repo: string, file: string): string {
   const safe = `${repo.replace(/\//g, '__')}__${file.replace(/\//g, '__')}`;
   return `${MODELS_DIR}/${safe}`;
+}
+
+export const SPLIT_GGUF_ERROR =
+  'This GGUF is split across multiple files. Choose a complete single-file GGUF; split models are not loaded partially.';
+
+class DownloadRejectedError extends Error {}
+
+export function quarantinePathFor(repo: string, file: string): string {
+  return `${stagingPathFor(repo, file)}.quarantine`;
 }
 
 /**
@@ -149,6 +159,8 @@ export type DownloadProgress = {
   fraction: number;
   /** bytes/sec */
   speed: number;
+  /** Estimated seconds remaining; absent when the rate/total is unknown. */
+  etaSeconds?: number;
 };
 
 export type DownloadHandle = {
@@ -276,7 +288,14 @@ export function downloadModel(
 
   const listeners = new Set<(p: DownloadProgress) => void>();
   if (onProgress) listeners.add(onProgress);
-  const emit = (p: DownloadProgress) => listeners.forEach(l => l(p));
+  const emit = (p: DownloadProgress) => {
+    const etaSeconds =
+      p.total > 0 && p.received < p.total && p.speed > 0
+        ? Math.max(0, Math.ceil((p.total - p.received) / p.speed))
+        : undefined;
+    const next = { ...p, ...(etaSeconds === undefined ? {} : { etaSeconds }) };
+    listeners.forEach(listener => listener(next));
+  };
 
   const removePartial = async () => {
     try {
@@ -286,6 +305,26 @@ export function downloadModel(
       // hidden behind a successful Cancel/Delete message.
       if (await fs.exists(partial)) throw err;
     }
+  };
+
+  /** Keep rejected bytes out of the library without pretending they are a model. */
+  const quarantinePartial = async () => {
+    const quarantine = quarantinePathFor(repo, file);
+    try {
+      if (await fs.exists(quarantine)) await fs.unlink(quarantine);
+      await fs.moveFile(partial, quarantine);
+    } catch (quarantineError) {
+      // Leaving the partial in place is safer than deleting the only copy.
+      // The caller still fails; a later retry cannot commit it automatically.
+      throw new Error(
+        `The download was rejected, but its partial file could not be quarantined: ${fs.describeFsError(quarantineError)}`,
+      );
+    }
+  };
+
+  const rejectDownload = async (message: string): Promise<never> => {
+    await quarantinePartial();
+    throw new DownloadRejectedError(message);
   };
 
   const promise = (async () => {
@@ -430,10 +469,9 @@ export function downloadModel(
       // truncated data is discarded; transient connection failures above
       // deliberately retain the partial file for a safe Range retry.
       if (options?.expectedSizeBytes && written !== options.expectedSizeBytes) {
-        await removePartial();
-        throw new Error(
+        return rejectDownload(
           `The download is the wrong size (${written} bytes, expected ` +
-            `${options.expectedSizeBytes}). It was discarded — try again.`,
+            `${options.expectedSizeBytes}). It was quarantined — try again.`,
         );
       }
 
@@ -441,14 +479,38 @@ export function downloadModel(
       try {
         magic = await fs.read(partial, 4, 0, 'utf8');
       } catch (err) {
-        await removePartial();
-        throw new Error(`The downloaded file could not be read: ${fs.describeFsError(err)}`);
+        return rejectDownload(
+          `The downloaded file could not be read: ${fs.describeFsError(err)}`,
+        );
       }
       if (magic !== 'GGUF') {
-        await removePartial();
-        throw new Error(
-          'What arrived is not a GGUF model file, so it was discarded.',
+        return rejectDownload(
+          'What arrived is not a GGUF model file, so it was quarantined.',
         );
+      }
+
+      // Refuse split GGUF sets rather than loading only the first file.
+      // Check both the staging and final library locations; an unreadable
+      // directory is not evidence that a split set is safe.
+      const modelFileName = file.split('/').pop() ?? file;
+      const localName = localPathFor(repo, file).split('/').pop() ?? modelFileName;
+      for (const directory of [fs.DocumentDirectoryPath, MODELS_DIR]) {
+        let entries: fs.DirEntry[];
+        try {
+          entries = await fs.readDir(directory);
+        } catch (err) {
+          // Retain the partial for a later retry, but never commit without
+          // completing this safety check.
+          throw new Error(
+            `Could not verify that the download is a single GGUF file: ${fs.describeFsError(err)}`,
+          );
+        }
+        if (
+          hasSplitGgufParts(entries, modelFileName) ||
+          hasSplitGgufParts(entries, localName)
+        ) {
+          return rejectDownload(SPLIT_GGUF_ERROR);
+        }
       }
 
       if (options?.expectedSha256) {
@@ -456,17 +518,13 @@ export function downloadModel(
         try {
           actual = (await fs.hash(partial, 'sha256')).toLowerCase();
         } catch {
-          await removePartial();
-          throw new Error(
-            'The download could not be verified (hashing failed), so it ' +
-              'was discarded.',
+          return rejectDownload(
+            'The download could not be verified (hashing failed), so it was quarantined.',
           );
         }
         if (actual !== options.expectedSha256.toLowerCase()) {
-          await removePartial();
-          throw new Error(
-            'The downloaded file does not match the published hash, so ' +
-              'it was discarded. Try downloading it again.',
+          return rejectDownload(
+            'The downloaded file does not match the published hash, so it was quarantined. Try downloading it again.',
           );
         }
       }
@@ -474,33 +532,60 @@ export function downloadModel(
       // The directory may not exist after all — now it has to.
       await ensureModelsDir();
 
+      // Never unlink a library file to make room for a download. A second
+      // writer or an imported file must win the race honestly; our staged
+      // file is quarantined and the existing model is left untouched.
       if (await fs.exists(destination)) {
-        try {
-          await fs.unlink(destination);
-        } catch {
-          // ignore
-        }
+        return rejectDownload(
+          'A model already exists at this destination. It was left untouched; the new download was quarantined.',
+        );
       }
 
       try {
         await fs.moveFile(partial, destination);
-      } catch (err) {
-        // A rename cannot cross filesystems, and it fails when the
-        // destination's folder is missing. Copying by hand says so much
-        // more clearly than the native error does.
+        return destination;
+      } catch (moveError) {
+        if (moveError instanceof DownloadRejectedError) throw moveError;
+        if (await fs.exists(destination)) {
+          return rejectDownload(
+            'A model already exists at this destination. It was left untouched; the new download was quarantined.',
+          );
+        }
+
+        // Some filesystems cannot rename across directories. Stage the
+        // fallback copy under a non-model name and rename that atomically;
+        // never copy directly over a library destination.
+        const commitPath = `${destination}.commit`;
         try {
-          await fs.copyFile(partial, destination);
-          await removePartial();
-        } catch {
-          await removePartial();
+          if (await fs.exists(commitPath)) await fs.unlink(commitPath);
+          await fs.copyFile(partial, commitPath);
+          if (await fs.exists(destination)) {
+            return rejectDownload(
+              'A model already exists at this destination. It was left untouched; the new download was quarantined.',
+            );
+          }
+          await fs.moveFile(commitPath, destination);
+          try {
+            await removePartial();
+          } catch {
+            // The destination is already complete; a leftover .part is not
+            // loadable and can be removed by the next cleanup pass.
+          }
+          return destination;
+        } catch (commitError) {
+          if (commitError instanceof DownloadRejectedError) throw commitError;
+          if (await fs.exists(destination)) {
+            return rejectDownload(
+              'A model already exists at this destination. It was left untouched; the new download was quarantined.',
+            );
+          }
           throw new Error(
-            `The model downloaded but could not be saved to this device. ` +
-              fs.describeFsError(err),
+            `The model downloaded but could not be saved atomically. ${fs.describeFsError(commitError)} The partial file was retained for retry.`,
           );
         }
       }
-      return destination;
     } catch (err) {
+      if (err instanceof DownloadRejectedError) throw err;
       if (cancelled || (err instanceof Error && err.message === 'Download cancelled')) {
         try {
           await removePartial();
