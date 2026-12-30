@@ -7,7 +7,7 @@ import {
   View,
 } from 'react-native';
 import { EvorezRow, EvorezSection } from '../components/EvorezUI';
-import { Icon, type IconName } from '../components/Icon';
+import { Icon } from '../components/Icon';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing } from '../theme';
 import { type SettingsCategory } from './settingsCategories';
@@ -15,7 +15,7 @@ import { type SettingsCategory } from './settingsCategories';
 type HomeItem = {
   title: string;
   detail?: string;
-  icon: IconName;
+  icon: import('../components/Icon').IconName;
   category?: SettingsCategory;
   action?: () => void;
 };
@@ -25,7 +25,10 @@ type HomeGroup = {
   items: HomeItem[];
 };
 
-/** The Settings index: five destinations, with every existing route kept. */
+/**
+ * A small, intentional Settings index. Every visible destination has a real
+ * route or action; legacy routes remain available without duplicate cards.
+ */
 export function SettingsHome({
   onOpenCategory,
   onOpenModels,
@@ -53,11 +56,37 @@ export function SettingsHome({
         ],
       },
       {
+        title: 'Models',
+        items: [
+          ...(onOpenModels
+            ? [
+                {
+                  title: 'Local models',
+                  detail: 'Downloaded and imported GGUF models',
+                  icon: 'cpu' as const,
+                  action: onOpenModels,
+                },
+              ]
+            : []),
+          { title: 'Cloud models', icon: 'cloud', category: 'cloud' },
+          ...(onOpenCloud
+            ? [
+                {
+                  title: 'API providers',
+                  icon: 'key' as const,
+                  action: onOpenCloud,
+                },
+              ]
+            : []),
+          { title: 'Cloud spending', icon: 'cloud', category: 'spending' },
+        ],
+      },
+      {
         title: 'Model & Performance',
         items: [
           {
             title: 'Model settings',
-            detail: 'Generation · Performance · Benchmarks · Context · Model Doctor',
+            detail: 'Profiles · Generation · Model memory · Context · Model Doctor',
             icon: 'cpu',
             category: 'modelPerformance',
           },
@@ -67,33 +96,19 @@ export function SettingsHome({
         title: 'Personal',
         items: [
           { title: 'Appearance', icon: 'sparkle', category: 'appearance' },
-        ],
-      },
-      {
-        title: 'AI & Models',
-        items: [
-          { title: 'Local models', icon: 'cpu', action: onOpenModels },
-          { title: 'Cloud models', icon: 'cloud', category: 'cloud' },
-          ...(onOpenCloud
-            ? [{ title: 'API providers', icon: 'key' as const, action: onOpenCloud }]
-            : []),
-          { title: 'Cloud spending', icon: 'cloud', category: 'spending' },
-        ],
-      },
-      {
-        title: 'Intelligence',
-        items: [
           { title: 'Voice', icon: 'speaker', category: 'voice' },
           { title: 'Knowledge', icon: 'document', category: 'knowledge' },
-          { title: 'Model memory', icon: 'cpu', category: 'modelMemory' },
         ],
       },
       {
         title: 'System',
         items: [
-          { title: 'App preferences', icon: 'sliders', category: 'app' },
-          { title: 'Notifications', icon: 'bell', category: 'app' },
-          { title: 'Remote access', icon: 'shield', category: 'app' },
+          {
+            title: 'System',
+            detail: 'Notifications · Remote access',
+            icon: 'sliders',
+            category: 'app',
+          },
         ],
       },
       {
@@ -113,7 +128,9 @@ export function SettingsHome({
       .map(group => ({
         ...group,
         items: group.items.filter(item =>
-          `${group.title} ${item.title}`.toLowerCase().includes(q),
+          `${group.title} ${item.title} ${item.detail ?? ''}`
+            .toLowerCase()
+            .includes(q),
         ),
       }))
       .filter(group => group.items.length > 0);
@@ -188,6 +205,16 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginBottom: spacing.xl,
   },
-  searchInput: { flex: 1, minWidth: 0, paddingVertical: spacing.sm, fontSize: 16 },
-  empty: { fontSize: 15, lineHeight: 22, paddingVertical: spacing.xl, textAlign: 'center' },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: spacing.sm,
+    fontSize: 16,
+  },
+  empty: {
+    fontSize: 15,
+    lineHeight: 22,
+    paddingVertical: spacing.xl,
+    textAlign: 'center',
+  },
 });

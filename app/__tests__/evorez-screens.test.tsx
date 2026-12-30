@@ -77,7 +77,11 @@ describe('Evorez Ai reference screens', () => {
   });
 
   it('groups assistant and model settings without removed support sections', async () => {
-    const { json } = await render(withProviders(<SettingsScreen />));
+    const { json } = await render(
+      withProviders(
+        <SettingsScreen onOpenModels={() => {}} onOpenCloud={() => {}} />,
+      ),
+    );
     const texts = collectText(json);
 
     expect(texts).toEqual(
@@ -87,17 +91,19 @@ describe('Evorez Ai reference screens', () => {
         'Agent mode · Agents · Persona · Personal memory',
         'Model & Performance',
         'Model settings',
-        'Generation · Performance · Benchmarks · Context · Model Doctor',
+        'Profiles · Generation · Model memory · Context · Model Doctor',
         'Personal',
-        'AI & Models',
-        'Intelligence',
-        'App preferences',
+        'Models',
+        'System',
         'Appearance',
         'Local models',
         'Cloud models',
         'About Evorez Ai',
       ]),
     );
+    expect(texts).not.toContain('App preferences');
+    expect(texts).not.toContain('AI & Models');
+    expect(texts).not.toContain('Intelligence');
     expect(texts).not.toContain('Support & Legal');
     expect(texts).not.toContain('Community');
     expect(texts).not.toContain('Share the app');
@@ -154,7 +160,7 @@ describe('Evorez Ai reference screens', () => {
     expect(texts).not.toContain('Generation');
   });
 
-  it('shows generation, performance, benchmarks, context, and doctor together', async () => {
+  it('puts profiles first and keeps model memory inside Model & Performance', async () => {
     const { json } = await render(
       withProviders(<SettingsScreen category="modelPerformance" />),
     );
@@ -164,10 +170,14 @@ describe('Evorez Ai reference screens', () => {
       expect.arrayContaining([
         'Generation',
         'Performance',
+        'Model memory',
         'Benchmark',
         'Context',
         'Model Doctor',
       ]),
+    );
+    expect(texts.indexOf('Performance')).toBeLessThan(
+      texts.indexOf('Generation'),
     );
     expect(texts).not.toContain('Persona');
   });

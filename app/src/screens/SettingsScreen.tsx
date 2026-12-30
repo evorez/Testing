@@ -594,7 +594,7 @@ export function SettingsScreen({
           ) : null}
           {activeCategory !== 'home' ? (
             <SettingsSections category={activeCategory}>
-        <EvorezSection title="App">
+        <EvorezSection title="System">
           <EvorezRow
             title="Notifications"
             icon="bell"
@@ -729,7 +729,11 @@ export function SettingsScreen({
         </ListSection>
 
         <ListSection header="Performance">
-          <View style={styles.profileRow}>
+          <View
+            style={styles.profileRow}
+            accessibilityRole="radiogroup"
+            accessibilityLabel="Performance profile"
+          >
             {PERF_PROFILES.map(profile => {
               const selected = settings.perfProfile === profile.id;
               return (
@@ -737,11 +741,15 @@ export function SettingsScreen({
                   key={profile.id}
                   onPress={() =>
                     updateSettings({
-                      ...applyProfile(profile.id, device?.cores),
+                      ...applyProfile(
+                        profile.id,
+                        device?.cores,
+                        device?.usableRamMb,
+                      ),
                       perfProfile: profile.id,
                     })
                   }
-                  accessibilityRole="button"
+                  accessibilityRole="radio"
                   accessibilityLabel={`${profile.label} profile`}
                   accessibilityState={{ selected }}
                   style={[
@@ -765,34 +773,16 @@ export function SettingsScreen({
                 </Pressable>
               );
             })}
-            <View
-              style={[
-                styles.profileChip,
-                {
-                  borderColor: theme.border,
-                  backgroundColor:
-                    settings.perfProfile === 'custom'
-                      ? theme.accentWash
-                      : theme.surface,
-                },
-              ]}
-              accessibilityLabel="Custom profile — sliders below set the values"
-            >
-              <Text
-                style={[
-                  styles.profileChipText,
-                  {
-                    color:
-                      settings.perfProfile === 'custom'
-                        ? theme.accent
-                        : theme.inkSoft,
-                  },
-                ]}
-              >
-                Custom
-              </Text>
-            </View>
           </View>
+          {settings.perfProfile === 'custom' ? (
+            <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+              Custom — your manual values are preserved.
+            </Text>
+          ) : null}
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            Profiles change the next local model load; active generation and
+            cloud spending stay unchanged.
+          </Text>
           <IOSSlider
             label="Context size"
             value={settings.contextSize}
@@ -1568,7 +1558,7 @@ export function SettingsScreen({
           />
         </ListSection>
 
-        <ListSection header="Memory">
+        <ListSection header="Model memory">
           <ListRow
             title={
               engineStatus.state === 'ready'

@@ -129,15 +129,9 @@ export function EvorezRow({
         </Text>
       ) : null}
       {children}
-      {accessory ??
-        (onPress || external ? (
-          <Icon
-            name={external ? 'chevronRight' : 'chevronRight'}
-            size={18}
-            color={colors.tertiary}
-            style={external ? styles.externalChevron : undefined}
-          />
-        ) : null)}
+      {/* Settings rows communicate interactivity through press feedback,
+          grouping and typography rather than disclosure chevrons. */}
+      {accessory}
     </View>
   );
 
@@ -147,6 +141,7 @@ export function EvorezRow({
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={title}
+      accessibilityHint={external ? 'Opens an external link' : undefined}
       style={({ pressed }) => pressed && { opacity: 0.65 }}
     >
       {content}
@@ -219,5 +214,4 @@ const styles = StyleSheet.create({
     paddingVertical: 3,
   },
   badgeText: { fontSize: 13, lineHeight: 17, fontWeight: '500' },
-  externalChevron: { transform: [{ rotate: '-45deg' }] },
 });

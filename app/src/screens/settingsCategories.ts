@@ -27,7 +27,9 @@ export const SETTINGS_CATEGORY_TITLES: Record<SettingsCategory, string> = {
   persona: 'Persona',
   agents: 'Agents',
   agentMode: 'Agent mode',
-  app: 'App preferences',
+  // Keep the old route valid for deep links, but do not present it as a
+  // duplicate App Preferences destination in the redesigned index.
+  app: 'System',
   appearance: 'Appearance',
   cloud: 'Cloud models',
   spending: 'Cloud spending',
@@ -46,18 +48,20 @@ export const SETTINGS_CATEGORY_TITLES: Record<SettingsCategory, string> = {
 };
 
 /**
- * Sections shown by each consolidated destination. The original category
- * routes remain valid so existing deep links and callers keep working.
+ * Sections shown by each consolidated destination. The order is also the
+ * visual order: Model & Performance starts with the three runtime profiles.
+ * Original category routes remain valid for existing deep links/callers.
  */
 export const SETTINGS_CATEGORY_SECTIONS: Partial<
   Record<SettingsCategory, SettingsCategory[]>
 > = {
   assistant: ['agentMode', 'agents', 'persona', 'memory'],
   modelPerformance: [
-    'generation',
     'performance',
-    'benchmark',
+    'generation',
+    'modelMemory',
     'context',
+    'benchmark',
     'doctor',
   ],
 };
@@ -65,6 +69,7 @@ export const SETTINGS_CATEGORY_SECTIONS: Partial<
 /** Existing section headings are mapped to their destination, not scrolled to. */
 export const SETTINGS_SECTION_ROUTES: Record<string, SettingsCategory> = {
   App: 'app',
+  System: 'app',
   Appearance: 'appearance',
   'Cloud models': 'cloud',
   'Cloud spending': 'spending',
@@ -81,5 +86,6 @@ export const SETTINGS_SECTION_ROUTES: Record<string, SettingsCategory> = {
   'Personal memory': 'memory',
   Context: 'context',
   Memory: 'modelMemory',
+  'Model memory': 'modelMemory',
   About: 'about',
 };

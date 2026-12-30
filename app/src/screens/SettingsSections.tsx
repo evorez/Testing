@@ -9,14 +9,7 @@ import {
   type SettingsCategory,
 } from './settingsCategories';
 
-/**
- * Pick one existing settings section for the current route.
- *
- * The section bodies stay in SettingsScreen so their state and behaviour are
- * preserved, while the router prevents the old all-sections page from being
- * rendered. Only actual section containers are inspected; rows with similar
- * titles cannot accidentally become routes.
- */
+/** Pick one existing settings section for the current route. */
 function routeFor(node: React.ReactNode): SettingsCategory | null {
   if (!React.isValidElement(node)) return null;
   const props = node.props as {
@@ -49,15 +42,25 @@ export function SettingsSections({
   children: React.ReactNode;
 }) {
   const groupedRoutes = SETTINGS_CATEGORY_SECTIONS[category] ?? [];
+  const childArray = React.Children.toArray(children);
+  // A consolidated destination is an ordered composition, not merely a
+  // filter. This keeps Performance profiles at the top of Model Settings.
+  const orderedChildren = groupedRoutes.length
+    ? groupedRoutes.flatMap(route =>
+        childArray.filter(child => routeFor(child) === route),
+      )
+    : childArray;
 
   return (
     <>
-      {React.Children.map(children, child => {
+      {orderedChildren.map((child, index) => {
         const route = routeFor(child);
-        return route === category ||
-          (route !== null && groupedRoutes.includes(route))
-          ? child
-          : null;
+        const visible =
+          route === category ||
+          (route !== null && groupedRoutes.includes(route));
+        if (!visible) return null;
+        const key = React.isValidElement(child) ? child.key ?? index : index;
+        return <React.Fragment key={key}>{child}</React.Fragment>;
       })}
     </>
   );

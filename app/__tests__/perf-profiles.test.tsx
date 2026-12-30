@@ -1,12 +1,6 @@
 /**
- * Performance profiles (V2 section 08 / EV-REQ-024.1-.2).
- *
- *   1. Profiles bundle only the settings that really change
- *      inference here (threads/context/max tokens); thread asks
- *      clamp to cores and to the engine's own cap of 8.
- *   2. Inference of the label for pre-profile settings is exact —
- *      matching values earn the name, anything else is Custom.
- *   3. Settings migration: stored profile wins; absent infers.
+ * Three real runtime profiles, device-safe values, and lossless migration
+ * of the older Balanced/Maximum labels.
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -25,39 +19,60 @@ beforeEach(() => {
 });
 
 describe('applyProfile', () => {
-  it('bundles threads, context and max tokens', () => {
+  it('bundles only threads, context and max tokens', () => {
     expect(applyProfile('battery-saver', 8)).toEqual({
       threads: 2,
       contextSize: 1024,
       maxTokens: 256,
     });
-    expect(applyProfile('maximum', 8)).toEqual({
-      threads: 8,
-      contextSize: 8192,
-      maxTokens: 2048,
+    expect(applyProfile('performance', 8)).toEqual({
+      threads: 6,
+      contextSize: 4096,
+      maxTokens: 1024,
     });
+    expect(applyProfile('default', 8)).not.toHaveProperty('temperature');
+    expect(applyProfile('default', 8)).not.toHaveProperty('topP');
   });
 
   it('never asks for more threads than the device has cores', () => {
-    expect(applyProfile('maximum', 4).threads).toBe(4);
     expect(applyProfile('performance', 2).threads).toBe(2);
+    // Deprecated inputs remain safe for old callers, but are not UI options.
+    expect(applyProfile('maximum', 4).threads).toBe(4);
   });
 
-  it('has four named profiles plus the implicit custom', () => {
+  it('reduces context and threads on low-RAM devices', () => {
+    const lowRam = applyProfile('performance', 8, 1536);
+    expect(lowRam.threads).toBe(2);
+    expect(lowRam.contextSize).toBe(1024);
+    expect(lowRam.maxTokens).toBeLessThanOrEqual(lowRam.contextSize);
+
+    const mediumRam = applyProfile('performance', 8, 3072);
+    expect(mediumRam.threads).toBe(4);
+    expect(mediumRam.contextSize).toBe(2048);
+  });
+
+  it('has exactly three named profiles plus the custom state', () => {
     expect(PERF_PROFILES.map(p => p.id)).toEqual([
       'battery-saver',
-      'balanced',
+      'default',
       'performance',
-      'maximum',
+    ]);
+    expect(PERF_PROFILES.map(p => p.label)).toEqual([
+      'Battery Saver',
+      'Default',
+      'Performance',
     ]);
   });
 });
 
 describe('inferProfile + isPerfProfileId', () => {
-  it('names exact preset matches only', () => {
+  it('names exact current preset matches only', () => {
     expect(inferProfile({ threads: 4, contextSize: 2048, maxTokens: 512 })).toBe(
-      'balanced',
+      'default',
     );
+    expect(
+      inferProfile({ threads: 6, contextSize: 4096, maxTokens: 1024 }),
+    ).toBe('performance');
     expect(inferProfile({ threads: 4, contextSize: 2048, maxTokens: 999 })).toBe(
       'custom',
     );
@@ -66,19 +81,21 @@ describe('inferProfile + isPerfProfileId', () => {
     );
   });
 
-  it('validates stored ids strictly', () => {
+  it('validates current stored ids strictly', () => {
     expect(isPerfProfileId('performance')).toBe(true);
+    expect(isPerfProfileId('default')).toBe(true);
+    expect(isPerfProfileId('balanced')).toBe(false);
     expect(isPerfProfileId('turbo')).toBe(false);
     expect(isPerfProfileId(undefined)).toBe(false);
   });
 });
 
 describe('settings migration', () => {
-  it('infers balanced for untouched defaults, custom for tuned values', async () => {
+  it('infers Default for untouched defaults and Custom for tuned values', async () => {
     mock.getItem.mockImplementation(async () =>
       JSON.stringify({ threads: 4, contextSize: 2048, maxTokens: 512 }),
     );
-    expect((await loadSettings()).perfProfile).toBe('balanced');
+    expect((await loadSettings()).perfProfile).toBe('default');
 
     mock.getItem.mockImplementation(async () =>
       JSON.stringify({ threads: 5, contextSize: 2048, maxTokens: 512 }),
@@ -86,13 +103,59 @@ describe('settings migration', () => {
     expect((await loadSettings()).perfProfile).toBe('custom');
   });
 
-  it('keeps a stored profile even when values drift', async () => {
+  it('keeps a current stored profile and its drifted numeric values', async () => {
     mock.getItem.mockImplementation(async () =>
-      JSON.stringify({ perfProfile: 'maximum', threads: 3 }),
+      JSON.stringify({ perfProfile: 'performance', threads: 3 }),
     );
     const loaded = await loadSettings();
-    expect(loaded.perfProfile).toBe('maximum');
+    expect(loaded.perfProfile).toBe('performance');
     expect(loaded.threads).toBe(3);
+  });
+
+  it('migrates legacy Balanced without changing customized values', async () => {
+    mock.getItem.mockImplementation(async () =>
+      JSON.stringify({
+        perfProfile: 'balanced',
+        threads: 4,
+        contextSize: 2048,
+        maxTokens: 512,
+      }),
+    );
+    expect((await loadSettings()).perfProfile).toBe('default');
+
+    mock.getItem.mockImplementation(async () =>
+      JSON.stringify({
+        perfProfile: 'balanced',
+        threads: 5,
+        contextSize: 3072,
+        maxTokens: 768,
+      }),
+    );
+    const tuned = await loadSettings();
+    expect(tuned.perfProfile).toBe('custom');
+    expect(tuned).toMatchObject({
+      threads: 5,
+      contextSize: 3072,
+      maxTokens: 768,
+    });
+  });
+
+  it('turns legacy Maximum into Custom instead of resetting its values', async () => {
+    mock.getItem.mockImplementation(async () =>
+      JSON.stringify({
+        perfProfile: 'maximum',
+        threads: 8,
+        contextSize: 8192,
+        maxTokens: 2048,
+      }),
+    );
+    const loaded = await loadSettings();
+    expect(loaded.perfProfile).toBe('custom');
+    expect(loaded).toMatchObject({
+      threads: 8,
+      contextSize: 8192,
+      maxTokens: 2048,
+    });
   });
 });
 
@@ -110,7 +173,7 @@ import {
 } from '../test-utils/render';
 
 describe('profile chips in Settings', () => {
-  it('apply the bundle and name the unavailable controls honestly', async () => {
+  it('shows three profiles and applies a real bundle safely', async () => {
     const api: { current?: ReturnType<typeof useApp> } = {};
     function Probe() {
       api.current = useApp();
@@ -128,8 +191,10 @@ describe('profile chips in Settings', () => {
 
     const texts = collectText(tree.toJSON()).join(' ');
     expect(texts).toContain('Battery Saver');
-    expect(texts).toContain('Maximum');
-    expect(texts).toContain('Custom');
+    expect(texts).toContain('Default');
+    expect(texts).toContain('Performance');
+    expect(texts).not.toContain('Maximum');
+    expect(texts).not.toContain('Custom — your manual values');
     // Controls this build cannot offer say so, with reasons.
     expect(texts).toContain('KV cache quantisation');
     expect(texts).toContain('Not supported by this llama.cpp build.');

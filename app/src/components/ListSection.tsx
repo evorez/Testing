@@ -103,7 +103,7 @@ export function ListRow({
   onPress?: () => void;
   /** Draws the label in the destructive colour. */
   destructive?: boolean;
-  /** Replaces the trailing chevron with something else. */
+  /** Optional trailing control; rows do not add disclosure chevrons. */
   accessory?: React.ReactNode;
   /** The last row of a group has no separator under it. */
   last?: boolean;
@@ -154,10 +154,7 @@ export function ListRow({
 
       {children}
 
-      {accessory ??
-        (onPress ? (
-          <Icon name="chevronRight" size={15} color={theme.inkFaint} />
-        ) : null)}
+      {accessory}
     </View>
   );
 

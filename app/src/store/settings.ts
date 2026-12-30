@@ -4,8 +4,7 @@ import type { ModelEntry } from '../types';
 import type { DisclosureScope } from '../agent/quotes';
 import { isChatMode, resolveMode } from '../agent/modes';
 import {
-  inferProfile,
-  isPerfProfileId,
+  migrateStoredProfile,
   type PerfProfileId,
 } from '../llama/perfProfiles';
 import {
@@ -148,7 +147,7 @@ export const DEFAULT_PERSISTED: PersistedSettings = {
   dailyLimitUsd: 0,
   downloadSpeedLimitBps: 0,
   downloadNetworkPolicy: 'any',
-  perfProfile: 'balanced',
+  perfProfile: 'default',
   activeAgentId: null,
   memoryEnabled: false,
   activeDocumentId: null,
@@ -231,25 +230,24 @@ export async function loadSettings(): Promise<PersistedSettings> {
         parsed.cloudScope === 'full-thread'
           ? parsed.cloudScope
           : 'message-quote',
-      // Saved before profiles existed: earn the name only on an
-      // exact preset match, otherwise the honest label is Custom.
-      perfProfile: isPerfProfileId(parsed.perfProfile)
-        ? parsed.perfProfile
-        : inferProfile({
-            threads: Math.round(
-              clamp(parsed.threads ?? DEFAULT_PERSISTED.threads, 1, 16),
-            ),
-            contextSize: Math.round(
-              clamp(
-                parsed.contextSize ?? DEFAULT_PERSISTED.contextSize,
-                512,
-                32768,
-              ),
-            ),
-            maxTokens: Math.round(
-              clamp(parsed.maxTokens ?? DEFAULT_PERSISTED.maxTokens, 32, 4096),
-            ),
-          }),
+      // Migrate profile labels without rewriting numeric preferences.
+      // Legacy Balanced maps to Default only when its exact preset is
+      // present; legacy Maximum becomes an honest Custom state.
+      perfProfile: migrateStoredProfile(parsed.perfProfile, {
+        threads: Math.round(
+          clamp(parsed.threads ?? DEFAULT_PERSISTED.threads, 1, 16),
+        ),
+        contextSize: Math.round(
+          clamp(
+            parsed.contextSize ?? DEFAULT_PERSISTED.contextSize,
+            512,
+            32768,
+          ),
+        ),
+        maxTokens: Math.round(
+          clamp(parsed.maxTokens ?? DEFAULT_PERSISTED.maxTokens, 32, 4096),
+        ),
+      }),
       // Modes (V2 section 13): explicit chatMode wins; legacy
       // agentMode booleans resolve to agent/chat so saved
       // behaviour survives the upgrade unchanged.
