@@ -78,6 +78,27 @@ describe('tool registry', () => {
     expect(out).toContain('network tools are disabled');
   });
 
+  it('searches only knowledge explicitly supplied for the current agent', async () => {
+    const out = await runTool(
+      'knowledge_search',
+      { query: 'Kashmir' },
+      {
+        ...ctx,
+        knowledge: [
+          { text: 'Kashmir notes for agent A', source: 'A.txt' },
+        ],
+      },
+    );
+    // The tool receives an already scoped list; it has no library fallback.
+    expect(out).toContain('A.txt');
+    expect(
+      await runTool('knowledge_search', { query: 'Other private' }, {
+        ...ctx,
+        knowledge: [{ text: 'Kashmir notes for agent A', source: 'A.txt' }],
+      }),
+    ).toContain('No matching local knowledge passages');
+  });
+
   it('rejects unknown tools', async () => {
     const out = await runTool('rm_rf', { path: '/' }, ctx);
     expect(out).toContain('unknown tool');

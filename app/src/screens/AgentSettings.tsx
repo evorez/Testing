@@ -8,31 +8,52 @@ import {
   View,
 } from 'react-native';
 import { useApp } from '../store/AppContext';
-import { BUILTIN_AGENTS } from '../store/agents';
+import {
+  AGENT_AVATARS,
+  BUILTIN_AGENTS,
+  type AgentAvatar,
+} from '../store/agents';
+import type { AgentImportDraft } from '../store/agentPortable';
+import {
+  exportAgent,
+  importAgentFile,
+  shareAgent,
+} from '../store/agentPortableIO';
 import { useTheme } from '../theme/ThemeProvider';
 import { radius, spacing, typography } from '../theme';
 import { IOSSlider } from '../components/IOSSlider';
 import { IOSSwitch } from '../components/IOSSwitch';
 import { ListRow, ListSection } from '../components/ListSection';
 import { AssistantAvatar } from '../components/AssistantAvatar';
+import { Icon } from '../components/Icon';
 
 /** Collapsed agent cards with an explicit, small-screen-safe editor. */
 export function AgentSettings() {
   const theme = useTheme();
   const {
     agents,
+    conversations,
     settings,
     updateSettings,
     updateAgentAction,
     duplicateAgentAction,
+    importAgentAction,
     deleteAgentAction,
     restoreBuiltinAgentsAction,
   } = useApp();
   const [editingAgentId, setEditingAgentId] = useState<string | null>(null);
+  const [importDraft, setImportDraft] = useState<AgentImportDraft | null>(null);
+  const [importReview, setImportReview] = useState({
+    allowNetworkTools: false,
+    allowMemory: false,
+  });
+  const [importBusy, setImportBusy] = useState(false);
   const [draft, setDraft] = useState({
     name: '',
+    description: '',
     personality: '',
     instructions: '',
+    avatar: null as AgentAvatar | null,
     tempOn: false,
     temp: 0.7,
     modelId: '',
@@ -49,8 +70,10 @@ export function AgentSettings() {
     setEditingAgentId(id);
     setDraft({
       name: agent.name,
+      description: agent.description,
       personality: agent.personality,
       instructions: agent.instructions,
+      avatar: agent.avatar ?? null,
       tempOn: agent.temperature != null,
       temp: agent.temperature ?? settings.temperature,
       modelId: agent.modelId ?? '',
@@ -70,8 +93,10 @@ export function AgentSettings() {
     }
     updateAgentAction(editingAgentId, {
       name: draft.name,
+      description: draft.description,
       personality: draft.personality,
       instructions: draft.instructions,
+      avatar: draft.avatar,
       temperature: draft.tempOn ? draft.temp : null,
       modelId: draft.modelId.trim(),
       voiceLocale: draft.voiceLocale.trim(),
@@ -83,13 +108,72 @@ export function AgentSettings() {
     setEditingAgentId(null);
   };
 
+  const chooseImport = async () => {
+    setImportBusy(true);
+    try {
+      const result = await importAgentFile();
+      if (!result.ok) {
+        Alert.alert('Import not enabled', result.error);
+        return;
+      }
+      // Parsing only creates a review draft. Nothing is added to agents yet.
+      setImportDraft(result.draft);
+      setImportReview({ allowNetworkTools: false, allowMemory: false });
+    } catch (error) {
+      Alert.alert('Import not enabled', (error as Error).message);
+    } finally {
+      setImportBusy(false);
+    }
+  };
+
+  const confirmImport = () => {
+    if (!importDraft) return;
+    const result = importAgentAction(importDraft, {
+      ...importReview,
+      confirmed: true,
+    });
+    if (!result.ok) {
+      Alert.alert('Import not enabled', result.error);
+      return;
+    }
+    setImportDraft(null);
+    setImportReview({ allowNetworkTools: false, allowMemory: false });
+    Alert.alert(
+      'Agent imported',
+      `${result.agent.name} was added with the reviewed permissions.`,
+    );
+  };
+
+  const exportOne = async (agent: (typeof agents)[number]) => {
+    try {
+      await exportAgent(agent);
+      Alert.alert('Agent exported', 'The secret-free definition was saved.');
+    } catch (error) {
+      Alert.alert('Export failed', (error as Error).message);
+    }
+  };
+
+  const shareOne = async (agent: (typeof agents)[number]) => {
+    try {
+      await shareAgent(agent);
+    } catch (error) {
+      Alert.alert('Share failed', (error as Error).message);
+    }
+  };
+
   const confirmDelete = (id: string, name: string) => {
     const builtin = agents.some(agent => agent.id === id && agent.builtin);
+    const affected = conversations.filter(
+      conversation => conversation.agentId === id,
+    ).length;
+    const reassignment = affected
+      ? ` ${affected} conversation${affected === 1 ? '' : 's'} will be preserved and require reassignment.`
+      : '';
     Alert.alert(
       'Delete agent?',
       builtin
-        ? `Delete ${name}? You can restore built-in agents later.`
-        : `Delete ${name}? This cannot be undone.`,
+        ? `Delete ${name}? You can restore built-in agents later.${reassignment}`
+        : `Delete ${name}? This cannot be undone.${reassignment}`,
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -110,6 +194,91 @@ export function AgentSettings() {
 
   return (
     <ListSection header="Agents">
+      <Pressable
+        onPress={chooseImport}
+        disabled={importBusy}
+        accessibilityRole="button"
+        accessibilityLabel="Import agent definition"
+        accessibilityState={{ disabled: importBusy, busy: importBusy }}
+        style={[styles.importRow, { borderColor: theme.border }]}
+      >
+        <Text style={[styles.actionText, { color: theme.accent }]}>
+          {importBusy ? 'Reading definition…' : 'Import agent definition'}
+        </Text>
+        <Text style={[styles.detail, { color: theme.inkFaint }]}>
+          Review permissions before an agent is enabled.
+        </Text>
+      </Pressable>
+      {importDraft ? (
+        <View style={[styles.importReview, { borderColor: theme.border }]}>
+          <Text style={[styles.rowTitle, { color: theme.ink }]}>
+            Review {importDraft.name}
+          </Text>
+          <Text style={[styles.detail, { color: theme.inkFaint }]}>
+            This parsed definition is not active yet. Check the requested
+            permissions, then explicitly confirm the import.
+          </Text>
+          <Text style={[styles.importInstructions, { color: theme.inkSoft }]}>
+            {importDraft.instructions}
+          </Text>
+          <OptionSwitch
+            title="Review network tools"
+            detail={
+              importDraft.allowNetworkTools
+                ? 'The definition requests network tools. Approve only if you trust them.'
+                : 'Not requested by this definition; network tools stay off.'
+            }
+            value={importReview.allowNetworkTools}
+            disabled={!importDraft.allowNetworkTools}
+            onValueChange={allowNetworkTools =>
+              setImportReview(current => ({
+                ...current,
+                allowNetworkTools,
+              }))
+            }
+            label="Review imported network tools"
+          />
+          <OptionSwitch
+            title="Review memory"
+            detail={
+              importDraft.memoryEnabled
+                ? 'The definition requests memory. Approve only if you trust it.'
+                : 'Not requested by this definition; memory stays off.'
+            }
+            value={importReview.allowMemory}
+            disabled={!importDraft.memoryEnabled}
+            onValueChange={allowMemory =>
+              setImportReview(current => ({ ...current, allowMemory }))
+            }
+            label="Review imported memory"
+          />
+          <View style={styles.editorActions}>
+            <Pressable
+              onPress={confirmImport}
+              accessibilityRole="button"
+              accessibilityLabel="Confirm imported agent permissions"
+              style={[
+                styles.editorButton,
+                { backgroundColor: theme.accentWash, borderColor: theme.border },
+              ]}
+            >
+              <Text style={[styles.actionText, { color: theme.accent }]}>
+                Confirm and import
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => setImportDraft(null)}
+              accessibilityRole="button"
+              accessibilityLabel="Cancel agent import"
+              style={[styles.editorButton, { borderColor: theme.border }]}
+            >
+              <Text style={[styles.actionText, { color: theme.inkSoft }]}>
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : null}
       <ListRow
         title="No agent"
         value={settings.activeAgentId == null ? 'Active' : undefined}
@@ -184,6 +353,22 @@ export function AgentSettings() {
                   <Text style={[styles.actionText, { color: theme.accent }]}>Duplicate</Text>
                 </Pressable>
                 <Pressable
+                  onPress={() => void exportOne(agent)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Export ${agent.name}`}
+                  style={[styles.actionButton, { borderColor: theme.border }]}
+                >
+                  <Text style={[styles.actionText, { color: theme.accent }]}>Export</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => void shareOne(agent)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Share ${agent.name}`}
+                  style={[styles.actionButton, { borderColor: theme.border }]}
+                >
+                  <Text style={[styles.actionText, { color: theme.accent }]}>Share</Text>
+                </Pressable>
+                <Pressable
                   onPress={() => confirmDelete(agent.id, agent.name)}
                   accessibilityRole="button"
                   accessibilityLabel={`Delete ${agent.name}`}
@@ -205,6 +390,15 @@ export function AgentSettings() {
                     style={[styles.input, { color: theme.ink, borderColor: theme.border }]}
                   />
                 </Field>
+                <Field label="Description" theme={theme}>
+                  <TextInput
+                    value={draft.description}
+                    onChangeText={description => setDraft(current => ({ ...current, description }))}
+                    accessibilityLabel="Agent description"
+                    multiline
+                    style={[styles.input, styles.multilineInput, { color: theme.ink, borderColor: theme.border }]}
+                  />
+                </Field>
                 <Field label="Personality" theme={theme}>
                   <TextInput
                     value={draft.personality}
@@ -223,6 +417,58 @@ export function AgentSettings() {
                     autoCorrect={false}
                     style={[styles.input, styles.multilineInput, { color: theme.ink, borderColor: theme.border }]}
                   />
+                </Field>
+                <Field
+                  label="Avatar"
+                  theme={theme}
+                  hint="Choose a vector icon, or use the default assistant avatar."
+                >
+                  <View style={styles.avatarChoices}>
+                    <Pressable
+                      onPress={() =>
+                        setDraft(current => ({ ...current, avatar: null }))
+                      }
+                      accessibilityRole="button"
+                      accessibilityLabel="Use default avatar"
+                      accessibilityState={{ selected: draft.avatar === null }}
+                      style={[
+                        styles.avatarChoice,
+                        {
+                          borderColor:
+                            draft.avatar === null ? theme.accent : theme.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.actionText, { color: theme.inkSoft }]}>
+                        Default
+                      </Text>
+                    </Pressable>
+                    {AGENT_AVATARS.map(avatar => (
+                      <Pressable
+                        key={avatar}
+                        onPress={() =>
+                          setDraft(current => ({ ...current, avatar }))
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel={`Use ${avatar} avatar`}
+                        accessibilityState={{ selected: draft.avatar === avatar }}
+                        style={[
+                          styles.avatarChoice,
+                          {
+                            borderColor:
+                              draft.avatar === avatar
+                                ? theme.accent
+                                : theme.border,
+                          },
+                        ]}
+                      >
+                        <Icon name={avatar} size={18} color={theme.accent} />
+                        <Text style={[styles.actionText, { color: theme.inkSoft }]}>
+                          {avatar}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
                 </Field>
                 <Field label="Model ID (optional)" theme={theme} hint="Leave blank to inherit the chat model. Use an exact catalogue ID.">
                   <TextInput
@@ -330,7 +576,7 @@ function Field({ label, hint, theme, children }: { label: string; hint?: string;
   );
 }
 
-function OptionSwitch({ title, detail, value, onValueChange, label }: { title: string; detail: string; value: boolean; onValueChange: (value: boolean) => void; label: string }) {
+function OptionSwitch({ title, detail, value, onValueChange, label, disabled }: { title: string; detail: string; value: boolean; onValueChange: (value: boolean) => void; label: string; disabled?: boolean }) {
   const theme = useTheme();
   return (
     <View style={styles.optionRow}>
@@ -338,12 +584,43 @@ function OptionSwitch({ title, detail, value, onValueChange, label }: { title: s
         <Text style={[styles.rowTitle, { color: theme.ink }]}>{title}</Text>
         <Text style={[styles.detail, { color: theme.inkFaint }]}>{detail}</Text>
       </View>
-      <IOSSwitch value={value} onValueChange={onValueChange} accessibilityLabel={label} />
+      <IOSSwitch
+        value={value}
+        onValueChange={onValueChange}
+        accessibilityLabel={label}
+        disabled={disabled}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  importRow: {
+    minHeight: 52,
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  importReview: {
+    gap: spacing.sm,
+    margin: spacing.md,
+    padding: spacing.md,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.sm,
+  },
+  importInstructions: { ...typography.caption, maxHeight: 180 },
+  avatarChoices: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.xs },
+  avatarChoice: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.xs,
+    paddingHorizontal: spacing.sm,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: radius.pill,
+  },
   agentCard: { minWidth: 0, width: '100%' },
   separator: { borderBottomWidth: StyleSheet.hairlineWidth },
   selectButton: { width: '100%', minHeight: 68, flexDirection: 'row', alignItems: 'center', gap: spacing.md, paddingHorizontal: spacing.md, paddingVertical: spacing.sm },

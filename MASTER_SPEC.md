@@ -423,12 +423,15 @@ device/Android-compile evidence still pending throughout):
   toolSourceUrl, exports carry it).
 - **§15 / EV-REQ-031** — 031.1 six editable presets ✅ (P6 slice 4);
   031.2 fields 🟡 (name/description/personality/instructions/
-  temperature honoured; avatar/model/voice/permissions/memory/
+  temperature plus avatar/model/voice/permissions/memory editable;
   files/style/context not promised on this stack); 031.3
-  duplicate ✅ / import-export-share ⬜; 031.4 imported-permission
-  review ⬜ (no import path yet); 031.5 separate histories/
-  memories/grants ⬜ P7; 031.6 "Ask another agent" 🔧 (switch agent
-  then quote — excerpt-only by construction; dedicated flow ⬜).
+  duplicate ✅ / import-export-share ✅-source (allowlisted,
+  secret-free JSON); 031.4 imported-permission review ✅-source
+  (explicit confirmation, no inherited grants); 031.5 separate
+  histories/memories/grants ✅-source (conversation bindings and
+  scoped knowledge/tool permissions; device verification pending);
+  031.6 "Ask another agent" 🔧 (switch agent then quote —
+  excerpt-only by construction; dedicated flow ⬜).
 - **§16 / EV-REQ-032** — 032.1 both sides replyable ✅; 032.2 Cards
   default, Reading/Compact styles 🔧 (Cards ✅); 032.3 swipe w/
   resistance, glyph, single haptic, spring-back, focus, short-swipe

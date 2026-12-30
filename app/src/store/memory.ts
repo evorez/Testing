@@ -116,6 +116,33 @@ export function searchMemories(entries: MemoryEntry[], query: string): MemoryEnt
   return entries.filter(e => e.text.toLowerCase().includes(q));
 }
 
+export type MemoryScopeContext = {
+  projectId?: string;
+  agentId?: string;
+  agentOnly?: boolean;
+};
+
+/** The same scope predicate is used for injection and management views. */
+export function memoriesForScope(
+  entries: MemoryEntry[],
+  ctx: MemoryScopeContext,
+): MemoryEntry[] {
+  return entries.filter(entry => {
+    if (ctx.agentOnly) {
+      return (
+        !!ctx.agentId &&
+        entry.scope === 'agent' &&
+        entry.scopeId === ctx.agentId
+      );
+    }
+    if (entry.scope === 'global') return true;
+    if (entry.scope === 'project') return entry.scopeId === ctx.projectId;
+    // Agent memories are private to their explicit owner. An unbound chat
+    // must not receive them merely because its scopeId is absent.
+    return !!ctx.agentId && entry.scopeId === ctx.agentId;
+  });
+}
+
 /**
  * Which memories a turn may see, newest first, within budget:
  * globals always; project ones only in that project; agent ones
@@ -123,14 +150,9 @@ export function searchMemories(entries: MemoryEntry[], query: string): MemoryEnt
  */
 export function memoriesForTurn(
   entries: MemoryEntry[],
-  ctx: { projectId?: string; agentId?: string; agentOnly?: boolean },
+  ctx: MemoryScopeContext,
 ): { included: MemoryEntry[]; withheld: number } {
-  const applicable = entries.filter(e => {
-    if (ctx.agentOnly) return e.scope === 'agent' && e.scopeId === ctx.agentId;
-    if (e.scope === 'global') return true;
-    if (e.scope === 'project') return e.scopeId === ctx.projectId;
-    return e.scopeId === ctx.agentId;
-  });
+  const applicable = memoriesForScope(entries, ctx);
   const included: MemoryEntry[] = [];
   let used = 0;
   for (const e of applicable) {

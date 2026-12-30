@@ -47,6 +47,9 @@ export function Composer({
   onPressModel,
   modeLabel,
   onPressMode,
+  onPressPlan,
+  planLabel,
+  onPause,
   toolsLabel,
   onPressTools,
   overrideLabel,
@@ -80,6 +83,11 @@ export function Composer({
   modeLabel?: string;
   /** Tap the mode chip to change mode. */
   onPressMode?: () => void;
+  /** Open the editable plan/action-log/checkpoint panel. */
+  onPressPlan?: () => void;
+  planLabel?: string;
+  /** Request a cooperative pause of the active local agent turn. */
+  onPause?: () => void;
   /** Optional tools tray action; network access remains independently gated. */
   toolsLabel?: string;
   onPressTools?: () => void;
@@ -247,7 +255,7 @@ export function Composer({
         </View>
       ) : null}
 
-      {onPressMode || onPressTools || overrideLabel || onPressAt ? (
+      {onPressMode || onPressPlan || onPause || onPressTools || overrideLabel || onPressAt ? (
         <View style={styles.tray} accessibilityLabel="Composer tools tray">
           {onPressMode && modeLabel ? (
             <Pressable
@@ -257,6 +265,28 @@ export function Composer({
               style={[styles.trayChip, { backgroundColor: theme.accentWash, borderColor: theme.accentBorder }]}
             >
               <Text style={[styles.modelText, { color: theme.accent }]}>{modeLabel}</Text>
+            </Pressable>
+          ) : null}
+          {onPressPlan ? (
+            <Pressable
+              onPress={onPressPlan}
+              accessibilityRole="button"
+              accessibilityLabel="Open agent plan and recovery"
+              style={[styles.trayChip, { backgroundColor: theme.surfaceSunken, borderColor: theme.border }]}
+            >
+              <Text style={[styles.modelText, { color: theme.inkSoft }]}>
+                {planLabel ?? 'Plan'}
+              </Text>
+            </Pressable>
+          ) : null}
+          {onPause && busy ? (
+            <Pressable
+              onPress={onPause}
+              accessibilityRole="button"
+              accessibilityLabel="Pause agent turn"
+              style={[styles.trayChip, { backgroundColor: theme.surfaceSunken, borderColor: theme.border }]}
+            >
+              <Text style={[styles.modelText, { color: theme.inkSoft }]}>Pause</Text>
             </Pressable>
           ) : null}
           {onPressTools ? (

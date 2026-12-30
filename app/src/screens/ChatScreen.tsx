@@ -21,12 +21,34 @@ import { ChatHeader } from '../components/ChatHeader';
 import { PersonaAgentsCard } from '../components/PersonaAgentsCard';
 import { ModelPickerSheet, type ModelSelectionScope } from '../components/ModelPickerSheet';
 import { ThinkingDots } from '../components/ThinkingIndicator';
+import { AgentRecoveryPanel } from '../components/AgentRecoveryPanel';
+import { AgentApprovalSheet } from '../components/AgentApprovalSheet';
 import { ChatIntro } from '../components/ChatIntro';
 import { SuggestionChips } from '../components/SuggestionChips';
 import { Icon } from '../components/Icon';
 import { radius, spacing } from '../theme';
-import { runCloudTurn, runTurn } from '../agent/runner';
+import {
+  runCloudTurn,
+  runTurn,
+  type RunEvents,
+  type RunOptions,
+} from '../agent/runner';
+import {
+  canRestoreCheckpoint,
+  editPlanStep,
+  markCheckpointInterrupted,
+  resumeCheckpoint,
+  retryCheckpoint,
+  type AgentAction,
+  type AgentCheckpoint,
+  type AgentPlanStep,
+} from '../agent/plan';
+import {
+  loadCheckpointsStrict,
+  saveCheckpoint,
+} from '../store/agentCheckpoints';
 import { applyAgent } from '../store/agents';
+import { knowledgeForDocument } from '../store/documents';
 import { modeLabel, nextMode, resolveMode } from '../agent/modes';
 import { memoryBlock } from '../store/memory';
 import { retrievalBlock, searchChunks } from '../llama/docIngest';
@@ -47,7 +69,7 @@ import {
   toAttachedImage,
   type AttachedImage,
 } from '../llama/images';
-import type { ChatMessage } from '../types';
+import type { ChatMessage, ToolCall } from '../types';
 import { CATALOG } from '../llama/catalog';
 import * as fs from '../llama/fs';
 import { modelLocalPath } from '../llama/downloader';
@@ -87,6 +109,35 @@ import type { WelcomeChoice } from '../store/settings';
 import { exportConversation } from '../store/exportChat';
 import type { QuoteRef } from '../types';
 
+type MutableAgentSignal = { aborted: boolean; pauseRequested: boolean };
+type AgentControlHandle = {
+  control: {
+    signal: MutableAgentSignal;
+    subscribe: (listener: () => void) => () => void;
+  };
+  notify: () => void;
+};
+type LocalAgentRun = Omit<RunOptions, 'events' | 'control' | 'checkpoint'> & {
+  conversationId?: string;
+};
+
+function makeAgentControl(): AgentControlHandle {
+  const listeners = new Set<() => void>();
+  const signal: MutableAgentSignal = { aborted: false, pauseRequested: false };
+  return {
+    control: {
+      signal,
+      subscribe: listener => {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
+      },
+    },
+    notify: () => listeners.forEach(listener => listener()),
+  };
+}
+
 export function ChatScreen({
   onOpenModels,
   onOpenSettings,
@@ -109,6 +160,8 @@ export function ChatScreen({
     projects,
     agents,
     activeAgent,
+    conversationNeedsReassignment,
+    assignConversationAgentAction,
     turnMemories,
     activeDocument,
     pendingQuote,
@@ -136,6 +189,9 @@ export function ChatScreen({
     setIsBusy,
     cloudProviders,
   } = useApp();
+  const activeConversation =
+    conversations.find(conversation => conversation.id === activeConversationId) ??
+    null;
 
   const [input, setInput] = useState('');
   // V2 quoted replies: the quote attached to the draft, a jump target
@@ -185,16 +241,39 @@ export function ChatScreen({
   const [streamingText, setStreamingText] = useState('');
   const [liveTool, setLiveTool] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [overrideModelId, setOverrideModelId] = useState<string | null>(null);
   const overrideModelRef = useRef<string | null>(null);
   overrideModelRef.current = overrideModelId;
+  // Distinguish an agent-pinned model from a user's one-turn override so
+  // leaving the agent can restore the configured model exactly once.
+  const agentModelSelectionRef = useRef<string | null>(null);
   const [turnNetworkOverride, setTurnNetworkOverride] = useState<boolean | null>(null);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const abortRef = useRef(false);
   // The signal a cloud turn watches, so that Stop actually stops the
   // request rather than only hiding the text that has arrived.
   const cloudSignalRef = useRef<{ aborted: boolean } | null>(null);
+
+  // Agent plan/recovery state is kept per conversation. A paused run retains
+  // its original options so Resume does not append the user's prompt again.
+  const [agentPlan, setAgentPlan] = useState<AgentPlanStep[]>([]);
+  const [agentActions, setAgentActions] = useState<AgentAction[]>([]);
+  const [agentCheckpoint, setAgentCheckpoint] =
+    useState<AgentCheckpoint | null>(null);
+  const [savedAgentCheckpoints, setSavedAgentCheckpoints] = useState<
+    AgentCheckpoint[]
+  >([]);
+  const checkpointRecordsRef = useRef<AgentCheckpoint[]>([]);
+  const checkpointWriteRef = useRef<Promise<void>>(Promise.resolve());
+  const checkpointConversationRef = useRef(activeConversationId);
+  checkpointConversationRef.current = activeConversationId;
+  const activeAgentRunRef = useRef<LocalAgentRun | null>(null);
+  const agentControlRef = useRef<AgentControlHandle | null>(null);
+  const pausedAgentRunRef = useRef(false);
+  const [approvalCall, setApprovalCall] = useState<ToolCall | null>(null);
+  const approvalResolverRef = useRef<((granted: boolean) => void) | null>(null);
 
   /**
    * The cloud models the person has set up.
@@ -234,6 +313,138 @@ export function ChatScreen({
     [cloudModels],
   );
 
+  const persistAgentCheckpoint = useCallback(
+    (checkpoint: AgentCheckpoint) => {
+      const conversationId = checkpoint.conversationId ?? activeConversationId ?? null;
+      setAgentCheckpoint(checkpoint);
+      checkpointWriteRef.current = checkpointWriteRef.current
+        .then(async () => {
+          const next = await saveCheckpoint(
+            checkpointRecordsRef.current,
+            checkpoint,
+          );
+          checkpointRecordsRef.current = next;
+          if (checkpointConversationRef.current === conversationId) {
+            // Only a successful write makes a checkpoint visible as saved.
+            setSavedAgentCheckpoints(
+              next.filter(
+                item => (item.conversationId ?? null) === conversationId,
+              ),
+            );
+          }
+        })
+        .catch((error: unknown) => {
+          if (checkpointConversationRef.current === conversationId) {
+            setJumpNotice(
+              `Checkpoint was not saved: ${(error as Error).message || 'storage unavailable'}`,
+            );
+          }
+        });
+    },
+    [activeConversationId],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    setAgentCheckpoint(null);
+    setAgentPlan([]);
+    setAgentActions([]);
+    setSavedAgentCheckpoints([]);
+    pausedAgentRunRef.current = false;
+    loadCheckpointsStrict()
+      .then(records => {
+        if (cancelled) return;
+        const own = records.filter(
+          record => record.conversationId === activeConversationId,
+        );
+        const interrupted = own.map(record => markCheckpointInterrupted(record));
+        checkpointRecordsRef.current = interrupted;
+        setSavedAgentCheckpoints(interrupted);
+        interrupted.forEach((record, index) => {
+          if (record !== own[index]) {
+            void saveCheckpoint(checkpointRecordsRef.current, record).catch(
+              (error: unknown) => {
+                if (!cancelled) {
+                  setJumpNotice(
+                    `Checkpoint was not saved: ${(error as Error).message || 'storage unavailable'}`,
+                  );
+                }
+              },
+            );
+          }
+        });
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setJumpNotice(
+            `Could not read saved agent checkpoints: ${(error as Error).message || 'storage unavailable'}`,
+          );
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeConversationId]);
+
+  const settleAgentApproval = useCallback((granted: boolean) => {
+    const resolve = approvalResolverRef.current;
+    approvalResolverRef.current = null;
+    setApprovalCall(null);
+    resolve?.(granted);
+  }, []);
+
+  const requestAgentApproval = useCallback((call: ToolCall) => {
+    // Tool calls are sequential in the runner. Fail the previous request if
+    // a screen transition ever leaves one unresolved.
+    approvalResolverRef.current?.(false);
+    return new Promise<boolean>(resolve => {
+      approvalResolverRef.current = resolve;
+      setApprovalCall(call);
+    });
+  }, []);
+
+  useEffect(() => {
+    // Approval belongs to the conversation and turn that requested it.
+    // Never leave that resolver attached to a newly opened conversation.
+    settleAgentApproval(false);
+  }, [activeConversationId, settleAgentApproval]);
+
+  const pauseAgent = useCallback(() => {
+    const handle = agentControlRef.current;
+    if (!handle || !isBusy) return;
+    handle.control.signal.pauseRequested = true;
+    handle.notify();
+    settleAgentApproval(false);
+    void interrupt();
+  }, [interrupt, isBusy, settleAgentApproval]);
+
+  const makeAgentEvents = useCallback((): RunEvents => {
+    return {
+      onDelta: piece => {
+        if (abortRef.current) return;
+        setStreamingText(previous => previous + piece);
+      },
+      onToolStart: call => setLiveTool(call.name),
+      onToolEnd: () => setLiveTool(null),
+      onPlan: setAgentPlan,
+      onAction: action =>
+        setAgentActions(previous => [...previous, action].slice(-100)),
+      onCheckpoint: persistAgentCheckpoint,
+      onPaused: () => {
+        pausedAgentRunRef.current = true;
+      },
+      onApprovalRequest: requestAgentApproval,
+    };
+  }, [persistAgentCheckpoint, requestAgentApproval]);
+
+  useEffect(
+    () => () => {
+      approvalResolverRef.current?.(false);
+      approvalResolverRef.current = null;
+    },
+    [],
+  );
+
   /**
    * Settings as this turn will actually run: the active agent's
    * personality+instructions join the system prompt and its
@@ -241,7 +452,9 @@ export function ChatScreen({
    * and cloud turns alike, and visible in the cloud preflight.
    */
   const agentNetworkPermission =
-    settings.allowNetworkTools && (activeAgent?.allowNetworkTools ?? true);
+    !conversationNeedsReassignment &&
+    settings.allowNetworkTools &&
+    (activeAgent?.allowNetworkTools ?? true);
   const allowNetworkTools =
     agentNetworkPermission && (turnNetworkOverride ?? true);
   const voiceLocale = activeAgent?.voiceLocale ?? settings.voiceLocale;
@@ -258,6 +471,11 @@ export function ChatScreen({
       systemPrompt: `${withAgent.systemPrompt}\n\n${block}`,
     };
   }, [settings, activeAgent, turnMemories]);
+
+  const knowledgeForTurn = useMemo(
+    () => knowledgeForDocument(activeDocument),
+    [activeDocument],
+  );
 
   /**
    * Keyword retrieval (V2 section 19): when a document is active,
@@ -415,17 +633,34 @@ export function ChatScreen({
   // An assistant with a model override is pinned to that model. Resolve it
   // through the existing selector; never silently substitute another model.
   useEffect(() => {
-    if (!agentModelId) return;
+    if (!agentModelId) {
+      const previousAgentModel = agentModelSelectionRef.current;
+      agentModelSelectionRef.current = null;
+      if (
+        previousAgentModel &&
+        selectedModel?.id === previousAgentModel
+      ) {
+        void restoreConfiguredModel();
+      }
+      return;
+    }
     if (!agentModel) {
       setJumpNotice(
         `The assistant's configured model “${agentModelId}” is not available. Choose it in Model Hub or clear the override in Agents.`,
       );
       return;
     }
+    agentModelSelectionRef.current = agentModel.id;
     if (selectedModel?.id !== agentModel.id) {
       void selectModel(agentModel, { persist: false });
     }
-  }, [agentModelId, agentModel, selectedModel?.id, selectModel]);
+  }, [
+    agentModelId,
+    agentModel,
+    selectedModel?.id,
+    selectModel,
+    restoreConfiguredModel,
+  ]);
 
   // Which models are already on the device. Checked lazily so we don't
   // stat every file on every render.
@@ -653,6 +888,12 @@ export function ChatScreen({
       regen?: { assistantId: string },
       image?: AttachedImage | null,
     ) => {
+    if (conversationNeedsReassignment) {
+      setJumpNotice(
+        'This chat’s agent was deleted or requires reassignment. Choose a replacement before sending; your messages are preserved.',
+      );
+      return;
+    }
     if (!selectedModel || isBusy) return;
     if (
       agentModelId &&
@@ -889,7 +1130,10 @@ export function ChatScreen({
         return;
       }
 
-      const produced = await runTurn({
+      const turnId = `turn_${Date.now()}_${Math.random()
+        .toString(36)
+        .slice(2, 8)}`;
+      const runOptions: LocalAgentRun = {
         ctx,
         history,
         userInput: text,
@@ -898,15 +1142,20 @@ export function ChatScreen({
         toolCtx: {
           sandboxRoot: fs.DocumentDirectoryPath,
           allowNetwork: allowNetworkTools,
+          knowledge: knowledgeForTurn,
         },
-        events: {
-          onDelta: piece => {
-            if (abortRef.current) return;
-            setStreamingText(prev => prev + piece);
-          },
-          onToolStart: call => setLiveTool(call.name),
-          onToolEnd: () => setLiveTool(null),
-        },
+        turnId,
+        conversationId: activeConversationId ?? undefined,
+        agentId: activeAgent?.id ?? null,
+      };
+      activeAgentRunRef.current = runOptions;
+      pausedAgentRunRef.current = false;
+      const control = makeAgentControl();
+      agentControlRef.current = control;
+      const produced = await runTurn({
+        ...runOptions,
+        control: control.control,
+        events: makeAgentEvents(),
       });
 
       const localFinal = stampModel(
@@ -951,6 +1200,9 @@ export function ChatScreen({
     } finally {
       setStreamingText('');
       setLiveTool(null);
+      agentControlRef.current = null;
+      if (!pausedAgentRunRef.current) activeAgentRunRef.current = null;
+      settleAgentApproval(false);
       if (overrideModelRef.current) await restoreConfiguredModel();
       setTurnNetworkOverride(null);
       setIsBusy(false);
@@ -970,12 +1222,196 @@ export function ChatScreen({
     cloudProviders,
     cloudCatalogs,
     activeConversationId,
+    conversationNeedsReassignment,
     spliceReplaceMessage,
+    activeAgent,
     agentModelId,
     agentModel,
     allowNetworkTools,
+    knowledgeForTurn,
     restoreConfiguredModel,
+    makeAgentEvents,
+    settleAgentApproval,
   ]);
+
+  const resumeAgentCheckpoint = useCallback(
+    async (checkpoint: AgentCheckpoint) => {
+      if (isBusy) {
+        setJumpNotice('Wait for the current turn to finish before resuming.');
+        return;
+      }
+      if (checkpoint.conversationId !== activeConversationId) {
+        setJumpNotice('Open the checkpoint’s conversation before resuming it.');
+        return;
+      }
+      if (!activeConversationId) {
+        setJumpNotice('Open the checkpoint’s conversation before resuming it.');
+        return;
+      }
+      if (checkpoint.agentId === undefined) {
+        setJumpNotice(
+          'This older checkpoint has no verified agent owner. Review it, but start a fresh turn instead of automatic resume.',
+        );
+        return;
+      }
+      const currentAgentId = activeConversation?.agentId ?? null;
+      if (
+        conversationNeedsReassignment ||
+        (checkpoint.agentId ?? null) !== currentAgentId
+      ) {
+        setJumpNotice(
+          'This checkpoint belongs to a different agent. Reassign the conversation before resuming it.',
+        );
+        return;
+      }
+      if (!canRestoreCheckpoint(checkpoint)) {
+        setJumpNotice(
+          'This checkpoint is review-only. External actions are never replayed automatically.',
+        );
+        return;
+      }
+      if (!selectedModel || selectedModel.cloud) {
+        setJumpNotice('Choose the original local model before resuming.');
+        return;
+      }
+      const resumed = resumeCheckpoint(checkpoint);
+      if (!resumed) {
+        setJumpNotice('This checkpoint is not eligible for resume.');
+        return;
+      }
+
+      let ctx = getContext();
+      if (!ctx) {
+        const loaded = await ensureModelLoaded(selectedModel);
+        if (!loaded) return;
+        ctx = getContext();
+      }
+      if (!ctx) {
+        setJumpNotice('No model context is available for this checkpoint.');
+        return;
+      }
+
+      const previous = activeAgentRunRef.current;
+      const sameRun =
+        previous?.turnId === checkpoint.turnId &&
+        previous.conversationId === checkpoint.conversationId &&
+        previous.agentId === (activeAgent?.id ?? null);
+      const base: LocalAgentRun = sameRun && previous
+        ? {
+            ...previous,
+            ctx,
+            // The current global gate can narrow, but never widen, the
+            // permission captured by the paused run.
+            toolCtx: {
+              ...previous.toolCtx,
+              allowNetwork: previous.toolCtx.allowNetwork && allowNetworkTools,
+              // Recovery may narrow knowledge, never widen it to a document
+              // that is not authorized for the current agent binding.
+              knowledge: knowledgeForTurn,
+            },
+          }
+        : {
+            ctx,
+            history: activeMessages,
+            userInput: '',
+            settings: turnSettings,
+            toolCtx: {
+              sandboxRoot: fs.DocumentDirectoryPath,
+              allowNetwork: allowNetworkTools,
+              knowledge: knowledgeForTurn,
+            },
+            turnId: checkpoint.turnId,
+            conversationId:
+              activeConversationId ?? checkpoint.conversationId ?? undefined,
+            agentId: activeAgent?.id ?? null,
+          };
+      activeAgentRunRef.current = base;
+      pausedAgentRunRef.current = false;
+      abortRef.current = false;
+      setAgentPlan(resumed.plan);
+      setAgentActions(resumed.actions);
+      setAgentCheckpoint(resumed);
+      persistAgentCheckpoint(resumed);
+      const control = makeAgentControl();
+      agentControlRef.current = control;
+      setStreamingText('');
+      setLiveTool(null);
+      setIsBusy(true);
+      try {
+        const produced = await runTurn({
+          ...base,
+          ctx,
+          checkpoint: resumed,
+          resumeConfirmed: true,
+          control: control.control,
+          events: makeAgentEvents(),
+        });
+        const stamped = produced.map(message =>
+          message.role === 'assistant'
+            ? {
+                ...message,
+                modelLabel: message.modelLabel ?? selectedModel.name,
+                configuredModelId:
+                  message.configuredModelId ?? selectedModel.id,
+              }
+            : message,
+        );
+        appendMessages(stamped);
+      } catch (err) {
+        appendMessages([
+          {
+            id: `e_${Date.now()}`,
+            role: 'assistant',
+            content: `Recovery error: ${(err as Error).message}`,
+            isError: true,
+            createdAt: Date.now(),
+          },
+        ]);
+      } finally {
+        setStreamingText('');
+        setLiveTool(null);
+        agentControlRef.current = null;
+        if (!pausedAgentRunRef.current) activeAgentRunRef.current = null;
+        settleAgentApproval(false);
+        if (overrideModelRef.current) await restoreConfiguredModel();
+        setTurnNetworkOverride(null);
+        setIsBusy(false);
+      }
+    },
+    [
+      isBusy,
+      activeConversationId,
+      activeConversation,
+      conversationNeedsReassignment,
+      activeAgent,
+      selectedModel,
+      ensureModelLoaded,
+      activeMessages,
+      turnSettings,
+      allowNetworkTools,
+      knowledgeForTurn,
+      persistAgentCheckpoint,
+      makeAgentEvents,
+      appendMessages,
+      restoreConfiguredModel,
+      settleAgentApproval,
+      setIsBusy,
+    ],
+  );
+
+  const retryAgentStep = useCallback(
+    (checkpoint: AgentCheckpoint, stepId: string) => {
+      const retried = retryCheckpoint(checkpoint, stepId);
+      if (!retried) {
+        setJumpNotice(
+          'This step cannot be retried automatically. Review the action log and approve a fresh action.',
+        );
+        return;
+      }
+      void resumeAgentCheckpoint(retried);
+    },
+    [resumeAgentCheckpoint],
+  );
 
   /**
    * Regenerate the last assistant answer (V2 section 16): re-run its
@@ -1101,10 +1537,16 @@ export function ChatScreen({
   const stop = useCallback(async () => {
     abortRef.current = true;
     // A cloud turn is stopped by its signal; a local one by the
-    // engine's own interrupt.
+    // engine's own interrupt and the runner's cooperative signal.
     if (cloudSignalRef.current) cloudSignalRef.current.aborted = true;
+    const agentControl = agentControlRef.current;
+    if (agentControl) {
+      agentControl.control.signal.aborted = true;
+      agentControl.notify();
+    }
+    settleAgentApproval(false);
     await interrupt();
-  }, [interrupt]);
+  }, [interrupt, settleAgentApproval]);
 
   const data = useMemo(() => {
     const list = [...activeMessages];
@@ -1289,7 +1731,62 @@ export function ChatScreen({
     setFindIndex(0);
   }, []);
 
+  const handleSelectAgent = (id: string | null) => {
+    if (!activeConversation) {
+      // With no open chat this is the explicit default for the next chat.
+      void updateSettings({ activeAgentId: id });
+      return;
+    }
+    const currentId = activeConversation.agentId ?? null;
+    if (
+      currentId === id &&
+      activeConversation.agentAssignmentRequired !== true
+    ) {
+      return;
+    }
+    if (id !== null && !agents.some(agent => agent.id === id)) {
+      setJumpNotice('That agent is no longer available. Choose another agent.');
+      return;
+    }
+    if (isBusy) {
+      setJumpNotice('Pause or stop the current turn before switching assistants.');
+      return;
+    }
+    const target = id ? agents.find(agent => agent.id === id) : null;
+    const reassignment = conversationNeedsReassignment;
+    Alert.alert(
+      reassignment ? 'Reassign assistant?' : 'Switch assistant?',
+      `Switch this chat to ${target?.name ?? 'No agent'}? The selection becomes the default for new chats. Existing messages and attachments stay in this chat and may be visible to the new assistant. Memories and knowledge do not transfer between agents.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: id ? 'Switch assistant' : 'Use no agent',
+          onPress: () => {
+            if (!assignConversationAgentAction(activeConversation.id, id)) {
+              setJumpNotice('The conversation or agent could not be found.');
+              return;
+            }
+            // The confirmed selection is also the explicit default captured
+            // by startConversation for subsequent new chats. Other existing
+            // conversations retain their own bindings.
+            void updateSettings({ activeAgentId: id });
+            setTurnNetworkOverride(null);
+            setJumpNotice(
+              id
+                ? `This chat now uses ${target?.name ?? 'the selected agent'}.`
+                : 'This chat is now unbound. No agent instructions or agent memories will be added.',
+            );
+          },
+        },
+      ],
+    );
+  };
+
   const handleNewChat = () => {
+    if (isBusy) {
+      setJumpNotice('Wait for the current turn to finish before opening a new chat.');
+      return;
+    }
     startConversation();
     if (overrideModelRef.current) void restoreConfiguredModel();
     setTurnNetworkOverride(null);
@@ -1401,6 +1898,11 @@ export function ChatScreen({
       }))}
       activeId={activeConversationId ?? undefined}
       onSelect={id => {
+        if (isBusy) {
+          setJumpNotice('Wait for the current turn to finish before switching chats.');
+          setDrawerOpen(false);
+          return;
+        }
         selectConversation(id);
         if (overrideModelRef.current) void restoreConfiguredModel();
         setTurnNetworkOverride(null);
@@ -1410,7 +1912,13 @@ export function ChatScreen({
       }}
       onClose={() => setDrawerOpen(false)}
       onNewChat={handleNewChat}
-      onDelete={deleteConversation}
+      onDelete={id => {
+        if (isBusy) {
+          setJumpNotice('Wait for the current turn to finish before deleting this chat.');
+          return;
+        }
+        deleteConversation(id);
+      }}
       onQuoteFromConversation={handleQuoteFromConversation}
       onExportConversation={id => void handleExportConversation(id)}
       projects={projects}
@@ -1469,6 +1977,27 @@ export function ChatScreen({
 
     </SafeAreaView>
   );
+
+  function renderAgentCard() {
+    return (
+      <PersonaAgentsCard
+        agents={agents}
+        activeAgent={activeAgent}
+        agentUnavailable={conversationNeedsReassignment}
+        systemPrompt={settings.systemPrompt}
+        onChangeSystemPrompt={text => {
+          void updateSettings({ systemPrompt: text });
+        }}
+        onOpenPersona={
+          onOpenSettings ? () => onOpenSettings('persona') : undefined
+        }
+        onOpenAgents={
+          onOpenSettings ? () => onOpenSettings('agents') : undefined
+        }
+        onSelectAgent={handleSelectAgent}
+      />
+    );
+  }
 
   function chatBody() {
     return (
@@ -1566,6 +2095,41 @@ export function ChatScreen({
           </View>
         ) : null}
 
+        {activeMessages.length > 0 ? renderAgentCard() : null}
+
+        {resolveMode(settings) !== 'chat' ||
+        savedAgentCheckpoints.length > 0 ||
+        recoveryOpen ? (
+          <AgentRecoveryPanel
+            plan={agentPlan}
+            actions={agentActions}
+            checkpoint={agentCheckpoint}
+            checkpoints={savedAgentCheckpoints}
+            busy={isBusy}
+            open={recoveryOpen}
+            requireAgentOwnership
+            onToggle={() => setRecoveryOpen(value => !value)}
+            onPause={pauseAgent}
+            onStop={() => void stop()}
+            onResume={checkpoint => void resumeAgentCheckpoint(checkpoint)}
+            onRetryStep={retryAgentStep}
+            onEditStep={(plan, id, title) => {
+              const next = editPlanStep(plan, id, { title });
+              setAgentPlan(next);
+              if (agentCheckpoint) {
+                const updated = { ...agentCheckpoint, plan: next };
+                setAgentCheckpoint(updated);
+                persistAgentCheckpoint(updated);
+              }
+            }}
+            onSelectCheckpoint={saved => {
+              setAgentCheckpoint(saved);
+              setAgentPlan(saved.plan);
+              setAgentActions(saved.actions);
+            }}
+          />
+        ) : null}
+
         <FlatList
           ref={listRef}
           data={data}
@@ -1641,23 +2205,7 @@ export function ChatScreen({
                 welcomeCompleted={settings.welcomeCompleted}
                 starter={starterOffer}
               />
-              <PersonaAgentsCard
-                agents={agents}
-                activeAgent={activeAgent}
-                systemPrompt={settings.systemPrompt}
-                onChangeSystemPrompt={text => {
-                  void updateSettings({ systemPrompt: text });
-                }}
-                onOpenPersona={
-                  onOpenSettings ? () => onOpenSettings('persona') : undefined
-                }
-                onOpenAgents={
-                  onOpenSettings ? () => onOpenSettings('agents') : undefined
-                }
-                onSelectAgent={id => {
-                  void updateSettings({ activeAgentId: id });
-                }}
-              />
+              {renderAgentCard()}
             </View>
           }
           ListFooterComponent={
@@ -1739,6 +2287,9 @@ export function ChatScreen({
             onPressModel={handleOpenModelPicker}
             modeLabel={modeLabel(resolveMode(settings))}
             onPressMode={handleCycleMode}
+            onPressPlan={() => setRecoveryOpen(value => !value)}
+            planLabel="Plan"
+            onPause={pauseAgent}
             toolsLabel={allowNetworkTools ? 'on' : 'off'}
             onPressTools={handleToggleTools}
             onPressAt={handleMentionModel}
@@ -1769,6 +2320,15 @@ export function ChatScreen({
             inputRef={inputRef}
           />
         </KeyboardAvoidingView>
+
+        {approvalCall ? (
+          <AgentApprovalSheet
+            call={approvalCall}
+            onApprove={() => settleAgentApproval(true)}
+            onDeny={() => settleAgentApproval(false)}
+            onStop={() => void stop()}
+          />
+        ) : null}
 
         {quoteSource ? (
           <View style={styles.preflightOverlay}>

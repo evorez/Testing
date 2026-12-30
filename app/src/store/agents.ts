@@ -13,12 +13,26 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
  * the same validation as typed ones.
  */
 
+export const AGENT_AVATARS = [
+  'person',
+  'cpu',
+  'compass',
+  'sparkle',
+  'document',
+  'shield',
+  'chat',
+] as const;
+
+export type AgentAvatar = (typeof AGENT_AVATARS)[number];
+
 export type AgentPreset = {
   id: string;
   name: string;
   description: string;
   personality: string;
   instructions: string;
+  /** Optional vector-icon avatar; built-ins retain their original mapping. */
+  avatar?: AgentAvatar | null;
   /** null = use the chat temperature setting. */
   temperature: number | null;
   /** Exact catalogue id/name; absent inherits the chat model. */
@@ -106,16 +120,20 @@ export function cleanAgentName(name: string): string {
   return name.replace(/\s+/g, ' ').trim().slice(0, 32);
 }
 
-function isValidPreset(p: unknown): p is AgentPreset {
+export function isValidPreset(p: unknown): p is AgentPreset {
   if (!p || typeof p !== 'object') return false;
   const a = p as Record<string, unknown>;
   return (
     typeof a.id === 'string' &&
+    a.id.trim().length > 0 &&
     typeof a.name === 'string' &&
     a.name.trim().length > 0 &&
     typeof a.description === 'string' &&
     typeof a.personality === 'string' &&
     typeof a.instructions === 'string' &&
+    (a.avatar === undefined ||
+      a.avatar === null ||
+      AGENT_AVATARS.includes(a.avatar as AgentAvatar)) &&
     (a.temperature === null ||
       (typeof a.temperature === 'number' && a.temperature >= 0 && a.temperature <= 2)) &&
     typeof a.builtin === 'boolean' &&
@@ -126,6 +144,21 @@ function isValidPreset(p: unknown): p is AgentPreset {
     (a.memoryEnabled === undefined || typeof a.memoryEnabled === 'boolean') &&
     (a.isolateMemory === undefined || typeof a.isolateMemory === 'boolean')
   );
+}
+
+/** Add one validated preset without silently replacing an existing id. */
+export function addAgent(
+  agents: AgentPreset[],
+  agent: AgentPreset,
+): AgentPreset[] {
+  if (
+    agents.length >= MAX_AGENTS ||
+    agents.some(existing => existing.id === agent.id) ||
+    !isValidPreset(agent)
+  ) {
+    return agents;
+  }
+  return [...agents, agent];
 }
 
 export async function loadAgents(): Promise<AgentPreset[]> {
@@ -171,7 +204,7 @@ export function duplicateAgent(
 export function updateAgent(
   agents: AgentPreset[],
   id: string,
-  patch: Partial<Pick<AgentPreset, 'name' | 'description' | 'personality' | 'instructions' | 'temperature' | 'modelId' | 'allowNetworkTools' | 'voiceLocale' | 'voiceId' | 'memoryEnabled' | 'isolateMemory'>>,
+  patch: Partial<Pick<AgentPreset, 'name' | 'description' | 'personality' | 'instructions' | 'avatar' | 'temperature' | 'modelId' | 'allowNetworkTools' | 'voiceLocale' | 'voiceId' | 'memoryEnabled' | 'isolateMemory'>>,
 ): AgentPreset[] {
   return agents.map(a => {
     if (a.id !== id) return a;
@@ -184,6 +217,9 @@ export function updateAgent(
       description: patch.description ?? a.description,
       personality: patch.personality ?? a.personality,
       instructions: patch.instructions ?? a.instructions,
+      ...(patch.avatar !== undefined
+        ? { avatar: patch.avatar ?? undefined }
+        : {}),
       temperature:
         patch.temperature === undefined
           ? a.temperature

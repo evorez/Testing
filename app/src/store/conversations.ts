@@ -19,6 +19,14 @@ export type Conversation = {
   branchFrom?: { conversationId: string; messageId: string };
   /** Project this chat is filed under (V2 section 16). */
   projectId?: string;
+  /**
+   * The agent explicitly bound to this conversation. Missing and null both
+   * mean unbound; in particular, legacy records never inherit the global
+   * active agent during migration.
+   */
+  agentId?: string | null;
+  /** The assigned agent was deleted; reassignment is required before use. */
+  agentAssignmentRequired?: boolean;
 };
 
 /**
@@ -41,6 +49,11 @@ export function branchMessages(
     createdAt: now,
     updatedAt: now,
     messages: source.messages.slice(0, index + 1).map(m => ({ ...m })),
+    ...(source.projectId !== undefined ? { projectId: source.projectId } : {}),
+    ...(source.agentId !== undefined ? { agentId: source.agentId } : {}),
+    ...(source.agentAssignmentRequired === true
+      ? { agentAssignmentRequired: true }
+      : {}),
     branchFrom: { conversationId: source.id, messageId },
   };
 }
@@ -51,13 +64,55 @@ export function branchMessages(
  * Kept as a single key so a write is atomic — a half-written conversations
  * file would lose the user's history, which is the one thing they can't
  * get back (there's no cloud copy).
+ *
+ * Migrate a stored conversation without inventing ownership. Message objects
+ * (including attachments, quotes, revisions and tool results) are retained;
+ * only the optional agent metadata is normalized. Missing ownership remains
+ * legacy-unbound; a malformed present binding requires explicit reassignment
+ * rather than falling back to the global agent.
  */
+export function migrateConversation(value: unknown): Conversation | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record.id !== 'string' || !Array.isArray(record.messages)) {
+    return null;
+  }
+  const migrated: Record<string, unknown> = { ...record };
+  const agentId = record.agentId;
+  const hasAgentField = Object.prototype.hasOwnProperty.call(record, 'agentId');
+  if (typeof agentId === 'string' && agentId.trim().length > 0) {
+    migrated.agentId = agentId;
+  } else if (agentId === null) {
+    // Null is an explicit, verified unbound choice, not a legacy unknown.
+    migrated.agentId = null;
+  } else {
+    delete migrated.agentId;
+    // A present but malformed owner must not silently become an ordinary
+    // unbound chat. Missing agentId remains the legacy-unbound case.
+    if (hasAgentField) migrated.agentAssignmentRequired = true;
+  }
+  if (
+    record.agentAssignmentRequired === true ||
+    (hasAgentField &&
+      agentId !== null &&
+      (typeof agentId !== 'string' || agentId.trim().length === 0))
+  ) {
+    migrated.agentAssignmentRequired = true;
+  } else {
+    delete migrated.agentAssignmentRequired;
+  }
+  return migrated as unknown as Conversation;
+}
+
 export async function loadConversations(): Promise<Conversation[]> {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as Conversation[]) : [];
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .map(migrateConversation)
+      .filter((conversation): conversation is Conversation => !!conversation);
   } catch {
     return [];
   }

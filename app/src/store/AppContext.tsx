@@ -35,6 +35,7 @@ import {
 import {
   loadDocuments,
   saveDocuments,
+  documentAvailableToAgent,
   addDocument as buildAddDocument,
   removeDocument as buildRemoveDocument,
   type StoredDocument,
@@ -51,12 +52,18 @@ import {
 import {
   loadAgents,
   saveAgents,
+  addAgent as buildAddAgent,
   duplicateAgent as buildDuplicateAgent,
   removeAgent as buildRemoveAgent,
   restoreBuiltinAgents as buildRestoreBuiltinAgents,
   updateAgent as buildUpdateAgent,
   type AgentPreset,
 } from './agents';
+import {
+  approveAgentImport,
+  type AgentImportDraft,
+  type AgentPermissionReview,
+} from './agentPortable';
 import {
   loadSettings,
   saveSettings,
@@ -82,8 +89,15 @@ type AppContextValue = {
   conversations: Conversation[];
   activeConversationId: string | null;
   activeMessages: ChatMessage[];
-  startConversation: () => string;
+  /** Capture the explicit default, or pass null to create an unbound chat. */
+  startConversation: (agentId?: string | null) => string;
   selectConversation: (id: string) => void;
+  /** Change only this conversation's binding; messages are not rewritten. */
+  assignConversationAgentAction: (
+    conversationId: string,
+    agentId: string | null,
+  ) => boolean;
+  conversationNeedsReassignment: boolean;
   deleteConversation: (id: string) => void;
   appendMessages: (messages: ChatMessage[]) => void;
   /**
@@ -100,6 +114,7 @@ type AppContextValue = {
     projectId: string | null,
   ) => void;
   agents: AgentPreset[];
+  /** The active chat's agent, or the global default when no chat is open. */
   activeAgent: AgentPreset | null;
   updateAgentAction: (
     id: string,
@@ -110,6 +125,7 @@ type AppContextValue = {
         | 'description'
         | 'personality'
         | 'instructions'
+        | 'avatar'
         | 'temperature'
         | 'modelId'
         | 'allowNetworkTools'
@@ -121,6 +137,12 @@ type AppContextValue = {
     >,
   ) => void;
   duplicateAgentAction: (id: string) => void;
+  importAgentAction: (
+    draft: AgentImportDraft,
+    review: AgentPermissionReview,
+  ) =>
+    | { ok: true; agent: AgentPreset }
+    | { ok: false; error: string };
   deleteAgentAction: (id: string) => void;
   restoreBuiltinAgentsAction: () => void;
   memories: MemoryEntry[];
@@ -287,10 +309,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       // so they are cleared out before anything else happens.
       cleanupStagingFiles();
 
-      const [loaded, stored, profile] = await Promise.all([
+      const [
+        loaded,
+        stored,
+        profile,
+        loadedProjects,
+        loadedAgents,
+        loadedMemories,
+        loadedDocuments,
+      ] = await Promise.all([
         loadSettings(),
         loadConversations(),
         getDeviceProfile(),
+        loadProjects(),
+        loadAgents(),
+        loadMemories(),
+        loadDocuments(),
       ]);
 
       setSettings(migrateReturningWelcome(loaded, stored.length));
@@ -299,11 +333,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const restoredCustom = loaded.customModels ?? [];
       setCustomModels(restoredCustom);
 
+      // Restore ownership and its scoped data together before marking the
+      // app ready. A saved agent must not look deleted during bootstrap.
       setConversations(stored);
-      loadProjects().then(setProjects);
-      loadAgents().then(setAgents);
-      loadMemories().then(setMemories);
-      loadDocuments().then(setDocuments);
+      setProjects(loadedProjects);
+      setAgents(loadedAgents);
+      setMemories(loadedMemories);
+      setDocuments(loadedDocuments);
 
       const model =
         ((loaded.pinnedModelId ?? loaded.selectedModelId)
@@ -417,14 +453,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   // ── conversations ────────────────────────────────────────────────────────
-  const startConversation = useCallback(() => {
+  const startConversation = useCallback((agentId?: string | null) => {
     const id = `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    // Omitting the argument captures the explicit global default. Passing
+    // null deliberately creates an unbound chat; neither path rewrites old
+    // conversations or treats a legacy record as owned by that default.
+    const assignedAgentId =
+      agentId === undefined ? settingsRef.current.activeAgentId : agentId;
     const conversation: Conversation = {
       id,
       title: 'New chat',
       createdAt: Date.now(),
       updatedAt: Date.now(),
       messages: [],
+      agentId: assignedAgentId ?? null,
+      agentAssignmentRequired: false,
     };
     setConversations(prev => [conversation, ...prev]);
     setActiveConversationId(id);
@@ -445,24 +488,62 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [conversations],
   );
 
-  const activeConversationForMemory = conversations.find(
-    c => c.id === activeConversationId,
+  const activeConversation = conversations.find(
+    conversation => conversation.id === activeConversationId,
   );
 
+  const conversationNeedsReassignment = useMemo(() => {
+    if (!activeConversation) return false;
+    if (activeConversation.agentAssignmentRequired === true) return true;
+    return (
+      activeConversation.agentId !== null &&
+      activeConversation.agentId !== undefined &&
+      !agents.some(agent => agent.id === activeConversation.agentId)
+    );
+  }, [activeConversation, agents]);
+
+  // A conversation owns its assistant binding. With no open conversation,
+  // the global selection is the default used by a new chat instead.
+  const activeAgent = useMemo(() => {
+    if (activeConversation) {
+      if (
+        conversationNeedsReassignment ||
+        activeConversation.agentId === null ||
+        activeConversation.agentId === undefined
+      ) {
+        return null;
+      }
+      return (
+        agents.find(agent => agent.id === activeConversation.agentId) ?? null
+      );
+    }
+    return agents.find(agent => agent.id === settings.activeAgentId) ?? null;
+  }, [activeConversation, agents, conversationNeedsReassignment, settings.activeAgentId]);
+
   const turnMemories = useMemo(() => {
-    const agentForTurn = agents.find(a => a.id === settings.activeAgentId) ?? null;
-    if (!(agentForTurn?.memoryEnabled ?? settings.memoryEnabled)) return [];
+    const binding = activeConversation
+      ? activeConversation.agentId
+      : settings.activeAgentId;
+    const memoryEnabled = conversationNeedsReassignment
+      ? false
+      : activeAgent
+        ? (activeAgent.memoryEnabled ?? settings.memoryEnabled)
+        : binding
+          ? false
+          : settings.memoryEnabled;
+    if (!memoryEnabled) return [];
     return memoriesForTurn(memories, {
-      projectId: activeConversationForMemory?.projectId,
-      agentId: settings.activeAgentId ?? undefined,
-      agentOnly: agentForTurn?.isolateMemory ?? false,
+      projectId: activeConversation?.projectId,
+      agentId: activeAgent?.id,
+      agentOnly: activeAgent?.isolateMemory ?? false,
     }).included;
   }, [
     settings.memoryEnabled,
     settings.activeAgentId,
-    agents,
+    activeAgent,
+    conversationNeedsReassignment,
     memories,
-    activeConversationForMemory,
+    activeConversation,
   ]);
 
   const addMemoryAction = useCallback(
@@ -510,11 +591,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const activeDocument = useMemo(
-    () =>
-      documents.find(d => d.id === settings.activeDocumentId) ?? null,
-    [documents, settings.activeDocumentId],
-  );
+  const activeDocument = useMemo(() => {
+    if (conversationNeedsReassignment) return null;
+    const document = documents.find(
+      item => item.id === settings.activeDocumentId,
+    );
+    if (
+      !document ||
+      !documentAvailableToAgent(document, activeAgent?.id ?? null)
+    ) {
+      return null;
+    }
+    return document;
+  }, [
+    documents,
+    settings.activeDocumentId,
+    activeAgent,
+    conversationNeedsReassignment,
+  ]);
 
   const addDocumentAction = useCallback(
     (doc: StoredDocument): { ok: boolean; reason?: string } => {
@@ -553,12 +647,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     void saveMemories([]);
   }, []);
 
-  const activeAgent = useMemo(
-    () =>
-      agents.find(a => a.id === settings.activeAgentId) ?? null,
-    [agents, settings.activeAgentId],
-  );
-
   const updateAgentAction = useCallback(
     (
       id: string,
@@ -569,6 +657,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           | 'description'
           | 'personality'
           | 'instructions'
+          | 'avatar'
           | 'temperature'
           | 'modelId'
           | 'allowNetworkTools'
@@ -599,6 +688,35 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const importAgentAction = useCallback(
+    (
+      draft: AgentImportDraft,
+      review: AgentPermissionReview,
+    ) => {
+      const id = `agent_${Date.now().toString(36)}${Math.floor(
+        Math.random() * 1e6,
+      ).toString(36)}`;
+      const agent = approveAgentImport(draft, review, id);
+      if (!agent) {
+        return {
+          ok: false as const,
+          error: 'Review and confirm the imported permissions before enabling it.',
+        };
+      }
+      const next = buildAddAgent(agents, agent);
+      if (next === agents) {
+        return {
+          ok: false as const,
+          error: 'The agent could not be added. The agent limit may have been reached.',
+        };
+      }
+      setAgents(next);
+      void saveAgents(next);
+      return { ok: true as const, agent };
+    },
+    [agents],
+  );
+
   const deleteAgentAction = useCallback(
     (id: string) => {
       setAgents(prev => {
@@ -606,6 +724,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         void saveAgents(next);
         return next;
       });
+      // Keep every conversation and its messages, but make the deleted
+      // ownership explicit so it cannot silently become an unbound chat.
+      setConversations(previous =>
+        previous.map(conversation =>
+          conversation.agentId === id
+            ? { ...conversation, agentAssignmentRequired: true }
+            : conversation,
+        ),
+      );
       // Deleting the active agent falls back to no agent.
       if (settingsRef.current.activeAgentId === id) {
         void updateSettings({ activeAgentId: null });
@@ -743,6 +870,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setActiveConversationId(id);
   }, []);
 
+  const assignConversationAgentAction = useCallback(
+    (conversationId: string, agentId: string | null): boolean => {
+      if (!conversations.some(conversation => conversation.id === conversationId)) {
+        return false;
+      }
+      if (agentId !== null && !agents.some(agent => agent.id === agentId)) {
+        return false;
+      }
+      setConversations(previous =>
+        previous.map(conversation =>
+          conversation.id === conversationId
+            ? {
+                ...conversation,
+                agentId,
+                agentAssignmentRequired: false,
+              }
+            : conversation,
+        ),
+      );
+      return true;
+    },
+    [agents, conversations],
+  );
+
   const deleteConversation = useCallback((id: string) => {
     setConversations(prev => {
       const next = prev.filter(c => c.id !== id);
@@ -765,12 +916,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           // No active conversation yet — create one from the messages.
           const firstUser = messages.find(m => m.role === 'user');
           const id = `c_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+          const seen = new Set<string>();
+          const uniqueMessages = messages.filter(message => {
+            if (seen.has(message.id)) return false;
+            seen.add(message.id);
+            return true;
+          });
           const conversation: Conversation = {
             id,
             title: firstUser ? titleFromMessage(firstUser.content) : 'New chat',
             createdAt: Date.now(),
             updatedAt: Date.now(),
-            messages,
+            messages: uniqueMessages,
+            agentId: settingsRef.current.activeAgentId ?? null,
+            agentAssignmentRequired: false,
           };
           setActiveConversationId(id);
           return [conversation, ...prev];
@@ -778,7 +937,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         const next = [...prev];
         const conversation = { ...next[index] };
-        conversation.messages = [...conversation.messages, ...messages];
+        const seen = new Set(conversation.messages.map(message => message.id));
+        const additions = messages.filter(message => {
+          if (seen.has(message.id)) return false;
+          seen.add(message.id);
+          return true;
+        });
+        if (!additions.length) return next;
+        conversation.messages = [...conversation.messages, ...additions];
         conversation.updatedAt = Date.now();
 
         // Name the conversation after its first user message.
@@ -984,6 +1150,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeMessages,
       startConversation,
       selectConversation,
+      assignConversationAgentAction,
+      conversationNeedsReassignment,
       deleteConversation,
       appendMessages,
       branchConversation,
@@ -995,6 +1163,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeAgent,
       updateAgentAction,
       duplicateAgentAction,
+      importAgentAction,
       deleteAgentAction,
       restoreBuiltinAgentsAction,
       memories,
@@ -1036,6 +1205,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeMessages,
       startConversation,
       selectConversation,
+      assignConversationAgentAction,
+      conversationNeedsReassignment,
       deleteConversation,
       appendMessages,
       branchConversation,
@@ -1047,6 +1218,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       activeAgent,
       updateAgentAction,
       duplicateAgentAction,
+      importAgentAction,
       deleteAgentAction,
       restoreBuiltinAgentsAction,
       memories,

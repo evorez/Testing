@@ -16,6 +16,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   addMemory,
   looksLikeSecret,
+  memoriesForScope,
   memoriesForTurn,
   removeMemory,
   searchMemories,
@@ -108,6 +109,31 @@ describe('scopes and budget', () => {
       'project fact',
       'agent fact',
     ]);
+  });
+
+  it('uses the same owner boundary for management views', () => {
+    const entries = [
+      mem('global fact', 'global'),
+      mem('agent fact', 'agent', 'a1'),
+      mem('other agent fact', 'agent', 'a2'),
+    ];
+    expect(memoriesForScope(entries, {}).map(entry => entry.text)).toEqual([
+      'global fact',
+    ]);
+    expect(
+      memoriesForScope(entries, { agentId: 'a1' }).map(entry => entry.text),
+    ).toEqual(['global fact', 'agent fact']);
+    expect(
+      memoriesForScope(entries, { agentId: 'a1', agentOnly: true }).map(
+        entry => entry.text,
+      ),
+    ).toEqual(['agent fact']);
+  });
+
+  it('does not guess ownership for legacy agent memories with missing scope IDs', () => {
+    const legacy = mem('legacy private fact', 'agent');
+    expect(memoriesForScope([legacy], { agentId: 'a1' })).toEqual([]);
+    expect(memoriesForScope([legacy], {})).toEqual([]);
   });
 
   it('budgets by characters, newest first, and reports withheld', () => {

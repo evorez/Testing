@@ -309,9 +309,15 @@ export function releaseEverything(): Promise<void> {
 }
 
 export async function stopGeneration(): Promise<void> {
-  if (pendingOperations > 0 || !context) return;
+  // stopCompletion is the cooperative cancellation operation for an active
+  // generation. It must not be suppressed merely because another native
+  // load/unload operation is queued: that would leave the user's Stop button
+  // inert during a long generation. The native call remains best effort; a
+  // released context can reject and is intentionally ignored here.
+  const target = context;
+  if (!target) return;
   try {
-    await context.stopCompletion();
+    await target.stopCompletion();
   } catch {
     // ignore
   }

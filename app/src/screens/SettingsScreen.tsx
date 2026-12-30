@@ -31,7 +31,8 @@ import {
   searchChunks,
 } from '../llama/docIngest';
 import { applyAgent } from '../store/agents';
-import { memoryBlock } from '../store/memory';
+import { memoriesForScope, memoryBlock } from '../store/memory';
+import { documentAvailableToAgent } from '../store/documents';
 import {
   listVoices,
   speakText,
@@ -233,6 +234,7 @@ export function SettingsScreen({
     selectedModel,
     ensureModelLoaded,
     activeAgent,
+    conversationNeedsReassignment,
     memories,
     turnMemories,
     addMemoryAction,
@@ -317,6 +319,7 @@ export function SettingsScreen({
         createdAt: Date.now(),
         textLength: result.textLength,
         chunks: result.chunks,
+        agentId: activeAgent?.id ?? null,
       });
       if (!added.ok) setDocError(added.reason ?? 'Could not add it.');
     } catch (err) {
@@ -330,8 +333,13 @@ export function SettingsScreen({
     } finally {
       setDocBusy(false);
     }
-  }, [addDocumentAction]);
+  }, [addDocumentAction, activeAgent]);
 
+  const visibleDocuments = conversationNeedsReassignment
+    ? []
+    : documents.filter(document =>
+        documentAvailableToAgent(document, activeAgent?.id ?? null),
+      );
   const docHits = activeDocument
     ? searchChunks(activeDocument.chunks, docQuery, 5)
     : [];
@@ -359,12 +367,33 @@ export function SettingsScreen({
   const [memoryError, setMemoryError] = useState<string | null>(null);
   const activeConversation =
     conversations.find(c => c.id === activeConversationId) ?? null;
-  const visibleMemories = memories.filter(
+  const scopedMemories = conversationNeedsReassignment
+    ? []
+    : memoriesForScope(memories, {
+        projectId: activeConversation?.projectId,
+        agentId: activeAgent?.id,
+        agentOnly: activeAgent?.isolateMemory ?? false,
+      });
+  const visibleMemories = scopedMemories.filter(
     m =>
       !memoryQuery.trim() ||
       m.text.toLowerCase().includes(memoryQuery.trim().toLowerCase()),
   );
   const sentMemoryIds = new Set(turnMemories.map(m => m.id));
+  const confirmClearMemories = () => {
+    Alert.alert(
+      'Forget every memory?',
+      'This deletes memories for all agents and projects. Conversations and attachments are not touched.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Forget everything',
+          style: 'destructive',
+          onPress: () => clearMemoriesAction(),
+        },
+      ],
+    );
+  };
 
   // Context meter (V2 section 18): character-based estimates for
   // the active chat — labelled estimates, never token counts.
@@ -1198,6 +1227,13 @@ export function SettingsScreen({
         </ListSection>
 
         <ListSection header="Knowledge">
+          <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
+            {conversationNeedsReassignment
+              ? 'Reassign this chat before using agent-scoped knowledge.'
+              : activeAgent
+                ? `New documents are scoped to ${activeAgent.name} and are not shared with other agents.`
+                : 'New documents are shared with unbound chats only.'}
+          </Text>
           <View style={styles.profileRow}>
             <Pressable
               onPress={() => void addDocumentFromPicker()}
@@ -1226,7 +1262,7 @@ export function SettingsScreen({
               {docError}
             </Text>
           ) : null}
-          {documents.map((doc, i) => {
+          {visibleDocuments.map((doc, i) => {
             const isActive = activeDocument?.id === doc.id;
             return (
               <ListRow
@@ -1236,7 +1272,7 @@ export function SettingsScreen({
                   doc.textLength / 1000
                 ).toFixed(1)}k chars`}
                 value={isActive ? 'Asking' : undefined}
-                last={i === documents.length - 1}
+                last={i === visibleDocuments.length - 1}
               >
                 <View style={styles.agentButtons}>
                   <Pressable
@@ -1295,7 +1331,7 @@ export function SettingsScreen({
               </ListRow>
             );
           })}
-          {documents.length === 0 ? (
+          {visibleDocuments.length === 0 ? (
             <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
               No documents yet. Add a .txt, .md, .json, .csv or .html
               file to ask questions about it offline.
@@ -1399,7 +1435,7 @@ export function SettingsScreen({
                   ...(activeConversation?.projectId
                     ? [['project', 'This project'] as const]
                     : []),
-                  ...(settings.activeAgentId
+                  ...(activeAgent
                     ? [['agent', 'Active agent'] as const]
                     : []),
                 ] as Array<['global' | 'project' | 'agent', string]>
@@ -1439,8 +1475,14 @@ export function SettingsScreen({
                     memoryScope === 'project'
                       ? activeConversation?.projectId
                       : memoryScope === 'agent'
-                        ? (settings.activeAgentId ?? undefined)
+                        ? activeAgent?.id
                         : undefined;
+                  if (memoryScope === 'agent' && !activeAgent) {
+                    setMemoryError(
+                      'Choose an available agent before adding agent-scoped memory.',
+                    );
+                    return;
+                  }
                   const result = addMemoryAction(
                     memoryDraft,
                     memoryScope,
@@ -1527,16 +1569,18 @@ export function SettingsScreen({
           ))}
           {visibleMemories.length === 0 && memories.length > 0 ? (
             <Text style={[styles.profileBlurb, { color: theme.inkFaint }]}>
-              No memories match “{memoryQuery.trim()}”.
+              {memoryQuery.trim()
+                ? `No memories match “${memoryQuery.trim()}”.`
+                : 'No memories are available in this chat’s scope.'}
             </Text>
           ) : null}
           {memories.length > 0 ? (
             <ListRow
               title="Forget everything"
-              detail="Deletes every stored memory. Chats are not touched."
+              detail="Deletes every stored memory across all agents and projects. Chats are not touched."
               destructive
               last
-              onPress={() => clearMemoriesAction()}
+              onPress={confirmClearMemories}
             />
           ) : null}
         </ListSection>

@@ -16,7 +16,32 @@ export type StoredDocument = {
   createdAt: number;
   textLength: number;
   chunks: DocChunk[];
+  /**
+   * Agent that may use this knowledge. Missing/null is the shared or
+   * unbound library; a string is never visible to another agent.
+   */
+  agentId?: string | null;
 };
+
+/** Exact ownership check used at every retrieval trust boundary. */
+export function documentAvailableToAgent(
+  document: StoredDocument,
+  agentId: string | null | undefined,
+): boolean {
+  return (document.agentId ?? null) === (agentId ?? null);
+}
+
+/** Only chunks from an already authorized document enter tool context. */
+export function knowledgeForDocument(
+  document: StoredDocument | null,
+): Array<{ text: string; source?: string }> {
+  return (
+    document?.chunks.map(chunk => ({
+      text: chunk.text,
+      source: document.name,
+    })) ?? []
+  );
+}
 
 const KEY = 'phoneai.documents.v1';
 export const MAX_DOCUMENTS = 8;

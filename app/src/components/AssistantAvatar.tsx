@@ -24,7 +24,10 @@ export function AssistantAvatar({
   backgroundColor: string;
   color: string;
 }) {
-  const avatar = agent ? AVATARS[agent.id] : undefined;
+  const builtinAvatar = agent ? AVATARS[agent.id] : undefined;
+  const avatar = agent?.avatar
+    ? { icon: agent.avatar, color }
+    : builtinAvatar;
   const icon = avatar?.icon ?? (agent ? 'sparkle' : 'chat');
   const tint = avatar?.color ?? color;
   return (

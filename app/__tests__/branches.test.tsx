@@ -56,7 +56,7 @@ function source(): Conversation {
 
 describe('branchMessages', () => {
   it('clones up to and including the branch point, as copies', () => {
-    const src = source();
+    const src = { ...source(), projectId: 'project-a' };
     const branched = branchMessages(src, 'm2', 'conv-b', 99);
     expect(branched).not.toBeNull();
     expect(branched!.messages.map(m => m.id)).toEqual(['m1', 'm2']);
@@ -64,6 +64,7 @@ describe('branchMessages', () => {
       conversationId: 'conv-a',
       messageId: 'm2',
     });
+    expect(branched!.projectId).toBe('project-a');
     // Copies: editing the branch cannot rewrite the original.
     branched!.messages[0].content = 'edited in branch';
     expect(src.messages[0].content).toBe('first question');

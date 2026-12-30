@@ -25,12 +25,15 @@ import { AssistantAvatar } from './AssistantAvatar';
 export function PersonaAgentsCard({
   agents,
   activeAgent,
+  agentUnavailable,
   onOpenPersona,
   onOpenAgents,
   onSelectAgent,
 }: {
   agents: AgentPreset[];
   activeAgent: AgentPreset | null;
+  /** The saved binding points to a deleted or otherwise unavailable agent. */
+  agentUnavailable?: boolean;
   /** Retained for callers from the previous editor API. Instructions are
    * deliberately not displayed or edited by this compact selector. */
   systemPrompt?: string;
@@ -42,9 +45,13 @@ export function PersonaAgentsCard({
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
-  const selectedName = activeAgent?.name ?? 'Default assistant';
-  const selectedDescription =
-    activeAgent?.description ?? 'Plain chat with your current settings';
+  const selectedName = agentUnavailable
+    ? 'Agent unavailable'
+    : (activeAgent?.name ?? 'Default assistant');
+  const selectedDescription = agentUnavailable
+    ? 'Choose a replacement; this chat and its messages are preserved.'
+    : (activeAgent?.description ??
+      'Plain chat with your current settings');
 
   const choose = (id: string | null) => {
     if (onSelectAgent) onSelectAgent(id);
@@ -144,7 +151,7 @@ export function PersonaAgentsCard({
             >
               <AssistantChoice
                 agent={null}
-                selected={!activeAgent}
+                selected={!activeAgent && !agentUnavailable}
                 onPress={() => choose(null)}
               />
               {agents.map(agent => (

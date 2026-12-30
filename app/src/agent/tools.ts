@@ -523,13 +523,13 @@ export const TOOLS: ToolSpec[] = [
 
 export function toolDefinitions(
   allowNetwork: boolean,
-  ctx?: ToolContext,
+  _ctx?: ToolContext,
 ): any[] {
   return TOOLS.filter(t => {
     if (!allowNetwork && t.name === 'web_fetch') return false;
-    if (t.approval === 'file-write' && !ctx?.allowFileWrite) return false;
-    if (t.approval === 'external' && t.name !== 'web_fetch' && !ctx?.allowExternalActions) return false;
-    if (t.approval === 'cost' && !ctx?.allowCostActions) return false;
+    // Approval-gated tools remain visible so the runner can ask before
+    // executing them. Visibility is not permission: runTool still fails
+    // closed without the appropriate standing or per-call approval.
     return true;
   }).map(t => ({
     type: 'function',
@@ -575,5 +575,16 @@ export async function runTool(
 
 /** Only reads and pure computations may be retried automatically. */
 export function toolSupportsRetry(name: string): boolean {
-  return TOOLS.find(tool => tool.name === name)?.idempotent === true;
+  const tool = TOOLS.find(candidate => candidate.name === name);
+  // Idempotence alone is not enough: a network read is still an external
+  // action and must not be replayed automatically after a crash.
+  return tool?.idempotent === true && tool.approval === undefined;
+}
+
+export function toolApproval(name: string): ToolSpec['approval'] {
+  return TOOLS.find(tool => tool.name === name)?.approval;
+}
+
+export function toolRequiresApproval(name: string): boolean {
+  return toolApproval(name) !== undefined;
 }

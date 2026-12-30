@@ -234,11 +234,17 @@ describe('the Settings agents UI', () => {
     const nameInput = findByLabel(tree.toJSON(), 'Agent name');
     expect(nameInput).toBeTruthy();
     nameInput!.props.onChangeText('Niko the Great');
+    const descriptionInput = findByLabel(tree.toJSON(), 'Agent description');
+    expect(descriptionInput).toBeTruthy();
+    descriptionInput!.props.onChangeText('A concise companion for daily notes');
     await flush();
     await press(findByLabel(tree.toJSON(), 'Save Niko'));
     await flush();
     expect(
       api.current!.agents.find(a => a.id === 'builtin-niko')?.name,
     ).toBe('Niko the Great');
+    expect(
+      api.current!.agents.find(a => a.id === 'builtin-niko')?.description,
+    ).toBe('A concise companion for daily notes');
   });
 });
