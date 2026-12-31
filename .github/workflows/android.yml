@@ -361,6 +361,25 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load -no-snapshot-save
 
+      - name: Emit screenshot capture diagnostics
+        if: ${{ always() && steps.emulator.outcome == 'failure' }}
+        working-directory: app/android
+        run: |
+          set -uo pipefail
+          LOG=../android-emulator-smoke.log
+          EVIDENCE=app/build/outputs/androidTest-results/device
+          {
+            if [ -f "$LOG" ]; then
+              grep -nE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|FileNotFoundException|EACCES|Permission denied' "$LOG" || true
+            fi
+            if [ -d "$EVIDENCE" ]; then
+              find "$EVIDENCE" -type f -name 'logcat.txt' -exec grep -nHE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|FileNotFoundException|EACCES|Permission denied' {} + || true
+            fi
+          } | tail -10 | while IFS= read -r line; do
+            clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
+            echo "::warning title=Android screenshot diagnostics::${clean}"
+          done
+
       - name: Emit sanitized Android failure diagnostics
         if: ${{ always() && steps.emulator.outcome == 'failure' }}
         working-directory: app/android
@@ -387,18 +406,6 @@ jobs:
                 clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | cut -c1-500)
                 echo "::error title=Android emulator diagnostic::${clean}"
               done
-          fi
-          # UiDevice collapses capture and file-write failures into false.
-          # Surface its logcat messages so the next failure identifies which
-          # operation failed instead of hiding the cause behind the assertion.
-          if [ -d "$EVIDENCE" ]; then
-            find "$EVIDENCE" -type f -name 'logcat.txt' -print | sort | while IFS= read -r logcat; do
-              grep -nE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|FileNotFoundException|EACCES|Permission denied' "$logcat" \
-                | tail -12 | while IFS= read -r line; do
-                  clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
-                  echo "::warning title=Android screenshot diagnostics::${clean}"
-                done
-            done
           fi
           python3 - "$EVIDENCE" <<'PY'
           import re
