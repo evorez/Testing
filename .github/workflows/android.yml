@@ -184,7 +184,8 @@ jobs:
           fi
           APK="$DELIVERY_APK"
           echo "APK: $APK ($(stat -c%s "$APK") bytes)"
-          if ! unzip -l "$APK" | grep -q 'assets/index.android.bundle'; then
+          unzip -l "$APK" > /tmp/evorez-delivery-apk-contents.txt
+          if ! grep -q 'assets/index.android.bundle' /tmp/evorez-delivery-apk-contents.txt; then
             echo "::error::APK is missing its embedded JavaScript bundle; Metro would be required"
             exit 1
           fi
@@ -331,7 +332,8 @@ jobs:
           set -euo pipefail
           APK=app/build/outputs/apk/debug/app-debug.apk
           test -f "$APK"
-          unzip -l "$APK" | grep -q 'assets/index.android.bundle'
+          unzip -l "$APK" > /tmp/evorez-emulator-apk-contents.txt
+          grep -q 'assets/index.android.bundle' /tmp/evorez-emulator-apk-contents.txt
           echo "OK  emulator app APK embeds its JavaScript bundle"
 
       - name: Enable KVM when the hosted runner provides it
