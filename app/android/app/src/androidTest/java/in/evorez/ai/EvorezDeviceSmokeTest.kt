@@ -98,8 +98,17 @@ abstract class EvorezDeviceSmokeBase {
     // boolean; it does not return a File as newer examples suggest.
     val source = File("/data/local/tmp", "evorez-$name-${System.nanoTime()}.png")
     try {
-      if (!device.takeScreenshot(source)) {
-        throw AssertionError("Could not capture screenshot: $name")
+      var captured = false
+      for (attempt in 1..3) {
+        if (device.takeScreenshot(source)) {
+          captured = true
+          break
+        }
+        source.delete()
+        if (attempt < 3) Thread.sleep(500)
+      }
+      if (!captured) {
+        throw AssertionError("Could not capture screenshot after 3 attempts: $name")
       }
       source.copyTo(File(directory, "$name.png"), overwrite = true)
     } finally {
