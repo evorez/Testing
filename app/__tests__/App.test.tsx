@@ -166,6 +166,38 @@ test('Back returns from provider detail to the provider list first', async () =>
   expect(collectText(tree.toJSON())).toContain('Assistant');
 });
 
+test('Settings search opens the provider editor through the real route stack', async () => {
+  const tree = await mount(<App />);
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes(
+      'YOUR AI. YOUR MODELS. YOUR RULES.',
+    ),
+  );
+
+  await press(findByLabel(tree.toJSON(), 'Open menu')!);
+  await press(findByLabel(tree.toJSON(), 'Settings')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Search settings'),
+  );
+
+  const search = findByLabel(tree.toJSON(), 'Search settings')!;
+  await ReactTestRenderer.act(async () => {
+    search.props.onChangeText('API providers');
+  });
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('API providers'),
+  );
+  await press(findByLabel(tree.toJSON(), 'API providers')!);
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes('Available providers'),
+  );
+
+  await press(findByLabel(tree.toJSON(), 'OpenAI')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('OpenAI API key'),
+  );
+});
+
 test('Android hardware Back consumes one navigation step', async () => {
   const addListener = jest.spyOn(BackHandler, 'addEventListener');
   const tree = await mount(<App />);

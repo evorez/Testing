@@ -35,7 +35,23 @@ abstract class EvorezDeviceSmokeBase {
 
   @After
   fun captureFinalScreen() {
+    // Keep a hierarchy beside the required screenshot. This is diagnostic
+    // only: a hierarchy failure must not hide the screenshot assertion.
+    dumpHierarchy("zz-final")
     screenshot("zz-final")
+  }
+
+  private fun dumpHierarchy(name: String) {
+    val pictures =
+        instrumentation.targetContext.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
+            ?: return
+    val directory = File(pictures, "evorez-smoke")
+    if (!directory.isDirectory && !directory.mkdirs()) return
+    try {
+      device.dumpWindowHierarchy(File(directory, "$name.xml"))
+    } catch (error: Exception) {
+      System.err.println("Could not dump UI hierarchy $name: ${error.message}")
+    }
   }
 
   protected fun launchApp() {
@@ -68,24 +84,37 @@ abstract class EvorezDeviceSmokeBase {
   }
 
   protected fun click(label: String) {
-    val description = device.wait(Until.findObject(By.desc(label)), 3_000)
-    if (description != null) {
-      description.click()
-      return
+    val target =
+        device.wait(Until.findObject(By.desc(label)), 5_000)
+            ?: device.wait(Until.findObject(By.text(label)), 1_000)
+            ?: throw AssertionError("Missing clickable label or text: $label")
+    // React Native can expose the label on a Pressable while UiAutomator
+    // returns its child Text node. Click the nearest clickable ancestor so
+    // the gesture reaches the control that owns onPress.
+    var current: UiObject2? = target
+    var clickable: UiObject2? = null
+    while (current != null) {
+      val candidate = current
+      if (candidate.isClickable()) {
+        clickable = candidate
+        break
+      }
+      current = candidate.parent
     }
-    val text = device.wait(Until.findObject(By.text(label)), 3_000)
-    if (text != null) {
-      text.click()
-      return
-    }
-    throw AssertionError("Missing clickable label or text: $label")
+    (clickable ?: target).click()
+    // A click is a gesture, not a navigation commit. Wait for the accessibility
+    // tree to settle before the next lookup can mistake the old screen for the
+    // destination.
+    device.waitForIdle()
   }
 
   protected fun setField(label: String, value: String) {
     val field = awaitDescription(label, 5_000)
     field.click()
+    device.waitForIdle()
     field.setText(value)
     if (field.text != value) throw AssertionError("Could not enter text in: $label")
+    device.waitForIdle()
   }
 
   protected fun screenshot(name: String) {
@@ -144,8 +173,10 @@ class EvorezDeviceSmokeTest : EvorezDeviceSmokeBase() {
     awaitDescription("Search settings")
     screenshot("02-settings")
     setField("Search settings", "API providers")
-    Thread.sleep(300)
+    awaitDescription("API providers")
     click("API providers")
+    awaitText("Available providers")
+    screenshot("02-provider-list")
     click("OpenAI")
     awaitDescription("OpenAI API key")
     setField("OpenAI API key", "device-test-only")
@@ -173,7 +204,7 @@ class EvorezDeviceSmokeTest : EvorezDeviceSmokeBase() {
     click("Choose model")
     click("Cloud models")
     click("Model scope: Pin")
-    awaitDescription("emulator-test-model").click()
+    click("emulator-test-model")
     awaitDescription("Open menu")
     Thread.sleep(1_000)
     screenshot("04-model-selected")

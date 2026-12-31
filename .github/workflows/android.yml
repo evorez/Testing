@@ -437,6 +437,45 @@ jobs:
                       if emitted >= 20:
                           sys.exit(0)
           PY
+          python3 - "$EVIDENCE" <<'PY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          paths = sorted(root.rglob("zz-final.xml"), key=lambda p: p.stat().st_mtime)
+          if not paths:
+              print("::warning title=Android UI hierarchy::No zz-final.xml was captured")
+          else:
+              path = paths[-1]
+              try:
+                  tree = ET.parse(path)
+              except (ET.ParseError, OSError) as error:
+                  print(f"::warning title=Android UI hierarchy::Could not read {path}: {error}")
+              else:
+                  rows = []
+                  for node in tree.getroot().iter("node"):
+                      if node.attrib.get("package") != "in.evorez.ai":
+                          continue
+                      description = node.attrib.get("content-desc", "").strip()
+                      text = node.attrib.get("text", "").strip()
+                      value = description or text
+                      if not value:
+                          continue
+                      if node.attrib.get("class", "").endswith("EditText") and text:
+                          value = "[text redacted]"
+                      value = value.replace("device-test-only", "[redacted]")
+                      value = re.sub(
+                          r"(?i)(api[_ -]?key|token|secret|password)\s*[:=]\s*\S+",
+                          r"\1=[redacted]", value)
+                      rows.append(
+                          f"{node.attrib.get('class', '?')} "
+                          f"clickable={node.attrib.get('clickable', '?')} {value}")
+                  for row in rows[-12:]:
+                      clean = re.sub(r"[\r\n\t]+", " ", row)[:500]
+                      print(f"::warning title=Android UI hierarchy::{clean}")
+          PY
           exit 0
 
       - name: Upload Android device evidence
