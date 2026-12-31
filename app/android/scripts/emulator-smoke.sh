@@ -181,7 +181,11 @@ run_phase() {
   fi
 
   echo "--- Instrumentation phase $phase: $class_name ---"
+  # AGP otherwise uninstalls the app and its data after each invocation.
+  # Retain them so the host-controlled restore and keystore phases test the
+  # same installation and persisted state.
   ./gradlew :app:connectedDebugAndroidTest \
+    -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
     -PEVOREZ_STANDALONE_DEBUG=true \
     -PreactNativeArchitectures=x86_64 \
     -PEVOREZ_EMULATOR_ABI=x86_64 \

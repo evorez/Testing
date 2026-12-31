@@ -91,28 +91,35 @@ abstract class EvorezDeviceSmokeBase {
   protected fun screenshot(name: String) {
     val pictures =
         instrumentation.targetContext.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
-            ?: instrumentation.targetContext.filesDir
+            ?: throw AssertionError("External pictures directory is unavailable")
     val directory = File(pictures, "evorez-smoke")
-    directory.mkdirs()
-    // UiAutomator writes to a shell-accessible destination and returns a
-    // boolean; it does not return a File as newer examples suggest.
-    val source = File("/data/local/tmp", "evorez-$name-${System.nanoTime()}.png")
+    if (!directory.isDirectory && !directory.mkdirs()) {
+      throw AssertionError("Could not create screenshot directory: $directory")
+    }
+    // UiDevice writes through the instrumentation process. The app-specific
+    // external-files directory is writable by that process and readable by
+    // adb; /data/local/tmp is shell-owned and fails with EACCES.
+    val destination = File(directory, "$name.png")
+    var captured = false
     try {
-      var captured = false
       for (attempt in 1..3) {
-        if (device.takeScreenshot(source)) {
+        if (device.takeScreenshot(destination)) {
           captured = true
           break
         }
-        source.delete()
+        destination.delete()
         if (attempt < 3) Thread.sleep(500)
       }
       if (!captured) {
         throw AssertionError("Could not capture screenshot after 3 attempts: $name")
       }
-      source.copyTo(File(directory, "$name.png"), overwrite = true)
+      if (!destination.isFile || destination.length() == 0L) {
+        throw AssertionError("Screenshot was not written: $name")
+      }
     } finally {
-      source.delete()
+      if (!captured || !destination.isFile || destination.length() == 0L) {
+        destination.delete()
+      }
     }
   }
 }
