@@ -296,7 +296,7 @@ for phase_dir in "$EVIDENCE"/phase-*; do
     done
     if [ -f "$phase_dir/logcat.txt" ]; then
       echo "--- Device logcat diagnostics ($phase_dir) ---"
-      grep -nE 'in\.evorez\.ai|Evorez|TestRunner|UiAutomation|ScanningTestLoader|AndroidRuntime|FATAL EXCEPTION|AssertionError|Instrumentation|SecureStorage|RNLlama|rnllama|UnsatisfiedLinkError|NoClassDefFoundError|Signal|SIGSEGV|Crash|crash|pm clear|force-stop' \
+      grep -nE 'in\.evorez\.ai|Evorez|TestRunner|UiAutomation|UiDevice|ScanningTestLoader|AndroidRuntime|FATAL EXCEPTION|AssertionError|Instrumentation|SecureStorage|RNLlama|rnllama|UnsatisfiedLinkError|NoClassDefFoundError|Signal|SIGSEGV|Crash|crash|pm clear|force-stop|Taking screenshot|Failed to take screenshot|Failed to save screenshot|FileNotFoundException|EACCES|Permission denied' \
         "$phase_dir/logcat.txt" > "$phase_dir/diagnostics.txt"
       diagnostics_status=$?
       if [ "$diagnostics_status" -gt 1 ]; then
