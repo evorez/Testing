@@ -39,6 +39,13 @@ react {
     //   The entry file for bundle generation. Default is 'index.android.js' or 'index.js'
     // entryFile = file("../js/MyApplication.android.js")
     //
+    // CI development APKs must be able to cold-launch without a Metro process.
+    // Keep the normal local debug variant Metro-friendly unless standalone
+    // delivery is explicitly requested by the workflow.
+    if (project.findProperty('EVOREZ_STANDALONE_DEBUG') == 'true') {
+      debuggableVariants = []
+    }
+    //
     //   A list of extra flags to pass to the 'bundle' commands.
     //   See https://github.com/react-native-community/cli/blob/main/docs/commands.md#bundle
     // extraPackagerArgs = []

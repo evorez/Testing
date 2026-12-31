@@ -68,6 +68,21 @@ jobs:
           npx eslint src __tests__
           npx jest
 
+      - name: Production JavaScript bundle
+        working-directory: app
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/evorez-ci-bundle /tmp/evorez-ci-assets
+          mkdir -p /tmp/evorez-ci-bundle /tmp/evorez-ci-assets
+          npx react-native bundle \
+            --platform android \
+            --dev false \
+            --entry-file index.js \
+            --bundle-output /tmp/evorez-ci-bundle/index.android.bundle \
+            --assets-dest /tmp/evorez-ci-assets
+          test -s /tmp/evorez-ci-bundle/index.android.bundle
+          wc -c /tmp/evorez-ci-bundle/index.android.bundle
+
       - name: Install Android SDK packages
         run: |
           set -uo pipefail
@@ -141,7 +156,7 @@ jobs:
           ORG_GRADLE_PROJECT_rnllamaVariants: rnllama,rnllama_v8_2_dotprod_i8mm
         run: |
           set -o pipefail
-          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee ../gradle-build.log || {
+          ./gradlew assembleDebug -PEVOREZ_STANDALONE_DEBUG=true --no-daemon --stacktrace 2>&1 | tee ../gradle-build.log || {
             echo "::error title=Gradle build failed::see app/gradle-build.log"
             {
               # Source diagnostics must come first; the generic Gradle
@@ -169,14 +184,26 @@ jobs:
           fi
           APK="$DELIVERY_APK"
           echo "APK: $APK ($(stat -c%s "$APK") bytes)"
+          if ! unzip -l "$APK" | grep -q 'assets/index.android.bundle'; then
+            echo "::error::APK is missing its embedded JavaScript bundle; Metro would be required"
+            exit 1
+          fi
+          echo "OK  embedded JavaScript bundle (no Metro required)"
           APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -1)
           test -n "$APKSIGNER"
+          AAPT=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name aapt | sort -V | tail -1)
+          test -n "$AAPT"
+          if ! "$AAPT" dump badging "$APK" | grep -q "package: name='in.evorez.ai'"; then
+            echo "::error::APK package identity is not in.evorez.ai"
+            exit 1
+          fi
           {
             echo "APK: $APK"
             sha256sum "$APK"
             "$APKSIGNER" verify --verbose --print-certs "$APK"
             echo "OK  debug signature verifies"
           } | tee "$APK_DIR/verification.txt"
+          echo "Package identity: in.evorez.ai" | tee -a "$APK_DIR/verification.txt"
           for lib in \
             lib/arm64-v8a/librnllama.so \
             lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so \
@@ -197,8 +224,8 @@ jobs:
           echo "Native ABI: $ABIS" | tee -a "$APK_DIR/verification.txt"
           (cd "$APK_DIR" && sha256sum Evorez-Ai-debug-arm64.apk) > "$APK_DIR/SHA256SUMS.txt"
 
-      # The Actions artifact is a retention-limited backup. The optional
-      # prerelease step below attaches the same verified files directly.
+      # The Actions artifact is a retention-limited backup. The downstream
+      # publish job attaches the same verified files after device verification.
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -210,28 +237,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish development prerelease APK
-        if: ${{ inputs.publish_prerelease == true }}
-        id: prerelease
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          APK=app/android/app/build/outputs/apk/debug/Evorez-Ai-debug-arm64.apk
-          VERIFICATION=app/android/app/build/outputs/apk/debug/verification.txt
-          CHECKSUMS=app/android/app/build/outputs/apk/debug/SHA256SUMS.txt
-          TAG="debug-$(git rev-parse --short=12 HEAD)-${GITHUB_RUN_ID}"
-          HASH=$(sha256sum "$APK" | awk '{print $1}')
-          gh release create "$TAG" \
-            "$APK" "$VERIFICATION" "$CHECKSUMS" \
-            --repo "$GITHUB_REPOSITORY" \
-            --prerelease \
-            --latest=false \
-            --target "$GITHUB_SHA" \
-            --title "Evorez AI development $TAG" \
-            --notes "Development-signed ARM64 debug APK; not a production release. SHA-256: \`$HASH\`. Signature, certificate and ARM64-only ABI checks are in verification.txt. Existing releases and production signing configuration are unchanged. Use only where the development signature is acceptable."
-          echo "PRERELEASE_TAG=$TAG" >> "$GITHUB_OUTPUT"
-          echo "APK_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Evorez-Ai-debug-arm64.apk" >> "$GITHUB_OUTPUT"
+      # Publication is handled by the publish job only after both the ARM64
+      # build and the emulator verification have succeeded.
 
     # Device verification is deliberately separate from the ARM64 delivery
     # build. This job uses an x86_64 emulator image and never replaces the
@@ -304,6 +311,7 @@ jobs:
           # Unqualified androidTest tasks also build every library's test
           # APK; target only the app to avoid library dex-limit failures.
           ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest \
+            -PEVOREZ_STANDALONE_DEBUG=true \
             -PreactNativeArchitectures=x86_64 \
             -PEVOREZ_EMULATOR_ABI=x86_64 \
             --no-daemon --stacktrace 2>&1 | tee "$LOG" || {
@@ -348,3 +356,60 @@ jobs:
           path: app/android/app/build/outputs/androidTest-results/device/
           if-no-files-found: warn
           retention-days: 14
+
+  # A prerelease is a delivery gate, not a side effect of compiling. Both the
+  # ARM64 artifact and every emulator phase must succeed before this job runs.
+  publish:
+    needs:
+      - android-manual
+      - android-emulator
+    if: ${{ success() && inputs.publish_prerelease == true }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download the verified ARM64 delivery artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: evorez-ai-debug-apk
+          path: delivery
+
+      - name: Verify and publish the development prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=delivery/Evorez-Ai-debug-arm64.apk
+          VERIFICATION=delivery/verification.txt
+          CHECKSUMS=delivery/SHA256SUMS.txt
+          test -f "$APK"
+          test -f "$VERIFICATION"
+          test -f "$CHECKSUMS"
+          (cd delivery && sha256sum -c SHA256SUMS.txt)
+          grep -q 'debug signature verifies' "$VERIFICATION"
+          grep -q 'Package identity: in.evorez.ai' "$VERIFICATION"
+          grep -q 'Native ABI: arm64-v8a' "$VERIFICATION"
+          TAG="debug-${GITHUB_SHA:0:12}-${GITHUB_RUN_ID}"
+          HASH=$(sha256sum "$APK" | awk '{print $1}')
+          gh release create "$TAG" \
+            "$APK" "$VERIFICATION" "$CHECKSUMS" \
+            --repo "$GITHUB_REPOSITORY" \
+            --prerelease \
+            --latest=false \
+            --target "$GITHUB_SHA" \
+            --title "Evorez AI development $TAG" \
+            --notes "Development-signed standalone ARM64 debug APK; not a production release. SHA-256: \`$HASH\`. The APK embeds its JavaScript bundle, and signature, package identity, certificate and ARM64-only ABI checks are in verification.txt. Existing releases and production signing configuration are unchanged. Use only where the development signature is acceptable."
+          APK_URL="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Evorez-Ai-debug-arm64.apk"
+          DOWNLOAD_DIR=$(mktemp -d)
+          curl --fail --location --silent --show-error --retry 3 \
+            "$APK_URL" --output "$DOWNLOAD_DIR/Evorez-Ai-debug-arm64.apk"
+          cmp "$APK" "$DOWNLOAD_DIR/Evorez-Ai-debug-arm64.apk"
+          echo "OK  published APK is downloadable and byte-identical"
+          sha256sum "$DOWNLOAD_DIR/Evorez-Ai-debug-arm64.apk"
+          echo "PRERELEASE_TAG=$TAG" >> "$GITHUB_OUTPUT"
+          echo "APK_URL=$APK_URL" >> "$GITHUB_OUTPUT"
+          {
+            echo "Development prerelease: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG"
+            echo "Direct APK: $APK_URL"
+            echo "SHA-256: \`$HASH\`"
+          } >> "$GITHUB_STEP_SUMMARY"
