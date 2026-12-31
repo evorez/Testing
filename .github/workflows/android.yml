@@ -3,18 +3,26 @@
 # Prepares and proves the full native build path — JS gates, Android SDK,
 # Gradle wrapper, llama.cpp compilation via llama.rn, and an installable
 # debug APK artifact — without publishing anything or running on push.
-# This workflow is `workflow_dispatch` ONLY. It never creates a release
-# signing key, never runs a release task, and never publishes an asset.
-# Production signing and publication remain exclusively in release.yml and
-# require separate explicit authorization.
+# This workflow is `workflow_dispatch` ONLY. It never creates a production
+# signing key or runs a release task. Artifact-only is the default; an
+# explicitly authorized publish_prerelease input attaches the debug APK to a
+# non-v development prerelease without invoking release.yml.
 name: Android (debug manual)
 
 on:
   workflow_dispatch:
+    inputs:
+      publish_prerelease:
+        description: Attach this debug APK to a new development prerelease
+        required: false
+        default: false
+        type: boolean
 
 jobs:
   android-manual:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
@@ -152,13 +160,23 @@ jobs:
         working-directory: app
         run: |
           set -euo pipefail
-          APK=$(find android/app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' | head -1)
-          test -n "$APK"
+          APK_DIR=android/app/build/outputs/apk/debug
+          DELIVERY_APK="$APK_DIR/Evorez-Ai-debug-arm64.apk"
+          if [ ! -f "$DELIVERY_APK" ]; then
+            ORIGINAL_APK=$(find "$APK_DIR" -maxdepth 1 -type f -name '*.apk' | head -1)
+            test -n "$ORIGINAL_APK"
+            mv "$ORIGINAL_APK" "$DELIVERY_APK"
+          fi
+          APK="$DELIVERY_APK"
           echo "APK: $APK ($(stat -c%s "$APK") bytes)"
           APKSIGNER=$(find "${ANDROID_HOME:-$ANDROID_SDK_ROOT}/build-tools" -type f -name apksigner | sort -V | tail -1)
           test -n "$APKSIGNER"
-          "$APKSIGNER" verify --verbose "$APK"
-          echo "OK  debug signature verifies"
+          {
+            echo "APK: $APK"
+            sha256sum "$APK"
+            "$APKSIGNER" verify --verbose --print-certs "$APK"
+            echo "OK  debug signature verifies"
+          } | tee "$APK_DIR/verification.txt"
           for lib in \
             lib/arm64-v8a/librnllama.so \
             lib/arm64-v8a/librnllama_v8_2_dotprod_i8mm.so \
@@ -176,13 +194,144 @@ jobs:
             exit 1
           fi
           echo "OK  ARM64-only native ABI"
+          echo "Native ABI: $ABIS" | tee -a "$APK_DIR/verification.txt"
+          (cd "$APK_DIR" && sha256sum Evorez-Ai-debug-arm64.apk) > "$APK_DIR/SHA256SUMS.txt"
 
-      # Debug artifact only — no release is created or modified. Artifacts
-      # expire per GitHub retention; production releases stay in release.yml.
+      # The Actions artifact is a retention-limited backup. The optional
+      # prerelease step below attaches the same verified files directly.
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: evorez-ai-debug-apk
-          path: app/android/app/build/outputs/apk/debug/*.apk
+          path: |
+            app/android/app/build/outputs/apk/debug/Evorez-Ai-debug-arm64.apk
+            app/android/app/build/outputs/apk/debug/verification.txt
+            app/android/app/build/outputs/apk/debug/SHA256SUMS.txt
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Publish development prerelease APK
+        if: ${{ inputs.publish_prerelease == true }}
+        id: prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=app/android/app/build/outputs/apk/debug/Evorez-Ai-debug-arm64.apk
+          VERIFICATION=app/android/app/build/outputs/apk/debug/verification.txt
+          CHECKSUMS=app/android/app/build/outputs/apk/debug/SHA256SUMS.txt
+          TAG="debug-$(git rev-parse --short=12 HEAD)-${GITHUB_RUN_ID}"
+          HASH=$(sha256sum "$APK" | awk '{print $1}')
+          gh release create "$TAG" \
+            "$APK" "$VERIFICATION" "$CHECKSUMS" \
+            --repo "$GITHUB_REPOSITORY" \
+            --prerelease \
+            --latest=false \
+            --target "$GITHUB_SHA" \
+            --title "Evorez AI development $TAG" \
+            --notes "Development-signed ARM64 debug APK; not a production release. SHA-256: \`$HASH\`. Signature, certificate and ARM64-only ABI checks are in apk-verification.txt. Existing releases and production signing configuration are unchanged. Use only where the development signature is acceptable."
+          echo "PRERELEASE_TAG=$TAG" >> "$GITHUB_OUTPUT"
+          echo "APK_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Evorez-Ai-debug-arm64.apk" >> "$GITHUB_OUTPUT"
+
+    # Device verification is deliberately separate from the ARM64 delivery
+    # build. This job uses an x86_64 emulator image and never replaces the
+    # ARM64 APK artifact above.
+  android-emulator:
+    needs: android-manual
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install dependencies
+        working-directory: app
+        env:
+          RNLLAMA_SKIP_POSTINSTALL: '1'
+        run: npm ci
+
+      - name: Install Android build packages
+        run: |
+          set -euo pipefail
+          SDKMANAGER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}" \
+            -path '*/cmdline-tools/*/bin/sdkmanager' -type f 2>/dev/null | sort -V | tail -1)
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            for package in \
+              "platform-tools" \
+              "platforms;android-37" \
+              "build-tools;37.0.0" \
+              "ndk;27.1.12297006" \
+              "cmake;3.22.1"; do
+              echo "::group::Installing $package"
+              log="/tmp/sdkmanager-emulator-${package//;/_}.log"
+              # sdkmanager can return yes' SIGPIPE status after a successful
+              # install. Verify the package instead of hiding a real failure.
+              yes | "$SDKMANAGER" "$package" >"$log" 2>&1 || true
+              if ! "$SDKMANAGER" --list_installed 2>/dev/null | grep -qF "$package"; then
+                cat "$log"
+                exit 1
+              fi
+              echo "::endgroup::"
+            done
+
+      - name: Write local.properties
+        working-directory: app/android
+        run: echo "sdk.dir=${ANDROID_HOME:-$ANDROID_SDK_ROOT}" > local.properties
+
+      - name: Build x86_64 emulator test APK
+        working-directory: app/android
+        env:
+          ORG_GRADLE_PROJECT_rnllamaVariants: rnllama
+        run: |
+            ./gradlew assembleDebug assembleDebugAndroidTest \
+              -PreactNativeArchitectures=x86_64 \
+            -PEVOREZ_EMULATOR_ABI=x86_64 \
+            --no-daemon --stacktrace
+
+      - name: Enable KVM when the hosted runner provides it
+        run: |
+          if [ -e /dev/kvm ]; then
+            echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+              | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+            sudo udevadm control --reload-rules
+            sudo udevadm trigger --name-match=kvm
+            ls -l /dev/kvm
+          else
+            echo "::warning::/dev/kvm is unavailable; the emulator will use software acceleration"
+          fi
+
+      - name: Cold-launch emulator and run device smoke tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: bash app/android/scripts/emulator-smoke.sh
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load -no-snapshot-save
+
+      - name: Upload Android device evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evorez-ai-emulator-evidence
+          path: app/android/app/build/outputs/androidTest-results/device/
+          if-no-files-found: warn
           retention-days: 14
