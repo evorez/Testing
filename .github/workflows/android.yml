@@ -349,6 +349,7 @@ jobs:
           fi
 
       - name: Cold-launch emulator and run device smoke tests
+        id: emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
@@ -359,6 +360,52 @@ jobs:
             bash -c 'bash app/android/scripts/emulator-smoke.sh 2>&1 | tee app/android-emulator-smoke.log; statuses=("${PIPESTATUS[@]}"); if [ "${statuses[0]}" -ne 0 ]; then exit "${statuses[0]}"; fi; exit "${statuses[1]}"'
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load -no-snapshot-save
+
+      - name: Emit sanitized Android failure diagnostics
+        if: ${{ always() && steps.emulator.outcome == 'failure' }}
+        working-directory: app/android
+        run: |
+          set -uo pipefail
+          LOG=../android-emulator-smoke.log
+          EVIDENCE=app/build/outputs/androidTest-results/device
+          if [ -f "$LOG" ]; then
+            grep -E '::error|AssertionError|Missing |Could not |Expected exactly|No XML|FAILED|Failed|Exception|Caused by:|pm clear|force-stop|APK=|Install|phase' "$LOG" \
+              | tail -80 | while IFS= read -r line; do
+                clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | cut -c1-500)
+                echo "::error title=Android emulator diagnostic::${clean}"
+              done
+          fi
+          python3 - "$EVIDENCE" <<'PY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          emitted = 0
+          for path in sorted(root.rglob("TEST-*.xml")):
+              try:
+                  tree = ET.parse(path)
+              except (ET.ParseError, OSError):
+                  continue
+              for case in tree.getroot().iter("testcase"):
+                  for result in case:
+                      if result.tag not in ("failure", "error"):
+                          continue
+                      message = result.attrib.get("message", "").strip()
+                      if not message and result.text:
+                          message = result.text.strip().splitlines()[0]
+                      message = re.sub(r"\s+", " ", message)[:600]
+                      message = re.sub(
+                          r"(?i)(api[_ -]?key|token|secret|password)\s*[:=]\s*\S+",
+                          r"\1=[redacted]", message)
+                      name = f"{case.attrib.get('classname', 'unknown')}.{case.attrib.get('name', 'unknown')}"
+                      print(f"::error title=Instrumentation failure::{name}: {message}")
+                      emitted += 1
+                      if emitted >= 20:
+                          sys.exit(0)
+          PY
+          exit 0
 
       - name: Upload Android device evidence
         if: always()
