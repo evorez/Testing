@@ -368,7 +368,20 @@ jobs:
           set -uo pipefail
           LOG=../android-emulator-smoke.log
           EVIDENCE=app/build/outputs/androidTest-results/device
+          if [ -d "$EVIDENCE" ]; then
+            find "$EVIDENCE" -type f -printf '%P %s bytes\n' | sort | head -80 | while IFS= read -r line; do
+              clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | cut -c1-500)
+              echo "::error title=Android evidence::${clean}"
+            done
+          else
+            echo "::error title=Android evidence::missing $EVIDENCE"
+          fi
           if [ -f "$LOG" ]; then
+            grep -n -B2 -A6 -E 'FAILED|AssertionError|Missing |Could not |Expected exactly|No XML|Exception|Caused by:|::error|There were failing tests|test completed' "$LOG" \
+              | tail -240 | while IFS= read -r line; do
+                clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
+                echo "::warning title=Android smoke context::${clean}"
+              done
             grep -E '::error|AssertionError|Missing |Could not |Expected exactly|No XML|FAILED|Failed|Exception|Caused by:|pm clear|force-stop|APK=|Install|phase' "$LOG" \
               | tail -80 | while IFS= read -r line; do
                 clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | cut -c1-500)

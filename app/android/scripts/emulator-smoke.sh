@@ -1,9 +1,15 @@
 #!/usr/bin/env bash
 # Run the real Android instrumentation suite in host-controlled phases.
 # Data clearing is restricted to the disposable x86_64 CI emulator.
+# Every consequential command below records its status explicitly. Do not
+# let an inherited errexit skip XML/logcat collection after a failed phase.
+set +e
 set -uo pipefail
 
-cd "$(dirname "$0")/.."
+if ! cd "$(dirname "$0")/.."; then
+  echo "::error::Could not enter the Android project directory"
+  exit 1
+fi
 
 # Match the emulator workflow's single generic native variant. The ARM64
 # delivery job intentionally builds a different variant list.
@@ -22,11 +28,17 @@ if ! rm -rf "$EVIDENCE"; then
   echo "::error::Could not reset the device evidence directory"
   exit 1
 fi
-mkdir -p "$EVIDENCE"
+if ! mkdir -p "$EVIDENCE"; then
+  echo "::error::Could not create the device evidence directory"
+  exit 1
+fi
 
 DEVICE_ROWS=$("$ADB_BIN" devices)
 devices_status=$?
-printf '%s\n' "$DEVICE_ROWS" > "$EVIDENCE/adb-devices.txt"
+if ! printf '%s\n' "$DEVICE_ROWS" > "$EVIDENCE/adb-devices.txt"; then
+  echo "::error::Could not record adb device state"
+  exit 1
+fi
 cat "$EVIDENCE/adb-devices.txt"
 if [ "$devices_status" -ne 0 ]; then
   echo "::error::adb devices failed"
@@ -54,8 +66,11 @@ ABI=$("${ADB[@]}" shell getprop ro.product.cpu.abi)
 abi_status=$?
 KERNEL_QEMU=${KERNEL_QEMU//$'\r'/}
 ABI=${ABI//$'\r'/}
-printf 'device=%s ro.kernel.qemu=%s abi=%s\n' \
-  "$DEVICE" "$KERNEL_QEMU" "$ABI" > "$EVIDENCE/emulator-safety.txt"
+if ! printf 'device=%s ro.kernel.qemu=%s abi=%s\n' \
+  "$DEVICE" "$KERNEL_QEMU" "$ABI" > "$EVIDENCE/emulator-safety.txt"; then
+  echo "::error::Could not record emulator safety state"
+  exit 1
+fi
 cat "$EVIDENCE/emulator-safety.txt"
 if [ "$qemu_status" -ne 0 ] || [ "$abi_status" -ne 0 ] || \
     [ "$KERNEL_QEMU" != 1 ] || [ "$ABI" != x86_64 ]; then
@@ -84,7 +99,10 @@ if [ -z "$APP_APK" ]; then
   echo "::error::Could not locate app-debug.apk for bundle verification"
   exit 1
 fi
-printf 'APK=%s\n' "$APP_APK" > "$EVIDENCE/apk-bundle-check.txt"
+if ! printf 'APK=%s\n' "$APP_APK" > "$EVIDENCE/apk-bundle-check.txt"; then
+  echo "::error::Could not record the emulator APK path"
+  exit 1
+fi
 if ! unzip -l "$APP_APK" > "$EVIDENCE/apk-contents.txt"; then
   echo "::error::Could not inspect the emulator app APK"
   exit 1
@@ -153,7 +171,10 @@ run_phase() {
   local copy_status
   local logcat_status
   local screenshot_status
-  mkdir -p "$phase_dir"
+  if ! mkdir -p "$phase_dir"; then
+    echo "::error::Could not create the evidence directory for $phase"
+    return 1
+  fi
   if ! rm -rf "$RESULTS"; then
     echo "::error::Could not reset Gradle test results for $phase"
     return 1
