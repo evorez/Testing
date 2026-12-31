@@ -229,7 +229,7 @@ jobs:
             --latest=false \
             --target "$GITHUB_SHA" \
             --title "Evorez AI development $TAG" \
-            --notes "Development-signed ARM64 debug APK; not a production release. SHA-256: \`$HASH\`. Signature, certificate and ARM64-only ABI checks are in apk-verification.txt. Existing releases and production signing configuration are unchanged. Use only where the development signature is acceptable."
+            --notes "Development-signed ARM64 debug APK; not a production release. SHA-256: \`$HASH\`. Signature, certificate and ARM64-only ABI checks are in verification.txt. Existing releases and production signing configuration are unchanged. Use only where the development signature is acceptable."
           echo "PRERELEASE_TAG=$TAG" >> "$GITHUB_OUTPUT"
           echo "APK_URL=https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG/Evorez-Ai-debug-arm64.apk" >> "$GITHUB_OUTPUT"
 
@@ -299,10 +299,21 @@ jobs:
         env:
           ORG_GRADLE_PROJECT_rnllamaVariants: rnllama
         run: |
-            ./gradlew assembleDebug assembleDebugAndroidTest \
-              -PreactNativeArchitectures=x86_64 \
+          set -o pipefail
+          LOG=../gradle-emulator-build.log
+          ./gradlew assembleDebug assembleDebugAndroidTest \
+            -PreactNativeArchitectures=x86_64 \
             -PEVOREZ_EMULATOR_ABI=x86_64 \
-            --no-daemon --stacktrace
+            --no-daemon --stacktrace 2>&1 | tee "$LOG" || {
+            echo "::error title=Gradle emulator build failed::see app/gradle-emulator-build.log"
+            {
+              grep -nE "e: |error: |FAILED: |ninja: build stopped|CMake Error|Execution failed for task|Exception|Caused by|OutOfMemory|Kotlin compiler|Compilation error|What went wrong" "$LOG" | head -30 || true
+              grep -A 15 "What went wrong" "$LOG" | head -35 || true
+            } | head -60 | while read -r line; do
+              echo "::error file=app/gradle-emulator-build.log::${line}"
+            done
+            exit 1
+          }
 
       - name: Enable KVM when the hosted runner provides it
         run: |

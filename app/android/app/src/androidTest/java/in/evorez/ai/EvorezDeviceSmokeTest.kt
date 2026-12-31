@@ -59,12 +59,14 @@ class EvorezDeviceSmokeTest {
     awaitDescription("Search settings")
     screenshot("02-settings")
     setField("Search settings", "API providers")
+    Thread.sleep(300)
     click("API providers")
     click("OpenAI")
     awaitDescription("OpenAI API key")
     setField("OpenAI API key", "device-test-only")
     setField("Base URL", "http://127.0.0.1:1/v1")
     setField("Model id", "emulator-test-model")
+    Thread.sleep(500)
     screenshot("03-loopback-provider")
     click("Save provider")
     // Provider saving encrypts the key asynchronously before returning to
@@ -86,11 +88,13 @@ class EvorezDeviceSmokeTest {
     click("Cloud models")
     awaitDescription("emulator-test-model").click()
     awaitDescription("Open menu")
+    Thread.sleep(1_000)
     screenshot("04-model-selected")
 
     // A failed loopback connection is intentional. The user message and the
     // resulting error are persisted without contacting an external service.
     setField("Message", "Persistence probe")
+    Thread.sleep(500)
     click("Send message")
     val preflight = device.wait(Until.findObject(By.descContains("Send to ")), 5_000)
     if (preflight.exists()) preflight.click()
