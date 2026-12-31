@@ -11,11 +11,28 @@ status=0
   -PEVOREZ_EMULATOR_ABI=x86_64 \
   --no-daemon --stacktrace || status=$?
 
-mkdir -p app/build/outputs/androidTest-results/device
+EVIDENCE=app/build/outputs/androidTest-results/device
+mkdir -p "$EVIDENCE"
 ADB="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}/platform-tools/adb"
-"$ADB" logcat -d > app/build/outputs/androidTest-results/device/logcat.txt 2>&1 || true
+"$ADB" logcat -d > "$EVIDENCE/logcat.txt" 2>&1 || true
+
+# Keep the original Gradle status, but make device-side failures visible in
+# the Actions step log as well as in the uploaded evidence artifact.
+if [ -d app/build/outputs/androidTest-results/connected ]; then
+  cp -R app/build/outputs/androidTest-results/connected/. "$EVIDENCE/" 2>/dev/null || true
+fi
+echo "--- Instrumentation XML ---"
+find app/build/outputs/androidTest-results -type f -name 'TEST-*.xml' -print | sort | while read -r result; do
+  echo "--- $result ---"
+  cat "$result"
+done
+echo "--- Device logcat diagnostics ---"
+grep -nE 'EvorezDeviceSmokeTest|AndroidRuntime|FATAL EXCEPTION|AssertionError|Instrumentation|EvorezSecureStorage|RNLlama|rnllama|UnsatisfiedLinkError|NoClassDefFoundError|Exception|Error' "$EVIDENCE/logcat.txt" | tail -250 || true
+echo "--- Device logcat tail ---"
+tail -120 "$EVIDENCE/logcat.txt" || true
+
 "$ADB" pull \
   /sdcard/Android/data/in.evorez.ai/files/Pictures/evorez-smoke \
-  app/build/outputs/androidTest-results/device/screenshots 2>&1 || true
+  "$EVIDENCE/screenshots" 2>&1 || true
 
 exit "$status"
