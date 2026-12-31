@@ -26,6 +26,8 @@ mkdir -p "$EVIDENCE"
 
 DEVICE_ROWS=$("$ADB_BIN" devices)
 devices_status=$?
+printf '%s\n' "$DEVICE_ROWS" > "$EVIDENCE/adb-devices.txt"
+cat "$EVIDENCE/adb-devices.txt"
 if [ "$devices_status" -ne 0 ]; then
   echo "::error::adb devices failed"
   exit "$devices_status"

@@ -355,7 +355,15 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          script: bash app/android/scripts/emulator-smoke.sh
+          script: |
+            bash -c '
+              bash app/android/scripts/emulator-smoke.sh 2>&1 | tee app/android-emulator-smoke.log
+              statuses=("${PIPESTATUS[@]}")
+              if [ "${statuses[0]}" -ne 0 ]; then
+                exit "${statuses[0]}"
+              fi
+              exit "${statuses[1]}"
+            '
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load -no-snapshot-save
 
@@ -367,6 +375,7 @@ jobs:
           path: |
             app/android/app/build/outputs/androidTest-results/device/
             app/gradle-emulator-build.log
+            app/android-emulator-smoke.log
           if-no-files-found: warn
           retention-days: 14
 
