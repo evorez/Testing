@@ -1,4 +1,4 @@
-package in.evorez.ai
+package `in`.evorez.ai
 
 import android.app.Instrumentation
 import android.content.Intent
@@ -11,7 +11,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.facebook.react.bridge.ReactContext
-import in.evorez.ai.secure.EvorezSecureStorageModule
+import `in`.evorez.ai.secure.EvorezSecureStorageModule
 import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
