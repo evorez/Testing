@@ -73,9 +73,8 @@ class EvorezDeviceSmokeTest {
     // the provider list; allow that write to settle before navigating away.
     Thread.sleep(2_000)
 
-    // Save returns to the provider list. Back consumes the cloud overlay and
-    // then Settings, returning to the existing chat route.
-    device.pressBack()
+    // Save returns to the provider-list overlay. Confirm that screen first,
+    // then consume the cloud overlay and Settings to return to chat.
     awaitText("API providers")
     device.pressBack()
     awaitDescription("Search settings")
@@ -100,6 +99,9 @@ class EvorezDeviceSmokeTest {
     if (preflight.exists()) preflight.click()
     awaitDescription("Conversation: Persistence probe")
     screenshot("05-chat-before-restart")
+    // The title is rendered before the asynchronous conversation/settings
+    // writes finish. Let those writes reach AsyncStorage before force-stop.
+    Thread.sleep(2_000)
 
     // Force-stop the app process and cold-relaunch it. The restored transcript
     // proves AsyncStorage persistence rather than an in-memory-only assertion.
