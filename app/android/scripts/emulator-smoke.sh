@@ -27,9 +27,9 @@ find app/build/outputs/androidTest-results -type f -name 'TEST-*.xml' -print | s
   cat "$result"
 done
 echo "--- Device logcat diagnostics ---"
-grep -nE 'EvorezDeviceSmokeTest|AndroidRuntime|FATAL EXCEPTION|AssertionError|Instrumentation|EvorezSecureStorage|RNLlama|rnllama|UnsatisfiedLinkError|NoClassDefFoundError|Exception|Error' "$EVIDENCE/logcat.txt" | tail -250 || true
+grep -nE 'in\.evorez\.ai|EvorezDeviceSmokeTest|TestRunner|UiAutomation|ScanningTestLoader|AndroidRuntime|FATAL EXCEPTION|AssertionError|Instrumentation|EvorezSecureStorage|RNLlama|rnllama|UnsatisfiedLinkError|NoClassDefFoundError|Signal|SIGSEGV|Crash|crash|pm clear|force-stop' "$EVIDENCE/logcat.txt" | tail -300 || true
 echo "--- Device logcat tail ---"
-tail -120 "$EVIDENCE/logcat.txt" || true
+tail -60 "$EVIDENCE/logcat.txt" || true
 
 "$ADB" pull \
   /sdcard/Android/data/in.evorez.ai/files/Pictures/evorez-smoke \
