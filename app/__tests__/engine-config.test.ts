@@ -1,5 +1,6 @@
 import { Platform } from 'react-native';
 import { DEFAULT_SETTINGS } from '../src/types';
+import { applyProfile } from '../src/llama/perfProfiles';
 import {
   getContext,
   isModelLoaded,
@@ -62,6 +63,20 @@ describe('native inference configuration', () => {
       Platform.OS === 'ios' ? 2 : 0,
     );
     expect(isModelLoaded(PATH, gpu)).toBe(true);
+  });
+
+  it.each([
+    ['battery-saver', 2, 1024],
+    ['default', 4, 2048],
+    ['performance', 6, 4096],
+  ] as const)('loads the %s profile into native inference', async (id, threads, contextSize) => {
+    await unloadModel();
+    llama.initLlama.mockClear();
+    const settings = { ...DEFAULT_SETTINGS, ...applyProfile(id, 8) };
+    await loadModel(PATH, settings);
+    expect(llama.initLlama).toHaveBeenCalledWith(
+      expect.objectContaining({ n_threads: threads, n_ctx: contextSize }),
+    );
   });
 
   it('releases an in-flight context when unload is requested', async () => {

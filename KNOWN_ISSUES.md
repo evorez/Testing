@@ -90,17 +90,18 @@ close only with the evidence named here, recorded in
   arrives, a broken Python edit is flagged by PostToolUse, and Stop
   behaves with a dirty tree.
 
-## KI-005 — No headless browser: visual regression is assertion-based 🟡
+## KI-005 — Preview pixels verified; physical-device visual review remains 🟡
 
-- **Evidence:** installing Chromium for screenshots failed earlier
-  (ECONNRESET) and no system/cached browser exists in the sandbox.
-  The preview check therefore asserts on rendered markup of the real
-  screens (17 assertions at v0.5.0) rather than pixels.
-- **Impact:** layout/visual defects that don't change markup (spacing,
-  colour blending, glyph shape) need device screenshots — which is
-  also the owner's established pattern for this project.
-- **Unblocker:** a working headless Chromium, or continued reliance
-  on owner device screenshots encoded as regression tests.
+- **Evidence:** the earlier Chromium CDN download failed (ECONNRESET), but
+  npm-distributed Chromium later launched successfully. The current preview
+  produced 13 real Chromium PNGs in `delivery/screenshots/`, including
+  phone-sized modal/drawer and control states; `preview/scripts/check.mjs`
+  also checks the rendered real screens.
+- **Impact:** browser captures do not prove Android/iOS native rendering,
+  touch feel, frame rate, or device-specific safe-area behavior. Those still
+  need owner-device screenshots and measurements.
+- **Unblocker:** owner-device visual review of the current build; retain the
+  browser captures as preview regression evidence, not as device proof.
 
 ## KI-006 — Keyboard activity-exit behaviour unverified 🟡
 
@@ -147,20 +148,21 @@ close only with the evidence named here, recorded in
   migration, ADR-010) or an upstream RN event. Until then prose
   sentence-selection remains PARTIAL by platform, not by omission.
 
-## KI-010 — Native Kotlin baseline not started; no local Android SDK ❌
+## KI-010 — Native compile/device verification pending; no local Android SDK ❌
 
 - **Context:** V2 section 02 prescribes native Kotlin/Compose/Room/
   DataStore/WorkManager/Keystore/NDK. The shipped app remains
   React Native (see ADR-010 for the incremental strategy). This
-  sandbox has no Android SDK and no Claude CLI; native compilation
-  can only be verified by the CI release workflow.
-- **Impact:** stack-bound V2 items (Room migrations, Keystore-backed
-  vault, 16 KB page verification of packaged libraries, offline
+  sandbox has no Java, Android SDK, adb or emulator. A manual debug
+  workflow is prepared, but it has not been dispatched and no APK has
+  been produced; the release workflow was not run.
+- **Impact:** stack-bound V2 items (Room migrations, real Keystore-backed
+  vault/backup verification, packaged-library checks and offline
   no-INTERNET variant manifest proof) cannot be claimed from the
   current tree. They are tracked per-requirement in MASTER_SPEC.
-- **Unblocker:** an authorized native-skeleton milestone verified
-  through CI (debug APK job), after the RN P1 behaviours are proven
-  on device. Deliberately not started inside the P1 slice.
+- **Unblocker:** an explicitly authorized debug CI run or local Android
+  toolchain, followed by owner-device verification. No release signing
+  or publication is authorized by this work.
 
 ## KI-011 — Solid home redesign needs device motion/performance verification 🟡
 

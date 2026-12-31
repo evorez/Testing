@@ -110,6 +110,17 @@ describe('the iOS switch', () => {
     await press(node!);
     expect(flipped).toBe(false);
   });
+
+  it('animates a squash while the knob travels', async () => {
+    const { tree } = await render(
+      wrap(<IOSSwitch value={false} onValueChange={() => {}} accessibilityLabel="x" />),
+    );
+    const knob = tree.root.findByProps({ testID: 'ios-switch-knob' });
+    const style = JSON.stringify(knob.props.style);
+    expect(style).toContain('scaleX');
+    expect(style).toContain('scaleY');
+    expect(style).toContain('translateX');
+  });
 });
 
 describe('the iOS slider', () => {
@@ -317,6 +328,27 @@ describe('the iOS slider', () => {
       nativeEvent: { actionName: 'decrement' },
     });
     expect(changes).toEqual([5, 3]);
+  });
+
+  it('uses an animated glass bubble with release feedback', async () => {
+    const { tree } = await render(
+      wrap(
+        <IOSSlider
+          label="Temperature"
+          value={0.5}
+          min={0}
+          max={2}
+          step={0.05}
+          onChange={() => {}}
+        />,
+      ),
+    );
+    const knob = tree.root.findByProps({ testID: 'ios-slider-knob' });
+    expect(JSON.stringify(knob.props.style)).toContain('scale');
+    expect(tree.root.findByProps({ testID: 'ios-slider-knob-highlight' })).toBeTruthy();
+    const slider = findByLabel(tree.toJSON(), 'Temperature')!;
+    expect(typeof slider.props.onResponderRelease).toBe('function');
+    expect(typeof slider.props.onResponderTerminate).toBe('function');
   });
 });
 

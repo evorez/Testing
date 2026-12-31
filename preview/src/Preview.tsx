@@ -256,6 +256,7 @@ function Phone({ children }: { children: React.ReactNode }) {
   return (
     <View style={styles.phoneWrap}>
       <View
+        testID="evorez-preview-phone"
         style={[
           styles.phone,
           { backgroundColor: theme.canvas, borderColor: theme.borderStrong },

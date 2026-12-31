@@ -13,11 +13,12 @@ import javax.crypto.spec.GCMParameterSpec
 import android.util.Base64
 
 /**
- * Small Android Keystore bridge for provider credentials.
+ * Small Android Keystore bridge for provider credentials and private backups.
  *
- * The key never leaves Android Keystore. Values are encrypted with a fresh
- * IV on every write; the returned value is safe to persist in the existing
- * settings record. No credential is logged or included in an event.
+ * The key never leaves Android Keystore. Values are encrypted with AES-GCM
+ * and a fresh IV on every write; the returned value is safe to persist in an
+ * existing settings record or an encrypted backup envelope. No credential or
+ * private backup payload is logged or included in an event.
  */
 class EvorezSecureStorageModule(reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {

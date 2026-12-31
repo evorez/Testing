@@ -13,8 +13,14 @@ import {
   DEFAULT_PERSISTED,
   type PersistedSettings,
 } from './settings';
+import {
+  decryptSecret,
+  encryptSecret,
+  isSecureStorageAvailable,
+} from './secureStorage';
 
 export const BACKUP_FORMAT = 'evorez-backup' as const;
+export const BACKUP_ENVELOPE_FORMAT = 'evorez-encrypted-backup' as const;
 export const BACKUP_VERSION = 1 as const;
 export const BACKUP_DIR = `${fs.DocumentDirectoryPath}/backups`;
 export const MAX_BACKUP_BYTES = 8 * 1024 * 1024;
@@ -123,8 +129,11 @@ const FORBIDDEN_CREDENTIAL_KEYS = new Set([
   'credential',
   'credentials',
   'authorization',
+  'auth',
   'accesstoken',
   'refreshtoken',
+  'token',
+  'bearer',
   'cloudproviders',
   'privatekey',
   'clientsecret',
@@ -152,7 +161,7 @@ export function assertNoCredentialKeys(
     return;
   }
   for (const [key, child] of Object.entries(value)) {
-    const normalized = key.toLowerCase().replace(/[-_\s]/g, '');
+    const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
     if (FORBIDDEN_CREDENTIAL_KEYS.has(normalized)) {
       throw new Error(`Backup contains a credential field: ${key}.`);
     }
@@ -408,14 +417,92 @@ export function parseBackup(raw: string): EvorezBackup {
   };
 }
 
+type BackupEnvelope = {
+  format: typeof BACKUP_ENVELOPE_FORMAT;
+  version: typeof BACKUP_VERSION;
+  createdAt: number;
+  payload: string;
+};
+
+function isBackupEnvelope(value: unknown): value is BackupEnvelope {
+  return (
+    isRecord(value) &&
+    value.format === BACKUP_ENVELOPE_FORMAT &&
+    value.version === BACKUP_VERSION &&
+    typeof value.createdAt === 'number' &&
+    Number.isFinite(value.createdAt) &&
+    typeof value.payload === 'string' &&
+    value.payload.length > 0
+  );
+}
+
+/**
+ * Read only an encrypted file envelope. Plaintext JSON is still useful to
+ * the internal restore validator, but it is never accepted as an imported
+ * backup: doing so would disclose private conversations and documents.
+ */
+export async function parseBackupFile(raw: string): Promise<EvorezBackup> {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw);
+  } catch {
+    // Keep the established, useful validation error for malformed input.
+    return parseBackup(raw);
+  }
+
+  if (isBackupEnvelope(value)) {
+    if (!isSecureStorageAvailable) {
+      throw new Error(
+        'This encrypted backup needs Android Keystore security, which is not available on this device.',
+      );
+    }
+    const decrypted = await decryptSecret(value.payload);
+    if (!decrypted) {
+      throw new Error(
+        'The encrypted backup could not be decrypted. It may belong to a different device or Keystore.',
+      );
+    }
+    return parseBackup(decrypted);
+  }
+
+  if (isRecord(value) && value.format === BACKUP_FORMAT) {
+    throw new Error(
+      'Unencrypted backups are not accepted. Export a new encrypted backup from this app.',
+    );
+  }
+  return parseBackup(raw);
+}
+
+/**
+ * Encrypt the complete backup before writing anything. Android's Keystore
+ * bridge uses AES-GCM with a fresh IV; there is deliberately no plaintext
+ * fallback when secure storage is unavailable or encryption fails.
+ */
 export async function writeBackup(backup: EvorezBackup): Promise<string> {
+  if (!isSecureStorageAvailable) {
+    throw new Error(
+      'Encrypted backups require Android Keystore security. No unencrypted backup was written.',
+    );
+  }
+  const payload = await encryptSecret(serializeBackup(backup));
+  if (!payload) {
+    throw new Error(
+      'The backup could not be encrypted. No unencrypted backup was written.',
+    );
+  }
+  const envelope: BackupEnvelope = {
+    format: BACKUP_ENVELOPE_FORMAT,
+    version: BACKUP_VERSION,
+    createdAt: backup.createdAt,
+    payload,
+  };
   try {
     await fs.mkdir(BACKUP_DIR);
   } catch {
     // The write below is the real check for an existing directory.
   }
   const path = `${BACKUP_DIR}/evorez-backup-${backup.createdAt}.json`;
-  await fs.writeFile(path, serializeBackup(backup));
+  await fs.writeFile(path, JSON.stringify(envelope, null, 2));
   return path;
 }
 
@@ -454,7 +541,7 @@ export async function importBackupFile(): Promise<BackupImportResult> {
       return { ok: false, error: 'That backup is too large to import safely.' };
     }
     const raw = await fs.readFile(temporaryPath, 'utf8');
-    return { ok: true, backup: parseBackup(raw) };
+    return { ok: true, backup: await parseBackupFile(raw) };
   } catch (error) {
     return {
       ok: false,

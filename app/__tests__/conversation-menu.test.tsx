@@ -262,6 +262,12 @@ describe('conversation pin persistence', () => {
       'c1',
     ]);
     expect(api.current!.activeConversationId).toBe('c1');
+    await waitFor(
+      () =>
+        !(store.get('phoneai.conversations.v2') ?? '').includes('"id":"c2"'),
+    );
+    const afterDelete = await loadConversations();
+    expect(afterDelete.map(conversation => conversation.id)).toEqual(['c1']);
   });
 
   it('resumes the newest chat when an older chat is pinned', async () => {

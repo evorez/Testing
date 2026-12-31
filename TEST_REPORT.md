@@ -172,3 +172,23 @@ These are sandbox/Jest and rendered-preview results only. No physical-device
 visual, file-picker, restore, storage-cleanup, motion or performance
 verification was performed. The preview retains the existing large-chunk and
 web `useNativeDriver` fallback warnings.
+
+## Current UI/privacy/control pass (2026-12-28)
+
+Branch: `arena/5553fdb3-evorez-ai` (working tree; no commit or push).
+
+| Check | Outcome |
+|---|---|
+| `cd app && npm run typecheck` | PASS |
+| `cd app && npm run lint -- --quiet` | PASS — 0 errors |
+| `cd app && npm test -- --runInBand` | PASS — 83 suites / 602 tests |
+| Backup suite | PASS — 22 tests, including mocked AES-GCM tamper rejection, unavailable-Keystore fail-closed writes, parser validation and credential scrubbing |
+| Conversation menu/persistence suite | PASS — 8 tests, including persisted pin and active-delete reload |
+| `cd preview && npm run check` | PASS — all seven screens and control assertions (rendered-markup count varies with live preview data) |
+| Chromium preview captures | 13 PNGs in `delivery/screenshots/`; phone-sized Model sheet and Drawer, all three performance profiles, and privacy/backup states visually reviewed |
+
+These are source, mocked-native, Jest and real Chromium-preview results. They
+are not physical-device evidence. Real Android Keystore encryption/decryption,
+file-picker export/import, restore on device, native motion, benchmark and APK
+verification remain pending. No Java/Android SDK/adb/emulator was available;
+no debug CI run, APK, release signing or publication was performed.

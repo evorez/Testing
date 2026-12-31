@@ -251,13 +251,14 @@ export function ChatScreen({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [overrideModelId, setOverrideModelId] = useState<string | null>(null);
   const overrideModelRef = useRef<string | null>(null);
-  overrideModelRef.current = overrideModelId;
+  const modelChoiceRef = useRef<{
+    id: string | null;
+    scope: ModelSelectionScope;
+  } | null>(null);
   // Distinguish an agent-pinned model from a user's one-turn override so
   // leaving the agent can restore the configured model exactly once.
   const agentModelSelectionRef = useRef<string | null>(null);
-  const [turnNetworkOverride, setTurnNetworkOverride] = useState<boolean | null>(null);
   const listRef = useRef<FlatList<ChatMessage>>(null);
   const abortRef = useRef(false);
   // The signal a cloud turn watches, so that Stop actually stops the
@@ -463,8 +464,7 @@ export function ChatScreen({
     !conversationNeedsReassignment &&
     settings.allowNetworkTools &&
     (activeAgent?.allowNetworkTools ?? true);
-  const allowNetworkTools =
-    agentNetworkPermission && (turnNetworkOverride ?? true);
+  const allowNetworkTools = agentNetworkPermission;
   const voiceLocale = activeAgent?.voiceLocale ?? settings.voiceLocale;
   const voiceId = activeAgent?.voiceId ?? settings.ttsVoiceId;
 
@@ -624,8 +624,8 @@ export function ChatScreen({
     // longer available. Clearing the override is safer than pretending
     // the requested configuration is still active.
     await selectModel(configuredModel, { persist: false });
-    setOverrideModelId(null);
     overrideModelRef.current = null;
+    modelChoiceRef.current = null;
   }, [configuredModel, selectModel]);
 
   // An assistant with a model override is pinned to that model. Resolve it
@@ -642,6 +642,10 @@ export function ChatScreen({
       }
       return;
     }
+    // An explicit picker choice belongs to this chat. Do not let the
+    // assistant's default immediately undo that choice; changing chats or
+    // assistants clears it through restoreConfiguredModel.
+    if (modelChoiceRef.current) return;
     if (!agentModel) {
       setJumpNotice(
         `The assistant's configured model “${agentModelId}” is not available. Choose it in Model Hub or clear the override in Agents.`,
@@ -895,6 +899,7 @@ export function ChatScreen({
     if (!selectedModel || isBusy) return;
     if (
       agentModelId &&
+      !modelChoiceRef.current &&
       (!agentModel || selectedModel.id !== agentModel.id)
     ) {
       setJumpNotice(
@@ -902,6 +907,12 @@ export function ChatScreen({
       );
       return;
     }
+
+    // Capture the choice token for this exact turn. A later picker choice
+    // gets a new token and remains queued for the next turn instead of being
+    // restored prematurely in finally.
+    const turnOverrideModelId = overrideModelRef.current;
+    const turnModelChoice = modelChoiceRef.current;
 
     // Capability guard, again at the wire: a model that cannot read
     // images refuses here rather than silently dropping the
@@ -1201,8 +1212,13 @@ export function ChatScreen({
       agentControlRef.current = null;
       if (!pausedAgentRunRef.current) activeAgentRunRef.current = null;
       settleAgentApproval(false);
-      if (overrideModelRef.current) await restoreConfiguredModel();
-      setTurnNetworkOverride(null);
+      if (
+        turnOverrideModelId &&
+        overrideModelRef.current === turnOverrideModelId &&
+        modelChoiceRef.current === turnModelChoice
+      ) {
+        await restoreConfiguredModel();
+      }
       setIsBusy(false);
     }
   }, [
@@ -1272,6 +1288,10 @@ export function ChatScreen({
         setJumpNotice('Choose the original local model before resuming.');
         return;
       }
+      // Capture the choice before any asynchronous model load. A choice
+      // made during recovery belongs to the next reply, not this run.
+      const turnOverrideModelId = overrideModelRef.current;
+      const turnModelChoice = modelChoiceRef.current;
       const resumed = resumeCheckpoint(checkpoint);
       if (!resumed) {
         setJumpNotice('This checkpoint is not eligible for resume.');
@@ -1371,8 +1391,13 @@ export function ChatScreen({
         agentControlRef.current = null;
         if (!pausedAgentRunRef.current) activeAgentRunRef.current = null;
         settleAgentApproval(false);
-        if (overrideModelRef.current) await restoreConfiguredModel();
-        setTurnNetworkOverride(null);
+        if (
+          turnOverrideModelId &&
+          overrideModelRef.current === turnOverrideModelId &&
+          modelChoiceRef.current === turnModelChoice
+        ) {
+          await restoreConfiguredModel();
+        }
         setIsBusy(false);
       }
     },
@@ -1475,7 +1500,11 @@ export function ChatScreen({
       );
       return;
     }
-    if (agentModelId && (!agentModel || selectedModel.id !== agentModel.id)) {
+    if (
+      agentModelId &&
+      !modelChoiceRef.current &&
+      (!agentModel || selectedModel.id !== agentModel.id)
+    ) {
       setJumpNotice(
         `This assistant is pinned to “${agentModelId}”. Resolve that model in Model Hub before sending; no different model was used.`,
       );
@@ -1776,8 +1805,12 @@ export function ChatScreen({
             // The confirmed selection is also the explicit default captured
             // by startConversation for subsequent new chats. Other existing
             // conversations retain their own bindings.
+            if (overrideModelRef.current || modelChoiceRef.current) {
+              overrideModelRef.current = null;
+              modelChoiceRef.current = null;
+              void restoreConfiguredModel();
+            }
             void updateSettings({ activeAgentId: id });
-            setTurnNetworkOverride(null);
             setJumpNotice(
               id
                 ? `This chat now uses ${target?.name ?? 'the selected agent'}.`
@@ -1795,8 +1828,11 @@ export function ChatScreen({
       return;
     }
     startConversation();
-    if (overrideModelRef.current) void restoreConfiguredModel();
-    setTurnNetworkOverride(null);
+    if (overrideModelRef.current || modelChoiceRef.current) {
+      overrideModelRef.current = null;
+      modelChoiceRef.current = null;
+      void restoreConfiguredModel();
+    }
     resetQuoteState();
     setDrawerOpen(false);
   };
@@ -1837,17 +1873,22 @@ export function ChatScreen({
     }
 
     if (effectiveScope === 'this-reply') {
-      setOverrideModelId(model.id);
       overrideModelRef.current = model.id;
+      modelChoiceRef.current = { id: model.id, scope: 'this-reply' };
       await selectModel(model, { persist: false });
     } else {
-      setOverrideModelId(null);
       overrideModelRef.current = null;
+      modelChoiceRef.current =
+        effectiveScope === 'new-chat'
+          ? { id: selectedModel?.id ?? null, scope: 'new-chat' }
+          : { id: model.id, scope: 'pin' };
       await updateSettings({
         selectedModelId: model.id,
-        pinnedModelId: scope === 'pin' ? model.id : null,
+        pinnedModelId: effectiveScope === 'pin' ? model.id : null,
       });
-      if (scope === 'pin') await selectModel(model, { persist: false });
+      if (effectiveScope === 'pin') {
+        await selectModel(model, { persist: false });
+      }
     }
 
     if (effectiveScope === 'new-chat') {
@@ -1866,16 +1907,6 @@ export function ChatScreen({
     if (model.cloud) return;
     await ensureModelLoaded(model);
   };
-
-  const handleToggleTools = useCallback(() => {
-    if (!agentNetworkPermission) {
-      setJumpNotice(
-        'Network tools are disabled by the global or assistant permission. Enable them in Settings before using web tools.',
-      );
-      return;
-    }
-    setTurnNetworkOverride(!allowNetworkTools);
-  }, [agentNetworkPermission, allowNetworkTools]);
 
   const handleComposerChange = useCallback((next: string) => {
     const previous = inputTextRef.current;
@@ -1948,8 +1979,11 @@ export function ChatScreen({
           return;
         }
         selectConversation(id);
-        if (overrideModelRef.current) void restoreConfiguredModel();
-        setTurnNetworkOverride(null);
+        if (overrideModelRef.current || modelChoiceRef.current) {
+          overrideModelRef.current = null;
+          modelChoiceRef.current = null;
+          void restoreConfiguredModel();
+        }
         // A quote belongs to the conversation it was taken from.
         resetQuoteState();
         setDrawerOpen(false);
@@ -2046,8 +2080,6 @@ export function ChatScreen({
           onOpenSettings ? () => onOpenSettings('agents') : undefined
         }
         onSelectAgent={handleSelectAgent}
-        toolsLabel={allowNetworkTools ? 'on' : 'off'}
-        onPressTools={handleToggleTools}
       />
     );
   }

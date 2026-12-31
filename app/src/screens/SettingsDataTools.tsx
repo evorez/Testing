@@ -146,13 +146,13 @@ export function PrivacySettings(_props: ToolProps) {
       </View>
       <ListRow
         title="Provider keys"
-        detail="Provider credential fields are excluded from backups. Review private chat and document text before sharing one."
+        detail="Provider credential fields are excluded from backups. Private chats, memories and documents are encrypted separately."
         value={providerCount ? `${providerCount} configured` : 'None configured'}
       />
       <ListRow
-        title="Backup credentials"
-        value="Excluded"
-        detail="Chats, agents, memories and documents may still contain private text."
+        title="Backup encryption"
+        value="Required"
+        detail="Chats, agents, memories, documents and settings are encrypted with Android Keystore AES-GCM before the file is written."
       />
       {memories.length > 0 ? (
         <ListRow
@@ -258,8 +258,8 @@ export function BackupSettings(_props: ToolProps) {
         }),
       );
       Alert.alert(
-        'Backup saved',
-        `Saved on this device at ${path}. Provider credential fields and local model files are not included.`,
+        'Encrypted backup saved',
+        `Saved on this device at ${path}. Chats, memories, documents and settings are encrypted. Provider credential fields and local model files are not included.`,
       );
     } catch (error) {
       Alert.alert('Backup failed', (error as Error).message);
@@ -321,13 +321,13 @@ export function BackupSettings(_props: ToolProps) {
     <ListSection header="Backup & restore">
       <ListRow
         title={busy ? 'Working…' : 'Export a backup'}
-        detail="Save local chats, agents, memories, documents and allowlisted settings on this device."
+        detail="Encrypt local chats, agents, memories, documents and allowlisted settings with Android Keystore before saving them on this device."
         icon="download"
         onPress={() => void exportNow()}
       />
       <ListRow
-        title="Import a backup"
-        detail="The file is validated first. Nothing is replaced until you review and confirm."
+        title="Import an encrypted backup"
+        detail="The encrypted file is decrypted and validated first. Nothing is replaced until you review and confirm. Plaintext backups are rejected."
         icon="refresh"
         onPress={() => void chooseRestore()}
         last={!draft}
@@ -351,7 +351,8 @@ export function BackupSettings(_props: ToolProps) {
             {draft.agents.length} agents · {draft.memories.length} memories ·{' '}
             {draft.documents.length} documents. Created{' '}
             {new Date(draft.createdAt).toLocaleString()}. Provider credential
-            fields and local model binaries are not in this file.
+            fields and local model binaries are not in this file. The complete
+            payload, including private text, is encrypted.
           </Note>
           <ListRow
             title="Restore this backup"
@@ -363,8 +364,11 @@ export function BackupSettings(_props: ToolProps) {
         </View>
       ) : null}
       <Note>
-        Backups are app-private files. Keep a separate copy if you want another
-        backup. Local GGUF files must be downloaded or imported again.
+        Backups are encrypted app-private files protected by this device’s
+        Android Keystore. Keep a separate copy if you want another backup.
+        Decryption is bound to the device and Keystore that created the file;
+        another device cannot restore it without that original Keystore.
+        Local GGUF files must be downloaded or imported again.
       </Note>
     </ListSection>
   );

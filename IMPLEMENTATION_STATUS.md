@@ -6,8 +6,8 @@ device verification pending), 🔧 PARTIAL (required behaviour
 incomplete), ⬜ PLANNED (not started), ❌ BLOCKED (concrete blocker).
 Evidence details in `TEST_REPORT.md`; blockers in `KNOWN_ISSUES.md`.
 
-Last refreshed at the V2 P1 first slice (2026-12-28). Branch:
-`arena/c31ed2f6-testing`. Published release:
+Last refreshed for the current UI/privacy/control pass (2026-12-28). Branch:
+`arena/5553fdb3-evorez-ai` (working tree; no commit or push). Published release:
 v0.5.0 (2026-12-28, CI run 52245317538, APK 109,146,083 bytes).
 Unreleased V2 work is on the branch, not in any published tag.
 
@@ -42,6 +42,33 @@ Unreleased V2 work is on the branch, not in any published tag.
 | App JS gates (tsc/lint/Jest) | ✅ VERIFIED at v0.5.0 (release) / 🟡 for V2 work | v0.5.0: 226 tests. Autonomous continuation (local, unpushed): tsc PASS, lint 0 errors, Jest 54 suites / 412 tests PASS, preview 17 PASS, pipeline validator PASS (45 skills; pipeline tests 14/14) | Device verification still pending for the new interactions |
 | Permanent engineering system (docs, 45 skills, validator, CI) | ✅ VERIFIED (structure) | Validator PASS (45 skills, 0 warnings); 11/11 pipeline tests; structural evidence in TEST_REPORT.md; pipeline CI added (.github/workflows/pipeline.yml) | — |
 | Claude Code hooks live integration | 🟡 IMPLEMENTED | Hook scripts verified by direct invocation with Claude-style JSON payloads (SessionStart context + handoff excerpt, UserPromptSubmit reminder, PostToolUse syntax block/allow, Stop dirty-block then allow) and by unit tests | Firing inside a real Claude Code session unverified — no Claude CLI in this sandbox — KI-004 |
+
+## Current UI/privacy/control pass (2026-12-28)
+
+- **Scoped assistant/Tools removal:** 🟡 IMPLEMENTED. The homepage no longer
+  exposes per-reply Tools, while assistant switching and the global/per-agent
+  network ceiling are covered by turn-level tests. Device interaction remains
+  pending.
+- **Encrypted-only backup:** 🟡 IMPLEMENTED. Export writes an encrypted
+  envelope only after successful encryption; import rejects plaintext,
+  malformed files and authenticated-decryption failures, then retains the
+  existing review/confirm restore flow and current provider records. Real
+  Android Keystore and file-picker verification remain pending.
+- **Switch/slider motion and glass bubbles:** 🟡 IMPLEMENTED. Focused control
+  tests and Chromium captures pass; physical-device motion and blur feel remain
+  pending.
+- **Model scopes and assistant switching:** 🟡 IMPLEMENTED. Per-reply, New
+  chats and Pin behavior, agent-pinned model restoration and provider-key
+  preservation have focused coverage; native/device confirmation remains
+  pending.
+- **Pin/Delete persistence:** ✅ VERIFIED at the store/Jest level. Pin order,
+  reload and active-delete persistence pass; device UI confirmation remains
+  pending.
+- **Debug Android path:** 🟡 IMPLEMENTED, not run. The manual workflow is
+  debug-only and uses Node 22; no CI dispatch, APK, release signing or
+  publication occurred.
+
+Current gate evidence and screenshot paths are recorded in `TEST_REPORT.md`.
 
 ## How to update this file
 

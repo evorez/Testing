@@ -97,6 +97,7 @@ export function IOSSwitch({
       ]}
     >
       <Animated.View
+        testID="ios-switch-knob"
         style={[
           styles.knob,
           {
@@ -106,7 +107,21 @@ export function IOSSwitch({
             shadowRadius: 3,
             shadowOffset: { width: 0, height: 2 },
             elevation: 3,
-            transform: [{ translateX: knobLeft }],
+            transform: [
+              { translateX: knobLeft },
+              {
+                scaleX: knobProgress.interpolate({
+                  inputRange: [0, 0.5, 1],
+                  outputRange: [1, 1.18, 1],
+                }),
+              },
+              {
+                scaleY: knobProgress.interpolate({
+                  inputRange: [0, 0.5, 1],
+                  outputRange: [1, 0.86, 1],
+                }),
+              },
+            ],
           },
         ]}
       />

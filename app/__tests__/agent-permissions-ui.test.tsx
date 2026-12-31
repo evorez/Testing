@@ -1,9 +1,12 @@
 import React from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import ReactTestRenderer from 'react-test-renderer';
+import * as RNFS from '@dr.pogodin/react-native-fs';
+import * as runner from '../src/agent/runner';
 import { ChatScreen } from '../src/screens/ChatScreen';
 import { AppProvider, useApp } from '../src/store/AppContext';
 import { BUILTIN_AGENTS } from '../src/store/agents';
+import { CATALOG } from '../src/llama/catalog';
 import { ThemeProvider } from '../src/theme/ThemeProvider';
 import {
   findByLabel,
@@ -71,13 +74,19 @@ beforeEach(() => {
     'phoneai.settings.v1',
     JSON.stringify({
       allowNetworkTools: true,
+      selectedModelId: CATALOG[0].id,
       lastConversationId: 'chat-off',
     }),
   );
 });
 
+afterEach(() => {
+  jest.restoreAllMocks();
+  (RNFS.exists as jest.Mock).mockResolvedValue(false);
+});
+
 describe('conversation tool permissions', () => {
-  it('uses the bound agent grant and keeps the global setting as a ceiling', async () => {
+  it('keeps per-reply tools off the homepage while preserving agent bindings', async () => {
     const api: { current?: ReturnType<typeof useApp> } = {};
     function Probe() {
       api.current = useApp();
@@ -97,7 +106,7 @@ describe('conversation tool permissions', () => {
     await press(findByLabel(tree.toJSON(), 'Choose assistant')!);
     expect(
       findByLabel(tree.toJSON(), 'Tools: off. Toggle tools'),
-    ).not.toBeNull();
+    ).toBeNull();
 
     await ReactTestRenderer.act(async () => {
       api.current!.selectConversation('chat-on');
@@ -105,7 +114,7 @@ describe('conversation tool permissions', () => {
     await flush();
     expect(
       findByLabel(tree.toJSON(), 'Tools: on. Toggle tools'),
-    ).not.toBeNull();
+    ).toBeNull();
 
     await ReactTestRenderer.act(async () => {
       await api.current!.updateSettings({ allowNetworkTools: false });
@@ -113,9 +122,62 @@ describe('conversation tool permissions', () => {
     await flush();
     expect(
       findByLabel(tree.toJSON(), 'Tools: off. Toggle tools'),
-    ).not.toBeNull();
+    ).toBeNull();
     expect(
       api.current!.conversations.find(item => item.id === 'chat-on')?.agentId,
     ).toBe('agent-on');
+  });
+
+  it('applies the global and per-agent ceiling at the actual turn boundary', async () => {
+    (RNFS.exists as jest.Mock).mockResolvedValue(true);
+    const runTurn = jest.spyOn(runner, 'runTurn');
+    const api: { current?: ReturnType<typeof useApp> } = {};
+    function Probe() {
+      api.current = useApp();
+      return null;
+    }
+    const { tree } = await render(
+      <AppProvider>
+        <Probe />
+        <ThemeProvider override="light" material="solid">
+          <ChatScreen />
+        </ThemeProvider>
+      </AppProvider>,
+    );
+    await waitFor(() => api.current?.ready === true);
+    await waitFor(() => api.current?.activeConversationId === 'chat-off');
+    await waitFor(() => api.current?.selectedModel?.id === CATALOG[0].id);
+
+    const send = async (text: string) => {
+      await ReactTestRenderer.act(async () => {
+        findByLabel(tree.toJSON(), 'Message')!.props.onChangeText(text);
+      });
+      const calls = runTurn.mock.calls.length;
+      await press(findByLabel(tree.toJSON(), 'Send message')!);
+      await waitFor(() => runTurn.mock.calls.length > calls);
+      await waitFor(() => api.current?.isBusy === false);
+      return runTurn.mock.calls.at(-1)![0].toolCtx.allowNetwork;
+    };
+
+    // The agent itself denies network access even though the global grant is on.
+    expect(await send('agent off')).toBe(false);
+
+    await ReactTestRenderer.act(async () => {
+      api.current!.selectConversation('chat-on');
+    });
+    await flush();
+    // Both the global and agent grants are on for this conversation.
+    expect(await send('agent on')).toBe(true);
+
+    await ReactTestRenderer.act(async () => {
+      await api.current!.updateSettings({ allowNetworkTools: false });
+    });
+    // The global setting remains a ceiling even when the agent allows tools.
+    expect(await send('global off')).toBe(false);
+    expect(
+      api.current!.conversations.find(item => item.id === 'chat-on')?.agentId,
+    ).toBe('agent-on');
+    runTurn.mockRestore();
+    (RNFS.exists as jest.Mock).mockResolvedValue(false);
   });
 });

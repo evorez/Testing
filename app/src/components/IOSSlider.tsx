@@ -1,5 +1,6 @@
 import React, { useCallback, useRef, useState } from 'react';
 import {
+  Animated,
   StyleSheet,
   Text,
   View,
@@ -55,6 +56,16 @@ export function IOSSlider({
   // The width the value was last computed against, so a drag that
   // starts before the layout lands still works.
   const widthRef = useRef(0);
+  const bubbleProgress = useRef(new Animated.Value(0)).current;
+
+  const animateBubble = (toValue: number) => {
+    Animated.spring(bubbleProgress, {
+      toValue,
+      friction: 7,
+      tension: 90,
+      useNativeDriver: true,
+    }).start();
+  };
 
   const clampToStep = useCallback(
     (raw: number) => {
@@ -97,6 +108,10 @@ export function IOSSlider({
   const ratio = max > min ? (value - min) / (max - min) : 0;
   const clamped = Math.min(1, Math.max(0, ratio));
   const knobLeft = width > 0 ? clamped * (width - KNOB) : 0;
+  const bubbleScale = bubbleProgress.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.12],
+  });
   // The fill runs from the start of the track to the *middle* of the
   // knob, not to its edge — otherwise the fill pokes out from under
   // the knob by half its width.
@@ -109,6 +124,7 @@ export function IOSSlider({
     if (typeof x !== 'number') return;
     const next = live.current.valueFromX(x);
     if (next === null) return;
+    animateBubble(1);
     live.current.onChange(next);
   };
 
@@ -126,6 +142,8 @@ export function IOSSlider({
         onMoveShouldSetResponder={() => true}
         onResponderGrant={setFromEvent}
         onResponderMove={setFromEvent}
+        onResponderRelease={() => animateBubble(0)}
+        onResponderTerminate={() => animateBubble(0)}
         // The slider lives in a scrolling screen. Once the finger is on
         // the knob, the screen must not take the gesture away.
         onResponderTerminationRequest={() => false}
@@ -160,21 +178,43 @@ export function IOSSlider({
           />
         </View>
 
-        <View
+        <Animated.View
+          testID="ios-slider-knob"
           pointerEvents="none"
           style={[
             styles.knob,
             {
-              backgroundColor: theme.knob,
+              backgroundColor:
+                theme.mode === 'dark'
+                  ? 'rgba(255, 255, 255, 0.24)'
+                  : 'rgba(255, 255, 255, 0.88)',
+              borderColor:
+                theme.mode === 'dark'
+                  ? 'rgba(255, 255, 255, 0.38)'
+                  : 'rgba(255, 255, 255, 0.96)',
               left: knobLeft,
               shadowColor: '#000',
               shadowOpacity: theme.mode === 'dark' ? 0.6 : 0.25,
-              shadowRadius: 4,
-              shadowOffset: { width: 0, height: 2 },
-              elevation: 4,
+              shadowRadius: 6,
+              shadowOffset: { width: 0, height: 3 },
+              elevation: 5,
+              transform: [{ scale: bubbleScale }],
             },
           ]}
-        />
+        >
+          <View
+            testID="ios-slider-knob-highlight"
+            style={[
+              styles.knobHighlight,
+              {
+                backgroundColor:
+                  theme.mode === 'dark'
+                    ? 'rgba(255, 255, 255, 0.18)'
+                    : 'rgba(255, 255, 255, 0.72)',
+              },
+            ]}
+          />
+        </Animated.View>
       </View>
 
     </View>
@@ -216,5 +256,14 @@ const styles = StyleSheet.create({
     width: KNOB,
     height: KNOB,
     borderRadius: KNOB / 2,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  knobHighlight: {
+    position: 'absolute',
+    top: 4,
+    left: 6,
+    right: 6,
+    height: 8,
+    borderRadius: 4,
   },
 });

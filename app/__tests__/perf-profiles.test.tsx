@@ -11,6 +11,8 @@ import {
   isPerfProfileId,
 } from '../src/llama/perfProfiles';
 import { loadSettings } from '../src/store/settings';
+import { runTurn } from '../src/agent/runner';
+import { DEFAULT_SETTINGS } from '../src/types';
 
 const mock = AsyncStorage as unknown as Record<string, jest.Mock>;
 
@@ -62,6 +64,26 @@ describe('applyProfile', () => {
       'Default',
       'Performance',
     ]);
+  });
+});
+
+describe('runtime profile wiring', () => {
+  it('passes the selected profile token limit to the native completion', async () => {
+    const values = applyProfile('battery-saver', 8);
+    const captured: any[] = [];
+    await runTurn({
+      ctx: {
+        completion: async (params: any) => {
+          captured.push(params);
+          return { content: 'ok', tokens_predicted: 1 };
+        },
+      },
+      history: [],
+      userInput: 'hello',
+      settings: { ...DEFAULT_SETTINGS, ...values },
+      toolCtx: { sandboxRoot: '/tmp', allowNetwork: false },
+    });
+    expect(captured[0].n_predict).toBe(values.maxTokens);
   });
 });
 
