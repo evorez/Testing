@@ -75,16 +75,23 @@ if [ "$install_status" -ne 0 ]; then
   exit "$install_status"
 fi
 
-APP_APK=$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name '*.apk' -print -quit)
+# Select the app APK explicitly. The androidTest APK is a separate artifact
+# and intentionally does not contain the application's JS bundle.
+APP_APK=$(find app/build/outputs/apk/debug -maxdepth 1 -type f -name 'app-debug.apk' -print -quit)
 if [ -z "$APP_APK" ]; then
-  echo "::error::Could not locate the emulator app APK for bundle verification"
+  echo "::error::Could not locate app-debug.apk for bundle verification"
   exit 1
 fi
-if ! unzip -l "$APP_APK" | grep -q 'assets/index.android.bundle'; then
-  echo "::error::Emulator APK is missing its embedded JavaScript bundle; Metro would be required"
+printf 'APK=%s\n' "$APP_APK" > "$EVIDENCE/apk-bundle-check.txt"
+if ! unzip -l "$APP_APK" > "$EVIDENCE/apk-contents.txt"; then
+  echo "::error::Could not inspect the emulator app APK"
   exit 1
 fi
-echo "OK  emulator APK embeds its JavaScript bundle"
+if ! grep -q 'assets/index.android.bundle' "$EVIDENCE/apk-contents.txt"; then
+  echo "::error::Emulator app APK is missing its embedded JavaScript bundle; Metro would be required"
+  exit 1
+fi
+echo "OK  emulator app APK embeds its JavaScript bundle"
 
 force_stop_app() {
   local label=$1
