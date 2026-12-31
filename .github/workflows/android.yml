@@ -301,7 +301,9 @@ jobs:
         run: |
           set -o pipefail
           LOG=../gradle-emulator-build.log
-          ./gradlew assembleDebug assembleDebugAndroidTest \
+          # Unqualified androidTest tasks also build every library's test
+          # APK; target only the app to avoid library dex-limit failures.
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest \
             -PreactNativeArchitectures=x86_64 \
             -PEVOREZ_EMULATOR_ABI=x86_64 \
             --no-daemon --stacktrace 2>&1 | tee "$LOG" || {

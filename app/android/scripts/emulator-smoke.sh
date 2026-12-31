@@ -5,7 +5,8 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 status=0
 
-./gradlew connectedDebugAndroidTest \
+# Target only the app; unqualified tasks also build library test APKs.
+./gradlew :app:connectedDebugAndroidTest \
   -PreactNativeArchitectures=x86_64 \
   -PEVOREZ_EMULATOR_ABI=x86_64 \
   --no-daemon --stacktrace || status=$?
