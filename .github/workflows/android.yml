@@ -307,7 +307,7 @@ jobs:
             --no-daemon --stacktrace 2>&1 | tee "$LOG" || {
             echo "::error title=Gradle emulator build failed::see app/gradle-emulator-build.log"
             {
-              grep -nE "e: |error: |FAILED: |ninja: build stopped|CMake Error|Execution failed for task|Exception|Caused by|OutOfMemory|Kotlin compiler|Compilation error|What went wrong" "$LOG" | head -30 || true
+              grep -nE "(^|[[:space:]])e: |error: |FAILED: |ninja: build stopped|CMake Error|Execution failed for task|Caused by:|OutOfMemory|Kotlin compiler|Compilation error|What went wrong" "$LOG" | head -30 || true
               grep -A 15 "What went wrong" "$LOG" | head -35 || true
             } | head -60 | while read -r line; do
               echo "::error file=app/gradle-emulator-build.log::${line}"

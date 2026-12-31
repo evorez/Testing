@@ -96,7 +96,7 @@ class EvorezDeviceSmokeTest {
     Thread.sleep(500)
     click("Send message")
     val preflight = device.wait(Until.findObject(By.descContains("Send to ")), 5_000)
-    if (preflight.exists()) preflight.click()
+    if (preflight != null) preflight.click()
     awaitDescription("Conversation: Persistence probe")
     screenshot("05-chat-before-restart")
     // The title is rendered before the asynchronous conversation/settings
@@ -158,24 +158,24 @@ class EvorezDeviceSmokeTest {
 
   private fun awaitDescription(label: String, timeoutMs: Long = 20_000): UiObject2 {
     val result = device.wait(Until.findObject(By.desc(label)), timeoutMs)
-    if (!result.exists()) throw AssertionError("Missing accessibility label: $label")
+    if (result == null) throw AssertionError("Missing accessibility label: $label")
     return result
   }
 
   private fun awaitText(text: String, timeoutMs: Long = 20_000): UiObject2 {
     val result = device.wait(Until.findObject(By.text(text)), timeoutMs)
-    if (!result.exists()) throw AssertionError("Missing rendered text: $text")
+    if (result == null) throw AssertionError("Missing rendered text: $text")
     return result
   }
 
   private fun click(label: String) {
     val description = device.wait(Until.findObject(By.desc(label)), 3_000)
-    if (description.exists()) {
+    if (description != null) {
       description.click()
       return
     }
     val text = device.wait(Until.findObject(By.text(label)), 3_000)
-    if (text.exists()) {
+    if (text != null) {
       text.click()
       return
     }
@@ -185,16 +185,26 @@ class EvorezDeviceSmokeTest {
   private fun setField(label: String, value: String) {
     val field = awaitDescription(label, 5_000)
     field.click()
-    if (!field.setText(value)) throw AssertionError("Could not enter text in: $label")
+    field.setText(value)
+    if (field.text != value) throw AssertionError("Could not enter text in: $label")
   }
 
   private fun screenshot(name: String) {
-    val source = device.takeScreenshot()
     val pictures =
         instrumentation.targetContext.getExternalFilesDir(Environment.DIRECTORY_PICTURES)
             ?: instrumentation.targetContext.filesDir
     val directory = File(pictures, "evorez-smoke")
     directory.mkdirs()
-    source.copyTo(File(directory, "$name.png"), overwrite = true)
+    // UiAutomator 2.3 writes to a shell-accessible destination and returns
+    // a boolean; it does not return a File as newer examples suggest.
+    val source = File("/data/local/tmp", "evorez-$name-${System.nanoTime()}.png")
+    try {
+      if (!device.takeScreenshot(source)) {
+        throw AssertionError("Could not capture screenshot: $name")
+      }
+      source.copyTo(File(directory, "$name.png"), overwrite = true)
+    } finally {
+      source.delete()
+    }
   }
 }
