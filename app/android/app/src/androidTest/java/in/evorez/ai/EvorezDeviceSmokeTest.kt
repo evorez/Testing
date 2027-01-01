@@ -14,6 +14,7 @@ import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
 import com.facebook.react.bridge.ReactContext
+import `in`.evorez.ai.secure.EvorezSecureStorageModule
 import java.io.File
 import org.junit.After
 import org.junit.Before
@@ -256,6 +257,25 @@ abstract class EvorezDeviceSmokeBase {
     device.waitForIdle()
   }
 
+  private fun probeSecureStorage() {
+    try {
+      val app = instrumentation.targetContext.applicationContext as MainApplication
+      val context = awaitReactContext(app)
+      val module = context.getNativeModule(EvorezSecureStorageModule::class.java)
+      if (module == null) {
+        println("Android field secure probe module=false")
+        return
+      }
+      val encoded = module.encryptValue("device-probe")
+      val roundTrip = module.decryptValue(encoded) == "device-probe"
+      println("Android field secure probe module=true roundTrip=$roundTrip")
+    } catch (error: Exception) {
+      println(
+          "Android field secure probe error=${error.javaClass.simpleName}: " +
+              "${error.message}")
+    }
+  }
+
   private fun dismissKeyboardIfVisible() {
     try {
       val inputMethod = device.executeShellCommand("dumpsys input_method")
@@ -397,14 +417,17 @@ class EvorezDeviceSmokeTest : EvorezDeviceSmokeBase() {
     setField("Model id", "emulator-test-model")
     Thread.sleep(500)
     screenshot("03-loopback-provider")
+    // Probe the real Keystore bridge even if saving or navigation then fails.
+    // The fixed, non-secret value is only an encryption round-trip check.
+    probeSecureStorage()
     click("Save provider")
-    // Provider saving encrypts the key asynchronously before returning to
-    // the provider list; allow that write to settle before navigating away.
-    Thread.sleep(2_000)
 
-    // Save returns to the provider-list overlay. Confirm that screen first,
-    // then consume the cloud overlay and Settings to return to chat.
+    // Save returns to the provider-list overlay only after persistence and
+    // any secure-storage error handling have settled.
     awaitText("API providers")
+    if (device.wait(Until.findObject(By.text("Connected")), 10_000) == null) {
+      throw AssertionError("Provider did not connect with its saved model")
+    }
     device.pressBack()
     awaitDescription("Search settings")
     device.pressBack()

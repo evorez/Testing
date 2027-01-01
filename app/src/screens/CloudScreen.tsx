@@ -240,7 +240,11 @@ function ProviderDetail({
     model?: string;
   };
   onBack: () => void;
-  onSave: (patch: { apiKey?: string; baseUrl?: string; model?: string }) => void;
+  onSave: (patch: {
+    apiKey?: string;
+    baseUrl?: string;
+    model?: string;
+  }) => void | Promise<void>;
   onRemove: () => void;
 }) {
   const theme = useTheme();
@@ -281,13 +285,19 @@ function ProviderDetail({
     setBusy(false);
   }, [apiKey, effectiveBase, provider.id]);
 
-  const save = useCallback(() => {
-    onSave({
-      apiKey: apiKey.trim(),
-      baseUrl: effectiveBase,
-      model: (manualModel || model).trim(),
-    });
-    onBack();
+  const save = useCallback(async () => {
+    try {
+      await onSave({
+        apiKey: apiKey.trim(),
+        baseUrl: effectiveBase,
+        model: (manualModel || model).trim(),
+      });
+      onBack();
+    } catch {
+      // Keep the edited form open so a failed save does not look successful.
+      setOk(false);
+      setStatus('Could not save this provider. Try again.');
+    }
   }, [apiKey, effectiveBase, manualModel, model, onBack, onSave]);
 
   return (
