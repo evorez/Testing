@@ -97,7 +97,7 @@ abstract class EvorezDeviceSmokeBase {
     while (System.currentTimeMillis() < deadline) {
       findLabel(label)?.let { return it }
       val anchoredField =
-          device.findObjects(By.classNameMatches("android.widget.EditText"))
+          device.findObjects(By.clazz("android.widget.EditText"))
               .firstOrNull {
                 !it.visibleBounds.isEmpty() &&
                     it.accessibilityNodeInfo.isVisibleToUser()
