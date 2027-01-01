@@ -488,6 +488,7 @@ jobs:
                   # Keep the target rows ahead of the final rows: notices have
                   # the same ten-per-step cap as warnings and errors.
                   priority_tokens = (
+                      "Model id", "Base URL", "Save provider",
                       "OpenAI", "OpenAI API key", "API providers",
                       "Search settings", "Available providers")
                   priority_rows = [
@@ -514,11 +515,15 @@ jobs:
           set +e
           LOG=../android-emulator-smoke.log
           if [ -f "$LOG" ]; then
-            grep -E 'Android click|Android click reveal|Android field|Missing accessibility label|Missing rendered text|Could not enter text' "$LOG" \
-              | tail -20 | while IFS= read -r line; do
-                clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
-                echo "::warning title=Android click diagnostics::${clean}"
-              done
+            if grep -qE 'Android click|Android click reveal|Android field' "$LOG"; then
+              grep -E 'Android click|Android click reveal|Android field' "$LOG" \
+                | tail -10 | while IFS= read -r line; do
+                  clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
+                  echo "::warning title=Android click diagnostics::${clean}"
+                done
+            else
+              echo "::warning title=Android click diagnostics::no interaction trace found"
+            fi
           else
             echo "::warning title=Android click diagnostics::missing $LOG"
           fi

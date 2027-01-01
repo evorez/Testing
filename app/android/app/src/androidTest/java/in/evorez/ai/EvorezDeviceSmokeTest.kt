@@ -157,7 +157,11 @@ abstract class EvorezDeviceSmokeBase {
   }
 
   protected fun setField(label: String, value: String) {
-    val field = awaitDescription(label, 5_000)
+    var field = awaitDescription(label, 5_000)
+    field = reveal(label, field)
+    if (field.visibleBounds.isEmpty()) {
+      throw AssertionError("Could not bring field into view: $label")
+    }
     field.click()
     device.waitForIdle()
     field.setText(value)
