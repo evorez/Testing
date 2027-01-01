@@ -446,13 +446,15 @@ jobs:
           root = Path(sys.argv[1])
           paths = sorted(root.rglob("zz-final.xml"), key=lambda p: p.stat().st_mtime)
           if not paths:
-              print("::warning title=Android UI hierarchy::No zz-final.xml was captured")
+              # Use notices for hierarchy diagnostics. The preceding smoke
+              # context can exhaust GitHub's ten-warning-annotations budget.
+              print("::notice title=Android UI hierarchy::No zz-final.xml was captured")
           else:
               path = paths[-1]
               try:
                   tree = ET.parse(path)
               except (ET.ParseError, OSError) as error:
-                  print(f"::warning title=Android UI hierarchy::Could not read {path}: {error}")
+                  print(f"::notice title=Android UI hierarchy::Could not read {path}: {error}")
               else:
                   rows = []
                   for node in tree.getroot().iter("node"):
@@ -474,7 +476,7 @@ jobs:
                           f"clickable={node.attrib.get('clickable', '?')} {value}")
                   for row in rows[-12:]:
                       clean = re.sub(r"[\r\n\t]+", " ", row)[:500]
-                      print(f"::warning title=Android UI hierarchy::{clean}")
+                      print(f"::notice title=Android UI hierarchy::{clean}")
           PY
           exit 0
 
