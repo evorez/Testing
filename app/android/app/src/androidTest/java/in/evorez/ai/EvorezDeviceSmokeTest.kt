@@ -161,8 +161,33 @@ abstract class EvorezDeviceSmokeBase {
     field.click()
     device.waitForIdle()
     field.setText(value)
-    if (field.text != value) throw AssertionError("Could not enter text in: $label")
     device.waitForIdle()
+
+    // Android masks password text in accessibility nodes. Re-query the node
+    // after the edit so a React re-render cannot leave a stale readback.
+    val updated = awaitDescription(label, 5_000)
+    val actual = updated.text
+    val password = updated.accessibilityNodeInfo.isPassword()
+    val actualLength = actual?.length ?: -1
+    val focused = updated.isFocused()
+    println(
+        "Android field label=$label password=$password " +
+            "textLength=$actualLength expectedLength=${value.length} focused=$focused")
+    val valid =
+        if (password) {
+          actual == value ||
+              (actual != null &&
+                  actual.length == value.length &&
+                  actual.all { it == '•' || it == '*' || it == '●' || it == '▪' })
+        } else {
+          actual == value
+        }
+    if (!valid) {
+      throw AssertionError(
+          "Could not enter text in: $label " +
+              "(password=$password actualLength=$actualLength " +
+              "expectedLength=${value.length} focused=$focused)")
+    }
   }
 
   protected fun screenshot(name: String) {
