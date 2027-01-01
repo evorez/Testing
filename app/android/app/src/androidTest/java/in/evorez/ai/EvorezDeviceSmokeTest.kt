@@ -257,7 +257,7 @@ abstract class EvorezDeviceSmokeBase {
     device.waitForIdle()
   }
 
-  private fun probeSecureStorage() {
+  protected fun probeSecureStorage() {
     try {
       val app = instrumentation.targetContext.applicationContext as MainApplication
       val context = awaitReactContext(app)
