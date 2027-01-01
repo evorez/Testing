@@ -381,12 +381,12 @@ jobs:
           done
           {
             if [ -f "$LOG" ]; then
-              grep -nE 'AndroidRuntime|FATAL EXCEPTION|ReactNative|ReactContext|JSBundle|MainActivity|SecureStorage|RNLlama|UnsatisfiedLinkError|NoClassDefFoundError|SIGSEGV|Crash|crash|Unable to start|Failed to start' "$LOG" || true
+              grep -nE 'AndroidRuntime|FATAL EXCEPTION|ReactNative|ReactContext|JSBundle|MainActivity|SecureStorage|RNLlama|UnsatisfiedLinkError|NoClassDefFoundError|SIGSEGV|Crash|crash|Unable to start|Failed to start|ActivityManager|ActivityThread|PackageManager|ActivityTaskManager' "$LOG" || true
             fi
             if [ -d "$EVIDENCE" ]; then
-              find "$EVIDENCE" -type f -name 'logcat.txt' -exec grep -nHE 'AndroidRuntime|FATAL EXCEPTION|ReactNative|ReactContext|JSBundle|MainActivity|SecureStorage|RNLlama|UnsatisfiedLinkError|NoClassDefFoundError|SIGSEGV|Crash|crash|Unable to start|Failed to start' {} + || true
+              find "$EVIDENCE" -type f -name 'logcat.txt' -exec grep -nHE 'AndroidRuntime|FATAL EXCEPTION|ReactNative|ReactContext|JSBundle|MainActivity|SecureStorage|RNLlama|UnsatisfiedLinkError|NoClassDefFoundError|SIGSEGV|Crash|crash|Unable to start|Failed to start|ActivityManager|ActivityThread|PackageManager|ActivityTaskManager' {} + || true
             fi
-          } | tail -5 | while IFS= read -r line; do
+          } | head -10 | while IFS= read -r line; do
             clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
             echo "::warning title=Android startup diagnostics::${clean}"
           done
