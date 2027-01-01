@@ -334,7 +334,15 @@ jobs:
           test -f "$APK"
           unzip -l "$APK" > /tmp/evorez-emulator-apk-contents.txt
           grep -q 'assets/index.android.bundle' /tmp/evorez-emulator-apk-contents.txt
-          echo "OK  emulator app APK embeds its JavaScript bundle"
+          unzip -p "$APK" assets/index.android.bundle > /tmp/evorez-emulator-index.android.bundle
+          test -s /tmp/evorez-emulator-index.android.bundle
+          for marker in 'Model id' 'Checks the key against the provider'; do
+            if ! grep -Fq "$marker" /tmp/evorez-emulator-index.android.bundle; then
+              echo "::error::Emulator bundle is missing current marker: $marker"
+              exit 1
+            fi
+          done
+          echo "OK  emulator app APK embeds the current bundle"
 
       - name: Enable KVM when the hosted runner provides it
         run: |

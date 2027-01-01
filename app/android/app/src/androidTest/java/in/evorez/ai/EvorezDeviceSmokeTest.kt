@@ -4,6 +4,7 @@ import android.app.Instrumentation
 import android.content.Intent
 import android.graphics.Rect
 import android.os.Environment
+import android.view.KeyEvent
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -190,6 +191,9 @@ abstract class EvorezDeviceSmokeBase {
         if (direction == Direction.DOWN) bounds.bottom - inset else bounds.top + inset
     val endY =
         if (direction == Direction.DOWN) bounds.top + inset else bounds.bottom - inset
+    println(
+        "Android click reveal swipe bounds=$bounds direction=$direction " +
+            "start=($x,$startY) end=($x,$endY)")
     device.swipe(x, startY, x, endY, 20)
   }
 
@@ -197,8 +201,7 @@ abstract class EvorezDeviceSmokeBase {
     var target = initial
     for (attempt in 0 until 8) {
       try {
-        freshLabel(label)?.let { target = it }
-        if (!target.visibleBounds.isEmpty()) return nearestClickable(target)
+        if (!target.visibleBounds.isEmpty()) return target
         val scrollable = scrollableAncestor(target) ?: return target
         val bounds = Rect()
         target.accessibilityNodeInfo.getBoundsInScreen(bounds)
@@ -223,7 +226,7 @@ abstract class EvorezDeviceSmokeBase {
       }
     }
     val fresh = freshLabel(label)
-    if (fresh != null) return nearestClickable(fresh)
+    if (fresh != null) return fresh
     throw AssertionError("Could not re-query label after reveal: $label")
   }
 
@@ -239,6 +242,7 @@ abstract class EvorezDeviceSmokeBase {
     device.waitForIdle()
     target = nearestClickable(findLabel(label) ?: target)
     target = reveal(label, target)
+    target = nearestClickable(target)
     if (target.visibleBounds.isEmpty()) {
       throw AssertionError("Could not bring label into view: $label")
     }
@@ -250,6 +254,22 @@ abstract class EvorezDeviceSmokeBase {
     // tree to settle before the next lookup can mistake the old screen for the
     // destination.
     device.waitForIdle()
+  }
+
+  private fun dismissKeyboardIfVisible() {
+    try {
+      val inputMethod = device.executeShellCommand("dumpsys input_method")
+      val visible = Regex("mInputShown\\s*=\\s*true").containsMatchIn(inputMethod)
+      println("Android field keyboard visible=$visible")
+      if (visible) {
+        // BACK is consumed by the IME while it is visible; it does not navigate
+        // away from the provider form. Wait for the resulting layout update.
+        device.pressKeyCode(KeyEvent.KEYCODE_BACK)
+        device.waitForIdle()
+      }
+    } catch (error: Exception) {
+      println("Android field keyboard inspection failed: ${error.message}")
+    }
   }
 
   protected fun setField(label: String, value: String) {
@@ -300,6 +320,8 @@ abstract class EvorezDeviceSmokeBase {
               "(password=$password actualLength=$actualLength " +
               "expectedLength=${value.length} focused=$focused)")
     }
+    // Keep the IME from intercepting the next off-screen field's swipe.
+    dismissKeyboardIfVisible()
   }
 
   protected fun screenshot(name: String) {
