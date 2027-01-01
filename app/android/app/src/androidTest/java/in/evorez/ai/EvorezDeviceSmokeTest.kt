@@ -91,6 +91,34 @@ abstract class EvorezDeviceSmokeBase {
           ?: device.findObject(By.desc(label))
           ?: device.findObject(By.text(label))
 
+  private fun findMissingField(label: String): UiObject2? {
+    val deadline = System.currentTimeMillis() + 10_000
+    var direction = Direction.DOWN
+    while (System.currentTimeMillis() < deadline) {
+      findLabel(label)?.let { return it }
+      val scrollable =
+          device.findObjects(By.scrollable(true))
+              .firstOrNull { !it.visibleBounds.isEmpty() }
+      if (scrollable == null) {
+        Thread.sleep(100)
+        continue
+      }
+      println(
+          "Android click reveal missing label=$label direction=$direction")
+      if (!scrollable.scroll(direction, 0.35f)) {
+        if (direction == Direction.DOWN) {
+          // The field may be above the current position. Search back up once
+          // the downward pass has reached the end of the container.
+          direction = Direction.UP
+        } else {
+          return findLabel(label)
+        }
+      }
+      device.waitForIdle()
+    }
+    return findLabel(label)
+  }
+
   private fun nearestClickable(target: UiObject2): UiObject2 {
     var current: UiObject2? = target
     while (current != null) {
@@ -157,8 +185,15 @@ abstract class EvorezDeviceSmokeBase {
   }
 
   protected fun setField(label: String, value: String) {
-    var field = awaitDescription(label, 5_000)
-    field = reveal(label, field)
+    val initial =
+        device.wait(Until.findObject(By.desc(label)), 1_000)
+            ?: findMissingField(label)
+            ?: throw AssertionError("Missing accessibility label: $label")
+    var field = reveal(label, initial)
+    if (field.visibleBounds.isEmpty()) {
+      val missing = findMissingField(label)
+      if (missing != null) field = reveal(label, missing)
+    }
     if (field.visibleBounds.isEmpty()) {
       throw AssertionError("Could not bring field into view: $label")
     }
