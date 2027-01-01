@@ -370,15 +370,110 @@ jobs:
           EVIDENCE=app/build/outputs/androidTest-results/device
           {
             if [ -f "$LOG" ]; then
-              grep -nE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|FileNotFoundException|EACCES|Permission denied' "$LOG" || true
+              grep -nE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|Could not dump UI hierarchy|EACCES|Permission denied|FileNotFoundException.*(screenshot|evorez-smoke|Pictures)' "$LOG" || true
             fi
             if [ -d "$EVIDENCE" ]; then
-              find "$EVIDENCE" -type f -name 'logcat.txt' -exec grep -nHE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|FileNotFoundException|EACCES|Permission denied' {} + || true
+              find "$EVIDENCE" -type f -name 'logcat.txt' -exec grep -nHE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|Could not dump UI hierarchy|EACCES|Permission denied|FileNotFoundException.*(screenshot|evorez-smoke|Pictures)' {} + || true
             fi
           } | tail -10 | while IFS= read -r line; do
             clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
             echo "::warning title=Android screenshot diagnostics::${clean}"
           done
+
+      - name: Emit prioritized Android screen diagnostics
+        if: ${{ always() && steps.emulator.outcome == 'failure' }}
+        working-directory: app/android
+        run: |
+          set -uo pipefail
+          set +e
+          EVIDENCE=app/build/outputs/androidTest-results/device
+          python3 - "$EVIDENCE" <<'PY'
+          import re
+          import sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+
+          root = Path(sys.argv[1])
+          # Report the instrumentation error before inventory noise. GitHub
+          # limits annotations per level, so verbose diagnostics must not
+          # consume the budget before the actual failure and screen are read.
+          for path in sorted(root.rglob("TEST-*.xml")):
+              try:
+                  tree = ET.parse(path)
+              except (ET.ParseError, OSError):
+                  continue
+              for case in tree.getroot().iter("testcase"):
+                  for result in case:
+                      if result.tag not in ("failure", "error"):
+                          continue
+                      message = result.attrib.get("message", "").strip()
+                      if not message and result.text and result.text.strip():
+                          message = result.text.strip().splitlines()[0]
+                      message = re.sub(r"\s+", " ", message)[:600]
+                      message = re.sub(
+                          r"(?i)(api[_ -]?key|token|secret|password)\s*[:=]\s*\S+",
+                          r"\1=[redacted]", message)
+                      name = f"{case.attrib.get('classname', 'unknown')}.{case.attrib.get('name', 'unknown')}"
+                      print(f"::error title=Instrumentation failure::{name}: {message}")
+                      break
+                  else:
+                      continue
+                  break
+              else:
+                  continue
+              break
+
+          paths = sorted(root.rglob("zz-final.xml"), key=lambda p: p.stat().st_mtime)
+          if not paths:
+              print("::notice title=Android UI hierarchy::No zz-final.xml was captured")
+          else:
+              path = paths[-1]
+              try:
+                  tree = ET.parse(path)
+              except (ET.ParseError, OSError) as error:
+                  print(f"::notice title=Android UI hierarchy::Could not read {path}: {error}")
+              else:
+                  rows = []
+                  for node in tree.getroot().iter("node"):
+                      if node.attrib.get("package") != "in.evorez.ai":
+                          continue
+                      description = node.attrib.get("content-desc", "").strip()
+                      text = node.attrib.get("text", "").strip()
+                      value = description or text
+                      if not value:
+                          continue
+                      if node.attrib.get("class", "").endswith("EditText") and text:
+                          value = "[text redacted]"
+                      value = value.replace("device-test-only", "[redacted]")
+                      value = re.sub(
+                          r"(?i)(api[_ -]?key|token|secret|password)\s*[:=]\s*\S+",
+                          r"\1=[redacted]", value)
+                      rows.append(
+                          f"{node.attrib.get('class', '?')} "
+                          f"clickable={node.attrib.get('clickable', '?')} "
+                          f"bounds={node.attrib.get('bounds', '?')} "
+                          f"visible-to-user={node.attrib.get('visible-to-user', '?')} "
+                          f"{value}")
+                  priority_tokens = (
+                      "Open menu", "Back to", "Settings", "API providers",
+                      "Search settings", "Model id", "Base URL", "Save provider",
+                      "OpenAI", "OpenAI API key", "Available providers",
+                      "Connected providers", "Choose model")
+                  priority_rows = [
+                      row for row in rows
+                      if any(token in row for token in priority_tokens)
+                  ][:6]
+                  remaining_rows = [
+                      row for row in rows[-6:] if row not in priority_rows
+                  ]
+                  for row in (priority_rows + remaining_rows)[:8]:
+                      clean = re.sub(r"[\r\n\t]+", " ", row)[:500]
+                      print(f"::notice title=Android UI hierarchy::{clean}")
+          PY
+          if [ $? -ne 0 ]; then
+            echo "::notice title=Android diagnostics::prioritized screen parser failed"
+          fi
+          exit 0
 
       - name: Emit sanitized Android failure diagnostics
         if: ${{ always() && steps.emulator.outcome == 'failure' }}
@@ -392,23 +487,23 @@ jobs:
           LOG=../android-emulator-smoke.log
           EVIDENCE=app/build/outputs/androidTest-results/device
           if [ -d "$EVIDENCE" ]; then
-            find "$EVIDENCE" -type f -printf '%P %s bytes\n' | sort | head -80 | while IFS= read -r line; do
+            find "$EVIDENCE" -type f -printf '%P %s bytes\n' | sort | head -10 | while IFS= read -r line; do
               clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | cut -c1-500)
-              echo "::error title=Android evidence::${clean}"
+              echo "::notice title=Android evidence::${clean}"
             done
           else
-            echo "::error title=Android evidence::missing $EVIDENCE"
+            echo "::notice title=Android evidence::missing $EVIDENCE"
           fi
           if [ -f "$LOG" ]; then
-            grep -n -B2 -A6 -E 'FAILED|AssertionError|Missing |Could not |Expected exactly|No XML|Exception|Caused by:|::error|There were failing tests|test completed' "$LOG" \
-              | tail -240 | while IFS= read -r line; do
+            grep -n -E 'FAILED|AssertionError|Missing |Could not |Expected exactly|No XML|Caused by:|There were failing tests|test completed' "$LOG" \
+              | tail -10 | while IFS= read -r line; do
                 clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
                 echo "::warning title=Android smoke context::${clean}"
               done
-            grep -E '::error|AssertionError|Missing |Could not |Expected exactly|No XML|FAILED|Failed|Exception|Caused by:|pm clear|force-stop|APK=|Install|phase' "$LOG" \
-              | tail -80 | while IFS= read -r line; do
+            grep -E 'AssertionError|Missing |Could not |Expected exactly|No XML|FAILED|Could not dump UI hierarchy|Caused by:' "$LOG" \
+              | tail -5 | while IFS= read -r line; do
                 clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | cut -c1-500)
-                echo "::error title=Android emulator diagnostic::${clean}"
+                echo "::notice title=Android emulator diagnostic::${clean}"
               done
           fi
           python3 - "$EVIDENCE" <<'PY'
@@ -444,67 +539,6 @@ jobs:
           if [ $? -ne 0 ]; then
             echo "::notice title=Android diagnostics::instrumentation XML parser failed"
           fi
-          echo "::notice title=Android diagnostics::hierarchy parser reached"
-          python3 - "$EVIDENCE" <<'PY'
-          import re
-          import sys
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
-
-          root = Path(sys.argv[1])
-          paths = sorted(root.rglob("zz-final.xml"), key=lambda p: p.stat().st_mtime)
-          if not paths:
-              # Use notices for hierarchy diagnostics. The preceding smoke
-              # context can exhaust GitHub's ten-warning-annotations budget.
-              print("::notice title=Android UI hierarchy::No zz-final.xml was captured")
-          else:
-              path = paths[-1]
-              try:
-                  tree = ET.parse(path)
-              except (ET.ParseError, OSError) as error:
-                  print(f"::notice title=Android UI hierarchy::Could not read {path}: {error}")
-              else:
-                  rows = []
-                  for node in tree.getroot().iter("node"):
-                      if node.attrib.get("package") != "in.evorez.ai":
-                          continue
-                      description = node.attrib.get("content-desc", "").strip()
-                      text = node.attrib.get("text", "").strip()
-                      value = description or text
-                      if not value:
-                          continue
-                      if node.attrib.get("class", "").endswith("EditText") and text:
-                          value = "[text redacted]"
-                      value = value.replace("device-test-only", "[redacted]")
-                      value = re.sub(
-                          r"(?i)(api[_ -]?key|token|secret|password)\s*[:=]\s*\S+",
-                          r"\1=[redacted]", value)
-                      rows.append(
-                          f"{node.attrib.get('class', '?')} "
-                          f"clickable={node.attrib.get('clickable', '?')} "
-                          f"bounds={node.attrib.get('bounds', '?')} "
-                          f"visible-to-user={node.attrib.get('visible-to-user', '?')} "
-                          f"{value}")
-                  # Keep the target rows ahead of the final rows: notices have
-                  # the same ten-per-step cap as warnings and errors.
-                  priority_tokens = (
-                      "Model id", "Base URL", "Save provider",
-                      "OpenAI", "OpenAI API key", "API providers",
-                      "Search settings", "Available providers")
-                  priority_rows = [
-                      row for row in rows
-                      if any(token in row for token in priority_tokens)
-                  ][:6]
-                  remaining_rows = [
-                      row for row in rows[-6:] if row not in priority_rows
-                  ]
-                  for row in (priority_rows + remaining_rows)[:8]:
-                      clean = re.sub(r"[\r\n\t]+", " ", row)[:500]
-                      print(f"::notice title=Android UI hierarchy::{clean}")
-          PY
-          if [ $? -ne 0 ]; then
-            echo "::notice title=Android diagnostics::hierarchy parser failed"
-          fi
           exit 0
 
       - name: Emit sanitized Android click diagnostics
@@ -514,18 +548,21 @@ jobs:
           set -uo pipefail
           set +e
           LOG=../android-emulator-smoke.log
-          if [ -f "$LOG" ]; then
-            if grep -qE 'Android click|Android click reveal|Android field' "$LOG"; then
-              grep -E 'Android click|Android click reveal|Android field' "$LOG" \
-                | tail -10 | while IFS= read -r line; do
-                  clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
-                  echo "::warning title=Android click diagnostics::${clean}"
-                done
+          EVIDENCE=app/build/outputs/androidTest-results/device
+          TRACE=/tmp/evorez-android-click-trace.txt
+          if [ -f "$LOG" ] || [ -d "$EVIDENCE" ]; then
+            grep -R -I -hE 'Android click (label|reveal)|Android field' \
+              "$LOG" "$EVIDENCE" 2>/dev/null | tail -20 > "$TRACE"
+            if [ -s "$TRACE" ]; then
+              while IFS= read -r line; do
+                clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
+                echo "::warning title=Android click diagnostics::${clean}"
+              done < "$TRACE"
             else
               echo "::warning title=Android click diagnostics::no interaction trace found"
             fi
           else
-            echo "::warning title=Android click diagnostics::missing $LOG"
+            echo "::warning title=Android click diagnostics::missing log and evidence"
           fi
           exit 0
 
