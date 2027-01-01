@@ -370,14 +370,25 @@ jobs:
           EVIDENCE=app/build/outputs/androidTest-results/device
           {
             if [ -f "$LOG" ]; then
-              grep -nE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|Could not dump UI hierarchy|EACCES|Permission denied|FileNotFoundException.*(screenshot|evorez-smoke|Pictures)' "$LOG" || true
+              grep -nE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|Could not dump UI hierarchy|FileNotFoundException.*(screenshot|evorez-smoke|Pictures)' "$LOG" || true
             fi
             if [ -d "$EVIDENCE" ]; then
-              find "$EVIDENCE" -type f -name 'logcat.txt' -exec grep -nHE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|Could not dump UI hierarchy|EACCES|Permission denied|FileNotFoundException.*(screenshot|evorez-smoke|Pictures)' {} + || true
+              find "$EVIDENCE" -type f -name 'logcat.txt' -exec grep -nHE 'Taking screenshot|Failed to take screenshot|Failed to save screenshot|Could not dump UI hierarchy|FileNotFoundException.*(screenshot|evorez-smoke|Pictures)' {} + || true
             fi
-          } | tail -10 | while IFS= read -r line; do
+          } | tail -5 | while IFS= read -r line; do
             clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
             echo "::warning title=Android screenshot diagnostics::${clean}"
+          done
+          {
+            if [ -f "$LOG" ]; then
+              grep -nE 'AndroidRuntime|FATAL EXCEPTION|ReactNative|ReactContext|JSBundle|MainActivity|SecureStorage|RNLlama|UnsatisfiedLinkError|NoClassDefFoundError|SIGSEGV|Crash|crash|Unable to start|Failed to start' "$LOG" || true
+            fi
+            if [ -d "$EVIDENCE" ]; then
+              find "$EVIDENCE" -type f -name 'logcat.txt' -exec grep -nHE 'AndroidRuntime|FATAL EXCEPTION|ReactNative|ReactContext|JSBundle|MainActivity|SecureStorage|RNLlama|UnsatisfiedLinkError|NoClassDefFoundError|SIGSEGV|Crash|crash|Unable to start|Failed to start' {} + || true
+            fi
+          } | tail -5 | while IFS= read -r line; do
+            clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
+            echo "::warning title=Android startup diagnostics::${clean}"
           done
 
       - name: Emit prioritized Android screen diagnostics
@@ -387,6 +398,12 @@ jobs:
           set -uo pipefail
           set +e
           EVIDENCE=app/build/outputs/androidTest-results/device
+          for pull_log in "$EVIDENCE"/phase-*/screenshot-pull.log "$EVIDENCE"/screenshot-pull.log; do
+            if [ -f "$pull_log" ]; then
+              clean=$(tail -3 "$pull_log" | tr '\r\n\t' '   ' | sed -E 's/device-test-only/[redacted]/g' | cut -c1-500)
+              echo "::notice title=Android screenshot pull::${clean}"
+            fi
+          done
           python3 - "$EVIDENCE" <<'PY'
           import re
           import sys
