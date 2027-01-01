@@ -2,10 +2,12 @@ package `in`.evorez.ai
 
 import android.app.Instrumentation
 import android.content.Intent
+import android.graphics.Rect
 import android.os.Environment
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -83,25 +85,71 @@ abstract class EvorezDeviceSmokeBase {
     return result
   }
 
-  protected fun click(label: String) {
-    val target =
-        device.wait(Until.findObject(By.desc(label)), 5_000)
-            ?: device.wait(Until.findObject(By.text(label)), 1_000)
-            ?: throw AssertionError("Missing clickable label or text: $label")
-    // React Native can expose the label on a Pressable while UiAutomator
-    // returns its child Text node. Click the nearest clickable ancestor so
-    // the gesture reaches the control that owns onPress.
+  private fun findLabel(label: String): UiObject2? =
+      device.findObject(By.desc(label).clickable(true))
+          ?: device.findObject(By.text(label).clickable(true))
+          ?: device.findObject(By.desc(label))
+          ?: device.findObject(By.text(label))
+
+  private fun nearestClickable(target: UiObject2): UiObject2 {
     var current: UiObject2? = target
-    var clickable: UiObject2? = null
     while (current != null) {
       val candidate = current
-      if (candidate.isClickable()) {
-        clickable = candidate
-        break
-      }
+      if (candidate.isClickable()) return candidate
       current = candidate.parent
     }
-    (clickable ?: target).click()
+    return target
+  }
+
+  private fun scrollableAncestor(target: UiObject2): UiObject2? {
+    var current = target.parent
+    while (current != null) {
+      val candidate = current
+      if (candidate.isScrollable()) return candidate
+      current = candidate.parent
+    }
+    return null
+  }
+
+  private fun reveal(label: String, initial: UiObject2): UiObject2 {
+    var target = initial
+    for (attempt in 0 until 8) {
+      if (!target.visibleBounds.isEmpty()) return target
+      val scrollable = scrollableAncestor(target) ?: return target
+      val bounds = Rect()
+      target.accessibilityNodeInfo.getBoundsInScreen(bounds)
+      val direction =
+          if (bounds.centerY() > device.displayHeight) Direction.DOWN else Direction.UP
+      println(
+          "Android click reveal label=$label direction=$direction " +
+              "visibleBounds=${target.visibleBounds} fullBounds=$bounds")
+      val scrolled = scrollable.scroll(direction, 0.5f)
+      device.waitForIdle()
+      target = nearestClickable(findLabel(label) ?: return target)
+      if (!scrolled && target.visibleBounds.isEmpty()) return target
+    }
+    return target
+  }
+
+  protected fun click(label: String) {
+    var target =
+        device.wait(Until.findObject(By.desc(label).clickable(true)), 5_000)
+            ?: device.wait(Until.findObject(By.text(label).clickable(true)), 1_000)
+            ?: device.wait(Until.findObject(By.desc(label)), 1_000)
+            ?: device.wait(Until.findObject(By.text(label)), 1_000)
+            ?: throw AssertionError("Missing clickable label or text: $label")
+    // Prefer the native control that owns onPress. A React Native Text node
+    // can carry the same label while its Pressable ancestor is the Button.
+    device.waitForIdle()
+    target = nearestClickable(findLabel(label) ?: target)
+    target = reveal(label, target)
+    if (target.visibleBounds.isEmpty()) {
+      throw AssertionError("Could not bring label into view: $label")
+    }
+    println(
+        "Android click label=$label class=${target.className} " +
+            "visibleBounds=${target.visibleBounds}")
+    target.click()
     // A click is a gesture, not a navigation commit. Wait for the accessibility
     // tree to settle before the next lookup can mistake the old screen for the
     // destination.

@@ -473,8 +473,23 @@ jobs:
                           r"\1=[redacted]", value)
                       rows.append(
                           f"{node.attrib.get('class', '?')} "
-                          f"clickable={node.attrib.get('clickable', '?')} {value}")
-                  for row in rows[-12:]:
+                          f"clickable={node.attrib.get('clickable', '?')} "
+                          f"bounds={node.attrib.get('bounds', '?')} "
+                          f"visible-to-user={node.attrib.get('visible-to-user', '?')} "
+                          f"{value}")
+                  # Keep the target rows ahead of the final rows: notices have
+                  # the same ten-per-step cap as warnings and errors.
+                  priority_tokens = (
+                      "OpenAI", "OpenAI API key", "API providers",
+                      "Search settings", "Available providers")
+                  priority_rows = [
+                      row for row in rows
+                      if any(token in row for token in priority_tokens)
+                  ][:6]
+                  remaining_rows = [
+                      row for row in rows[-6:] if row not in priority_rows
+                  ]
+                  for row in (priority_rows + remaining_rows)[:10]:
                       clean = re.sub(r"[\r\n\t]+", " ", row)[:500]
                       print(f"::notice title=Android UI hierarchy::{clean}")
           PY
