@@ -506,6 +506,24 @@ jobs:
           fi
           exit 0
 
+      - name: Emit sanitized Android click diagnostics
+        if: ${{ always() && steps.emulator.outcome == 'failure' }}
+        working-directory: app/android
+        run: |
+          set -uo pipefail
+          set +e
+          LOG=../android-emulator-smoke.log
+          if [ -f "$LOG" ]; then
+            grep -E 'Android click|Android click reveal|Missing accessibility label|Missing rendered text' "$LOG" \
+              | tail -20 | while IFS= read -r line; do
+                clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
+                echo "::notice title=Android click diagnostics::${clean}"
+              done
+          else
+            echo "::notice title=Android click diagnostics::missing $LOG"
+          fi
+          exit 0
+
       - name: Upload Android device evidence
         if: always()
         uses: actions/upload-artifact@v4

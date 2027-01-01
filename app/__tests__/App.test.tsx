@@ -32,6 +32,25 @@ function collectLabels(node: any): string[] {
   return here.concat(collectLabels(node.children));
 }
 
+function findCloudModal(node: any): any {
+  if (!node || typeof node !== 'object') return null;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findCloudModal(child);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (
+    node.props?.animationType === 'none' &&
+    node.props?.statusBarTranslucent &&
+    typeof node.props?.onRequestClose === 'function'
+  ) {
+    return node;
+  }
+  return findCloudModal(node.children);
+}
+
 /**
  * Render the app and let its async bootstrap settle.
  *
@@ -196,6 +215,51 @@ test('Settings search opens the provider editor through the real route stack', a
   await waitFor(() =>
     collectLabels(tree.toJSON()).includes('OpenAI API key'),
   );
+});
+
+test('native cloud modal Back consumes provider detail and provider list', async () => {
+  const tree = await mount(<App />);
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes(
+      'YOUR AI. YOUR MODELS. YOUR RULES.',
+    ),
+  );
+
+  await press(findByLabel(tree.toJSON(), 'Open menu')!);
+  await press(findByLabel(tree.toJSON(), 'Settings')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('Search settings'),
+  );
+  await press(findByLabel(tree.toJSON(), 'API providers')!);
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes('Available providers'),
+  );
+  await press(findByLabel(tree.toJSON(), 'OpenAI')!);
+  await waitFor(() =>
+    collectLabels(tree.toJSON()).includes('OpenAI API key'),
+  );
+
+  const requestBack = async () => {
+    const modal = findCloudModal(tree.toJSON());
+    expect(modal).toBeTruthy();
+    await ReactTestRenderer.act(async () => {
+      modal.props.onRequestClose();
+    });
+  };
+
+  await requestBack();
+  await waitFor(() =>
+    collectText(tree.toJSON()).includes('Connected providers'),
+  );
+  expect(collectLabels(tree.toJSON())).not.toContain(
+    'Back to API providers',
+  );
+  expect(findCloudModal(tree.toJSON())).toBeTruthy();
+
+  await requestBack();
+  await waitFor(() => findCloudModal(tree.toJSON()) == null);
+  expect(collectLabels(tree.toJSON())).toContain('Search settings');
+  expect(collectLabels(tree.toJSON())).toContain('Back to chat');
 });
 
 test('Android hardware Back consumes one navigation step', async () => {

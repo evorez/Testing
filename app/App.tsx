@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { BackHandler, StatusBar, StyleSheet, View } from 'react-native';
+import {
+  BackHandler,
+  Modal,
+  StatusBar,
+  StyleSheet,
+  View,
+} from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppProvider, useApp } from './src/store/AppContext';
 import { ThemeProvider, useTheme } from './src/theme/ThemeProvider';
@@ -92,6 +98,15 @@ function Shell() {
     });
   }, []);
 
+  const requestCloudBack = useCallback(() => {
+    if (cloudProviderId) {
+      // Provider detail is one step above the provider list.
+      changeCloudProvider(null);
+    } else {
+      pop();
+    }
+  }, [cloudProviderId, changeCloudProvider, pop]);
+
   useEffect(() => {
     const subscription = BackHandler.addEventListener(
       'hardwareBackPress',
@@ -105,9 +120,8 @@ function Shell() {
         ) {
           return false;
         }
-        if (current.screen === 'cloud' && current.providerId) {
-          // Provider detail is one step above the provider list.
-          changeCloudProvider(null);
+        if (current.screen === 'cloud') {
+          requestCloudBack();
           return true;
         }
         pop();
@@ -115,7 +129,7 @@ function Shell() {
       },
     );
     return () => subscription.remove();
-  }, [routes, changeCloudProvider, pop]);
+  }, [routes, pop, requestCloudBack]);
 
   return (
     <View style={[styles.root, { backgroundColor: theme.canvas }]}>
@@ -159,16 +173,25 @@ function Shell() {
         ) : null}
       </View>
       {cloudOpen ? (
-        <View
-          style={[StyleSheet.absoluteFill, { backgroundColor: theme.canvas }]}
+        <Modal
+          visible={cloudOpen}
+          animationType="none"
+          transparent={false}
+          backdropColor={theme.canvas}
+          statusBarTranslucent
+          onRequestClose={requestCloudBack}
         >
-          <CloudScreen
-            providerId={cloudProviderId}
-            onProviderChange={changeCloudProvider}
-            backLabel={cloudBackLabel}
-            onBack={pop}
-          />
-        </View>
+          <View
+            style={[StyleSheet.absoluteFill, { backgroundColor: theme.canvas }]}
+          >
+            <CloudScreen
+              providerId={cloudProviderId}
+              onProviderChange={changeCloudProvider}
+              backLabel={cloudBackLabel}
+              onBack={pop}
+            />
+          </View>
+        </Modal>
       ) : null}
     </View>
   );
