@@ -119,7 +119,14 @@ function Shell() {
 
   return (
     <View style={[styles.root, { backgroundColor: theme.canvas }]}>
-      <View style={styles.body}>
+      <View
+        style={styles.body}
+        collapsable={false}
+        pointerEvents={cloudOpen ? 'none' : 'auto'}
+        importantForAccessibility={
+          cloudOpen ? 'no-hide-descendants' : 'auto'
+        }
+      >
         {bodyRoute.screen === 'chat' ? (
           <ChatScreen
             onOpenModels={openModels}
