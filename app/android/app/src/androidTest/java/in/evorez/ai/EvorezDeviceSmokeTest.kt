@@ -94,6 +94,7 @@ abstract class EvorezDeviceSmokeBase {
   private fun findMissingField(label: String): UiObject2? {
     val deadline = System.currentTimeMillis() + 10_000
     var direction = Direction.DOWN
+    var directionAttempts = 0
     while (System.currentTimeMillis() < deadline) {
       findLabel(label)?.let { return it }
       val anchoredField =
@@ -114,20 +115,28 @@ abstract class EvorezDeviceSmokeBase {
         continue
       }
       val scrolled = scrollable.scroll(direction, 0.35f)
+      val swipeFallback = !scrolled
+      if (swipeFallback) {
+        swipe(scrollable, direction)
+        directionAttempts++
+      } else {
+        directionAttempts = 0
+      }
       println(
           "Android click reveal missing label=$label direction=$direction " +
               "class=${scrollable.className} visibleBounds=${scrollable.visibleBounds} " +
-              "scrolled=$scrolled")
-      if (!scrolled) {
+              "scrolled=$scrolled swipeFallback=$swipeFallback")
+      device.waitForIdle()
+      if (directionAttempts >= 8) {
         if (direction == Direction.DOWN) {
-          // The field may be above the current position. Search back up once
-          // the downward pass has reached the end of the container.
+          // The field may be above the current position. Search back up after
+          // a full downward pass through the container.
           direction = Direction.UP
+          directionAttempts = 0
         } else {
           return findLabel(label)
         }
       }
-      device.waitForIdle()
     }
     return findLabel(label)
   }
@@ -152,6 +161,18 @@ abstract class EvorezDeviceSmokeBase {
     return null
   }
 
+  private fun swipe(scrollable: UiObject2, direction: Direction) {
+    val bounds = scrollable.visibleBounds
+    if (bounds.isEmpty()) return
+    val inset = minOf(40, bounds.height() / 4)
+    val x = bounds.centerX()
+    val startY =
+        if (direction == Direction.DOWN) bounds.bottom - inset else bounds.top + inset
+    val endY =
+        if (direction == Direction.DOWN) bounds.top + inset else bounds.bottom - inset
+    device.swipe(x, startY, x, endY, 20)
+  }
+
   private fun reveal(label: String, initial: UiObject2): UiObject2 {
     var target = initial
     for (attempt in 0 until 8) {
@@ -161,13 +182,15 @@ abstract class EvorezDeviceSmokeBase {
       target.accessibilityNodeInfo.getBoundsInScreen(bounds)
       val direction =
           if (bounds.centerY() > device.displayHeight) Direction.DOWN else Direction.UP
+      val scrolled = scrollable.scroll(direction, 0.5f)
+      val swipeFallback = !scrolled
+      if (swipeFallback) swipe(scrollable, direction)
       println(
           "Android click reveal label=$label direction=$direction " +
-              "visibleBounds=${target.visibleBounds} fullBounds=$bounds")
-      val scrolled = scrollable.scroll(direction, 0.5f)
+              "class=${scrollable.className} visibleBounds=${target.visibleBounds} " +
+              "fullBounds=$bounds scrolled=$scrolled swipeFallback=$swipeFallback")
       device.waitForIdle()
       target = nearestClickable(findLabel(label) ?: return target)
-      if (!scrolled && target.visibleBounds.isEmpty()) return target
     }
     return target
   }

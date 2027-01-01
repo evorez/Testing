@@ -495,7 +495,7 @@ jobs:
             echo "::notice title=Android evidence::missing $EVIDENCE"
           fi
           if [ -f "$LOG" ]; then
-            grep -n -E 'FAILED|AssertionError|Missing |Could not |Expected exactly|No XML|Caused by:|There were failing tests|test completed' "$LOG" \
+            grep -n -E 'FAILED|AssertionError|Missing |Could not |Expected exactly|No XML|Caused by:|There were failing tests|test completed|setField|EvorezDeviceSmokeTest.kt|awaitDescription|Android field edit' "$LOG" \
               | tail -10 | while IFS= read -r line; do
                 clean=$(printf '%s' "$line" | tr '\r\n\t' '   ' | sed -E 's/\x1B\[[0-9;]*[mK]//g; s/device-test-only/[redacted]/g' | cut -c1-500)
                 echo "::warning title=Android smoke context::${clean}"
