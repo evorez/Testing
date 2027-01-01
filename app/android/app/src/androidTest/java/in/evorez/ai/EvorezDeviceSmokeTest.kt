@@ -214,10 +214,15 @@ abstract class EvorezDeviceSmokeBase {
     device.waitForIdle()
     field.setText(value)
     device.waitForIdle()
+    println("Android field edit label=$label")
 
     // Android masks password text in accessibility nodes. Re-query the node
     // after the edit so a React re-render cannot leave a stale readback.
-    val updated = awaitDescription(label, 5_000)
+    val updated =
+        device.wait(Until.findObject(By.desc(label)), 5_000)
+            ?: findMissingField(label)
+            ?: throw AssertionError(
+                "Could not enter text in: $label (field unavailable after edit)")
     val actual = updated.text
     val password = updated.accessibilityNodeInfo.isPassword()
     val actualLength = actual?.length ?: -1
