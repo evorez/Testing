@@ -8,6 +8,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.Direction
+import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
@@ -91,54 +92,74 @@ abstract class EvorezDeviceSmokeBase {
           ?: device.findObject(By.desc(label))
           ?: device.findObject(By.text(label))
 
+  private fun freshLabel(label: String): UiObject2? =
+      try {
+        findLabel(label)
+      } catch (error: StaleObjectException) {
+        null
+      }
+
   private fun findMissingField(label: String): UiObject2? {
     val deadline = System.currentTimeMillis() + 10_000
     var direction = Direction.DOWN
     var directionAttempts = 0
     while (System.currentTimeMillis() < deadline) {
-      findLabel(label)?.let { return it }
-      val anchoredField =
-          device.findObjects(By.clazz("android.widget.EditText"))
-              .firstOrNull {
-                !it.visibleBounds.isEmpty() &&
-                    it.accessibilityNodeInfo.isVisibleToUser()
-              }
-      val scrollable =
-          anchoredField?.let { scrollableAncestor(it) }
-              ?: device.findObjects(By.scrollable(true))
-                  .firstOrNull {
-                    !it.visibleBounds.isEmpty() &&
-                        it.accessibilityNodeInfo.isVisibleToUser()
-                  }
-      if (scrollable == null) {
-        Thread.sleep(100)
-        continue
-      }
-      val scrolled = scrollable.scroll(direction, 0.35f)
-      val swipeFallback = !scrolled
-      if (swipeFallback) {
-        swipe(scrollable, direction)
-        directionAttempts++
-      } else {
-        directionAttempts = 0
-      }
-      println(
-          "Android click reveal missing label=$label direction=$direction " +
-              "class=${scrollable.className} visibleBounds=${scrollable.visibleBounds} " +
-              "scrolled=$scrolled swipeFallback=$swipeFallback")
-      device.waitForIdle()
-      if (directionAttempts >= 8) {
-        if (direction == Direction.DOWN) {
-          // The field may be above the current position. Search back up after
-          // a full downward pass through the container.
-          direction = Direction.UP
-          directionAttempts = 0
-        } else {
-          return findLabel(label)
+      freshLabel(label)?.let { return it }
+      try {
+        val anchoredField =
+            device.findObjects(By.clazz("android.widget.EditText"))
+                .firstOrNull {
+                  !it.visibleBounds.isEmpty() &&
+                      it.accessibilityNodeInfo.isVisibleToUser()
+                }
+        val scrollable =
+            anchoredField?.let { scrollableAncestor(it) }
+                ?: device.findObjects(By.scrollable(true))
+                    .firstOrNull {
+                      !it.visibleBounds.isEmpty() &&
+                          it.accessibilityNodeInfo.isVisibleToUser()
+                    }
+        if (scrollable == null) {
+          Thread.sleep(100)
+          continue
         }
+        // React Native can replace the accessibility tree after the previous
+        // field edit. Capture the container bounds before scrolling so a stale
+        // node does not prevent the touch fallback from making progress.
+        val bounds = scrollable.visibleBounds
+        val className = scrollable.className
+        val scrolled = scrollable.scroll(direction, 0.35f)
+        val swipeFallback = !scrolled
+        if (swipeFallback) {
+          swipe(bounds, direction)
+          directionAttempts++
+        } else {
+          directionAttempts = 0
+        }
+        println(
+            "Android click reveal missing label=$label direction=$direction " +
+                "class=$className visibleBounds=$bounds " +
+                "scrolled=$scrolled swipeFallback=$swipeFallback")
+        device.waitForIdle()
+        if (directionAttempts >= 8) {
+          if (direction == Direction.DOWN) {
+            // The field may be above the current position. Search back up after
+            // a full downward pass through the container.
+            direction = Direction.UP
+            directionAttempts = 0
+          } else {
+            return freshLabel(label)
+          }
+        }
+      } catch (error: StaleObjectException) {
+        // Re-query on the next iteration rather than reusing a node from the
+        // previous React render.
+        println("Android click reveal missing label=$label stale=true")
+        device.waitForIdle()
+        Thread.sleep(100)
       }
     }
-    return findLabel(label)
+    return freshLabel(label)
   }
 
   private fun nearestClickable(target: UiObject2): UiObject2 {
@@ -161,8 +182,7 @@ abstract class EvorezDeviceSmokeBase {
     return null
   }
 
-  private fun swipe(scrollable: UiObject2, direction: Direction) {
-    val bounds = scrollable.visibleBounds
+  private fun swipe(bounds: Rect, direction: Direction) {
     if (bounds.isEmpty()) return
     val inset = minOf(40, bounds.height() / 4)
     val x = bounds.centerX()
@@ -176,23 +196,35 @@ abstract class EvorezDeviceSmokeBase {
   private fun reveal(label: String, initial: UiObject2): UiObject2 {
     var target = initial
     for (attempt in 0 until 8) {
-      if (!target.visibleBounds.isEmpty()) return target
-      val scrollable = scrollableAncestor(target) ?: return target
-      val bounds = Rect()
-      target.accessibilityNodeInfo.getBoundsInScreen(bounds)
-      val direction =
-          if (bounds.centerY() > device.displayHeight) Direction.DOWN else Direction.UP
-      val scrolled = scrollable.scroll(direction, 0.5f)
-      val swipeFallback = !scrolled
-      if (swipeFallback) swipe(scrollable, direction)
-      println(
-          "Android click reveal label=$label direction=$direction " +
-              "class=${scrollable.className} visibleBounds=${target.visibleBounds} " +
-              "fullBounds=$bounds scrolled=$scrolled swipeFallback=$swipeFallback")
-      device.waitForIdle()
-      target = nearestClickable(findLabel(label) ?: return target)
+      try {
+        freshLabel(label)?.let { target = it }
+        if (!target.visibleBounds.isEmpty()) return nearestClickable(target)
+        val scrollable = scrollableAncestor(target) ?: return target
+        val bounds = Rect()
+        target.accessibilityNodeInfo.getBoundsInScreen(bounds)
+        val direction =
+            if (bounds.centerY() > device.displayHeight) Direction.DOWN else Direction.UP
+        val containerBounds = scrollable.visibleBounds
+        val className = scrollable.className
+        val scrolled = scrollable.scroll(direction, 0.5f)
+        val swipeFallback = !scrolled
+        if (swipeFallback) swipe(containerBounds, direction)
+        println(
+            "Android click reveal label=$label direction=$direction " +
+                "class=$className visibleBounds=$containerBounds " +
+                "fullBounds=$bounds scrolled=$scrolled swipeFallback=$swipeFallback")
+        device.waitForIdle()
+        target = nearestClickable(freshLabel(label) ?: target)
+      } catch (error: StaleObjectException) {
+        println("Android click reveal label=$label stale=true")
+        device.waitForIdle()
+        freshLabel(label)?.let { target = it }
+        Thread.sleep(100)
+      }
     }
-    return target
+    val fresh = freshLabel(label)
+    if (fresh != null) return nearestClickable(fresh)
+    throw AssertionError("Could not re-query label after reveal: $label")
   }
 
   protected fun click(label: String) {
