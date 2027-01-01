@@ -385,6 +385,10 @@ jobs:
         working-directory: app/android
         run: |
           set -uo pipefail
+          # GitHub starts run steps with errexit. Diagnostics must continue
+          # through grep or parser failures so the hierarchy is still read.
+          set +e
+          echo "::notice title=Android diagnostics::sanitized failure step started"
           LOG=../android-emulator-smoke.log
           EVIDENCE=app/build/outputs/androidTest-results/device
           if [ -d "$EVIDENCE" ]; then
@@ -425,7 +429,7 @@ jobs:
                       if result.tag not in ("failure", "error"):
                           continue
                       message = result.attrib.get("message", "").strip()
-                      if not message and result.text:
+                      if not message and result.text and result.text.strip():
                           message = result.text.strip().splitlines()[0]
                       message = re.sub(r"\s+", " ", message)[:600]
                       message = re.sub(
@@ -437,6 +441,10 @@ jobs:
                       if emitted >= 20:
                           sys.exit(0)
           PY
+          if [ $? -ne 0 ]; then
+            echo "::notice title=Android diagnostics::instrumentation XML parser failed"
+          fi
+          echo "::notice title=Android diagnostics::hierarchy parser reached"
           python3 - "$EVIDENCE" <<'PY'
           import re
           import sys
@@ -489,10 +497,13 @@ jobs:
                   remaining_rows = [
                       row for row in rows[-6:] if row not in priority_rows
                   ]
-                  for row in (priority_rows + remaining_rows)[:10]:
+                  for row in (priority_rows + remaining_rows)[:8]:
                       clean = re.sub(r"[\r\n\t]+", " ", row)[:500]
                       print(f"::notice title=Android UI hierarchy::{clean}")
           PY
+          if [ $? -ne 0 ]; then
+            echo "::notice title=Android diagnostics::hierarchy parser failed"
+          fi
           exit 0
 
       - name: Upload Android device evidence

@@ -212,7 +212,12 @@ class EvorezDeviceSmokeTest : EvorezDeviceSmokeBase() {
   @Test
   fun a_coldLaunchNavigationModelSwitchAndChatPersistence() {
     launchApp()
-    awaitDescription("Open menu")
+    // The emulator can be slow to load the embedded JS bundle after pm clear.
+    // Wait for the same React context used by the later phase tests, then
+    // retain the accessibility assertion with a bounded cold-start timeout.
+    val app = instrumentation.targetContext.applicationContext as MainApplication
+    awaitReactContext(app)
+    awaitDescription("Open menu", 60_000)
     screenshot("01-cold-launch")
 
     // Navigate through the real drawer and Settings index.
