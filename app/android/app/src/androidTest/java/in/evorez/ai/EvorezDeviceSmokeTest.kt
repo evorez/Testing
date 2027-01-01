@@ -96,16 +96,29 @@ abstract class EvorezDeviceSmokeBase {
     var direction = Direction.DOWN
     while (System.currentTimeMillis() < deadline) {
       findLabel(label)?.let { return it }
+      val anchoredField =
+          device.findObjects(By.classNameMatches("android.widget.EditText"))
+              .firstOrNull {
+                !it.visibleBounds.isEmpty() &&
+                    it.accessibilityNodeInfo.isVisibleToUser()
+              }
       val scrollable =
-          device.findObjects(By.scrollable(true))
-              .firstOrNull { !it.visibleBounds.isEmpty() }
+          anchoredField?.let { scrollableAncestor(it) }
+              ?: device.findObjects(By.scrollable(true))
+                  .firstOrNull {
+                    !it.visibleBounds.isEmpty() &&
+                        it.accessibilityNodeInfo.isVisibleToUser()
+                  }
       if (scrollable == null) {
         Thread.sleep(100)
         continue
       }
+      val scrolled = scrollable.scroll(direction, 0.35f)
       println(
-          "Android click reveal missing label=$label direction=$direction")
-      if (!scrollable.scroll(direction, 0.35f)) {
+          "Android click reveal missing label=$label direction=$direction " +
+              "class=${scrollable.className} visibleBounds=${scrollable.visibleBounds} " +
+              "scrolled=$scrolled")
+      if (!scrolled) {
         if (direction == Direction.DOWN) {
           // The field may be above the current position. Search back up once
           // the downward pass has reached the end of the container.
