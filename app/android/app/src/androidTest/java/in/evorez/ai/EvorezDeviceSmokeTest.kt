@@ -289,6 +289,9 @@ abstract class EvorezDeviceSmokeBase {
     device.waitForIdle()
     field.setText(value)
     device.waitForIdle()
+    // The IME can resize or obscure the form as soon as text is entered.
+    // Hide it before re-querying an off-screen field for readback.
+    dismissKeyboardIfVisible()
     println("Android field edit label=$label")
 
     // Android masks password text in accessibility nodes. Re-query the node
@@ -320,8 +323,6 @@ abstract class EvorezDeviceSmokeBase {
               "(password=$password actualLength=$actualLength " +
               "expectedLength=${value.length} focused=$focused)")
     }
-    // Keep the IME from intercepting the next off-screen field's swipe.
-    dismissKeyboardIfVisible()
   }
 
   protected fun screenshot(name: String) {
