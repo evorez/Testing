@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.module.annotations.ReactModule
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -20,6 +21,7 @@ import android.util.Base64
  * existing settings record or an encrypted backup envelope. No credential or
  * private backup payload is logged or included in an event.
  */
+@ReactModule(name = "EvorezSecureStorage")
 class EvorezSecureStorageModule(reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
 

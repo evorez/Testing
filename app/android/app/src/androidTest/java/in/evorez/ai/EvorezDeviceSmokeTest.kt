@@ -261,7 +261,15 @@ abstract class EvorezDeviceSmokeBase {
     try {
       val app = instrumentation.targetContext.applicationContext as MainApplication
       val context = awaitReactContext(app)
-      val module = context.getNativeModule(EvorezSecureStorageModule::class.java)
+      val classModule =
+          context.getNativeModule(EvorezSecureStorageModule::class.java)
+      val nameModule =
+          context.getNativeModule("EvorezSecureStorage") as?
+              EvorezSecureStorageModule
+      println(
+          "Android field secure probe classLookup=${classModule != null} " +
+              "nameLookup=${nameModule != null}")
+      val module = classModule ?: nameModule
       if (module == null) {
         println("Android field secure probe module=false")
         return
