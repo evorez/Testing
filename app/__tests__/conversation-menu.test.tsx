@@ -270,6 +270,55 @@ describe('conversation pin persistence', () => {
     expect(afterDelete.map(conversation => conversation.id)).toEqual(['c1']);
   });
 
+  it('keeps an async first response in the conversation created by its first message', async () => {
+    store.set('phoneai.conversations.v2', '[]');
+    const api: { current?: ReturnType<typeof useApp> } = {};
+    function Probe() {
+      api.current = useApp();
+      return null;
+    }
+    await render(
+      <AppProvider>
+        <Probe />
+      </AppProvider>,
+    );
+    await waitFor(() => api.current?.ready === true);
+
+    // A cloud turn retains this callback while its provider request is in
+    // flight. The first response must not create a second conversation when
+    // the first message has not yet been rendered into a new callback.
+    const appendFromFirstRender = api.current!.appendMessages;
+    await ReactTestRenderer.act(async () => {
+      appendFromFirstRender([
+        {
+          id: 'u-first',
+          role: 'user',
+          content: 'Persistence probe',
+          createdAt: 1,
+        },
+      ]);
+      appendFromFirstRender([
+        {
+          id: 'a-first',
+          role: 'assistant',
+          content: 'Provider error',
+          createdAt: 2,
+        },
+      ]);
+    });
+
+    await waitFor(() => (api.current?.conversations.length ?? 0) > 0);
+    expect(api.current!.conversations).toHaveLength(1);
+    expect(api.current!.conversations[0].title).toBe('Persistence probe');
+    expect(api.current!.conversations[0].messages.map(message => message.id)).toEqual([
+      'u-first',
+      'a-first',
+    ]);
+    expect(api.current!.activeConversationId).toBe(
+      api.current!.conversations[0].id,
+    );
+  });
+
   it('resumes the newest chat when an older chat is pinned', async () => {
     store.set(
       'phoneai.conversations.v2',

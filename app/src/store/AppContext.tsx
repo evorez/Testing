@@ -1000,11 +1000,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const appendMessages = useCallback(
-    (messages: ChatMessage[]) => {
+  const appendMessages = useMemo(() => {
+    // An async turn can retain this callback from before React commits the
+    // conversation created by its first message. Keep that target in the
+    // callback closure so its response cannot create a second conversation.
+    let targetConversationId = activeConversationId;
+    return (messages: ChatMessage[]) => {
       if (!messages.length) return;
       setConversations(prev => {
-        const index = prev.findIndex(c => c.id === activeConversationId);
+        const index = prev.findIndex(c => c.id === targetConversationId);
         if (index === -1) {
           // No active conversation yet — create one from the messages.
           const firstUser = messages.find(m => m.role === 'user');
@@ -1024,6 +1028,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             agentId: settingsRef.current.activeAgentId ?? null,
             agentAssignmentRequired: false,
           };
+          targetConversationId = id;
           setActiveConversationId(id);
           return orderConversations([conversation, ...prev]);
         }
@@ -1057,9 +1062,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...next.filter(c => c.id !== moved.id),
         ]);
       });
-    },
-    [activeConversationId],
-  );
+    };
+  }, [activeConversationId]);
 
   const renameConversation = useCallback((id: string, title: string) => {
     setConversations(prev =>
