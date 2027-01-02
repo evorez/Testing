@@ -31,6 +31,7 @@ import org.junit.runners.MethodSorters
 abstract class EvorezDeviceSmokeBase {
   protected lateinit var instrumentation: Instrumentation
   protected lateinit var device: UiDevice
+  protected var secureProbeDetail: String = "not run"
 
   @Before
   fun setUp() {
@@ -266,21 +267,19 @@ abstract class EvorezDeviceSmokeBase {
       val nameModule =
           context.getNativeModule("EvorezSecureStorage") as?
               EvorezSecureStorageModule
-      println(
-          "Android field secure probe classLookup=${classModule != null} " +
-              "nameLookup=${nameModule != null}")
       val module = classModule ?: nameModule
-      if (module == null) {
-        println("Android field secure probe module=false")
-        return
-      }
+      secureProbeDetail =
+          "classLookup=${classModule != null}, nameLookup=${nameModule != null}, " +
+              "module=${module != null}"
+      if (module == null) return
       val encoded = module.encryptValue("device-probe")
       val roundTrip = module.decryptValue(encoded) == "device-probe"
-      println("Android field secure probe module=true roundTrip=$roundTrip")
-    } catch (error: Exception) {
-      println(
-          "Android field secure probe error=${error.javaClass.simpleName}: " +
-              "${error.message}")
+      secureProbeDetail += ", roundTrip=$roundTrip"
+      println("Android field secure probe $secureProbeDetail")
+    } catch (error: Throwable) {
+      secureProbeDetail =
+          "error=${error.javaClass.simpleName}: ${error.message}"
+      println("Android field secure probe $secureProbeDetail")
     }
   }
 
@@ -434,7 +433,8 @@ class EvorezDeviceSmokeTest : EvorezDeviceSmokeBase() {
     // any secure-storage error handling have settled.
     awaitText("API providers")
     if (device.wait(Until.findObject(By.text("Connected")), 10_000) == null) {
-      throw AssertionError("Provider did not connect with its saved model")
+      throw AssertionError(
+          "Provider did not connect with its saved model ($secureProbeDetail)")
     }
     device.pressBack()
     awaitDescription("Search settings")
